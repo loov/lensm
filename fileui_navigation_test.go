@@ -209,3 +209,58 @@ func TestKeepPreviewThenBack(t *testing.T) {
 		t.Fatalf("back skipped kept preview, showing %q", got)
 	}
 }
+
+// Exercise sequences against the window's navigation without a renderer.
+func FuzzNavigation(f *testing.F) {
+	f.Add([]byte{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12})
+	f.Add([]byte{2, 5, 7, 6, 8, 8, 9, 10, 10, 10, 8})
+	f.Fuzz(func(t *testing.T, actions []byte) {
+		funcs := []disasm.Func{sameNameFunc(16), sameNameFunc(32), navigationTestFunc("other"), navigationTestFunc("empty")}
+		ui := FileUI{Funcs: gui.NewFilterList[disasm.Func]()}
+		ui.SetFile(navigationTestFile{funcs})
+		defer func() { ui.File.Close() }()
+		for _, a := range actions[:min(len(actions), 256)] {
+			switch a % 14 {
+			case 0, 1, 2, 3:
+				ui.openTab(funcs[a%14], a&16 != 0)
+			case 4, 5, 6, 7:
+				ui.previewTab(funcs[a%14-4])
+			case 8:
+				ui.navigateBack()
+			case 9:
+				ui.navigateForward()
+			case 10:
+				ui.closeTab(ui.ActiveTab)
+			case 11:
+				ui.keepActiveTab()
+			case 12:
+				ui.activateTab(int(a>>4) % max(len(ui.CodeTabs), 1))
+			case 13:
+				ui.SetFile(navigationTestFile{funcs})
+			}
+			previews := 0
+			for _, tab := range ui.CodeTabs {
+				if tab.Preview {
+					previews++
+				}
+			}
+			if previews > 1 {
+				t.Fatal("multiple previews")
+			}
+			tab := ui.activeTab()
+			if tab == nil {
+				if len(ui.CodeTabs) != 0 || ui.Funcs.SelectedItem != nil {
+					t.Fatal("lost active tab")
+				}
+				continue
+			}
+			if ui.Funcs.SelectedItem != tab.Func {
+				t.Fatal("sidebar disagrees with tab")
+			}
+			visits, i := ui.Navigation.Entries()
+			if i < 0 || i >= len(visits) || visits[i] != disasm.Ref(tab.Func) {
+				t.Fatalf("history %v at %d disagrees with %v", visits, i, tab.Func)
+			}
+		}
+	})
+}
