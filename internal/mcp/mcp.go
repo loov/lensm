@@ -348,7 +348,7 @@ func (server *mcpServer) toolSetComment(args json.RawMessage) (any, error) {
 	if server.session.Comments.Path() == "" {
 		return nil, errors.New("comments sidecar is unavailable; the comment would not be persisted")
 	}
-	code, err := server.session.LoadCode(req.Name, 0)
+	code, err := server.session.LoadCode(req.Name, defaultMCPSourceContext)
 	if err != nil {
 		return nil, err
 	}
@@ -356,7 +356,9 @@ func (server *mcpServer) toolSetComment(args json.RawMessage) (any, error) {
 	var coord comments.Coord
 	switch req.View {
 	case comments.ViewSource:
-		if !sourceLineExists(code, req.File, req.Line) {
+		// The GUI can leave a comment in a wider context than get_function uses.
+		if !sourceLineExists(code, req.File, req.Line) &&
+			server.session.Comments.ForSource(req.Name, req.File, req.Line) == "" {
 			return nil, fmt.Errorf("source line %s:%d is not present in function %q", req.File, req.Line, req.Name)
 		}
 		coord = comments.Coord{

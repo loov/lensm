@@ -155,12 +155,18 @@ type codeFunc struct{}
 
 func (codeFile) Funcs() []disasm.Func { return []disasm.Func{codeFunc{}} }
 func (codeFunc) Name() string         { return "f" }
-func (codeFunc) Load(disasm.Options) (*disasm.Code, error) {
-	return &disasm.Code{Name: "f", File: "f.go", Insts: []disasm.Inst{
+func (codeFunc) Load(opts disasm.Options) (*disasm.Code, error) {
+	code := &disasm.Code{Name: "f", File: "f.go", Insts: []disasm.Inst{
 		{PC: 0x10, Text: "MOVQ AX, BX", NativeText: "mov rbx, rax", File: "f.go", Line: 1},
 		{},
 		{PC: 0x14, Text: "RET", NativeText: "ret", File: "g.go", Line: 2},
-	}}, nil
+	}}
+	if opts.Context >= 3 {
+		code.Source = []disasm.Source{{File: "f.go", Blocks: []disasm.SourceBlock{
+			{From: 1, To: 3, Lines: []string{"func f() {}", "// context"}},
+		}}}
+	}
+	return code, nil
 }
 
 func TestMCPGetFunctionPages(t *testing.T) {
@@ -240,7 +246,7 @@ func TestMCPSetComment(t *testing.T) {
 	for _, bad := range []string{
 		`{"name":"f","view":"go_asm","pc":"0x11","text":"x"}`,
 		`{"name":"f","view":"go_asm","text":"x"}`,
-		`{"name":"f","view":"source","file":"f.go","line":1,"text":"x"}`,
+		`{"name":"f","view":"source","file":"f.go","line":9,"text":"x"}`,
 		`{"name":"missing","view":"go_asm","pc":16,"text":"x"}`,
 	} {
 		if r := call(bad); !r.IsError {
@@ -249,6 +255,15 @@ func TestMCPSetComment(t *testing.T) {
 	}
 	if r := call(`{"name":"f","view":"native_asm","pc":"0x14","text":"returns"}`); r.IsError {
 		t.Fatal(r.Content[0].Text)
+	}
+	if r := call(`{"name":"f","view":"source","file":"f.go","line":2,"text":"context"}`); r.IsError {
+		t.Fatal(r.Content)
+	}
+	if err := store.SetSource("f", "f.go", 9, "wider context"); err != nil {
+		t.Fatal(err)
+	}
+	if r := call(`{"name":"f","view":"source","file":"f.go","line":9,"text":""}`); r.IsError || store.ForSource("f", "f.go", 9) != "" {
+		t.Fatalf("deleting existing comment: %+v", r)
 	}
 	for _, args := range []string{
 		`{"name":"f","view":"native_asm","pc":"0x14"}`,
