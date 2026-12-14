@@ -450,7 +450,7 @@ func (ui *FileUI) SetFile(file disasm.File) {
 	if reload {
 		for _, tab := range ui.CodeTabs {
 			previous[tab.Name] = tab
-			entries[tab.Name] = funcEntry(tab.Func)
+			entries[tab.Name] = disasm.Ref(tab.Func).Entry
 		}
 	}
 
@@ -462,7 +462,7 @@ func (ui *FileUI) SetFile(file disasm.File) {
 	for _, tab := range ui.CodeTabs {
 		openNames = append(openNames, tab.Name)
 	}
-	activeName := ui.Funcs.Selected
+	activeName := disasm.Ref(ui.Funcs.SelectedItem).Name
 	if tab := ui.activeTab(); tab != nil {
 		activeName = tab.Name
 	}
@@ -494,10 +494,10 @@ func (ui *FileUI) SetFile(file disasm.File) {
 	ui.QuickOpen.SetItems(file.Funcs())
 
 	if activeName != "" {
-		ui.Funcs.Select(activeName)
+		ui.Funcs.SelectItem(ui.findFunc(activeName))
 	}
 	for _, name := range openNames {
-		fn := ui.findFuncEntry(name, entries[name])
+		fn := disasm.Resolve(ui.File, disasm.FuncRef{Name: name, Entry: entries[name]})
 		if fn == nil {
 			continue
 		}
@@ -510,7 +510,7 @@ func (ui *FileUI) SetFile(file disasm.File) {
 		}
 		if name == activeName {
 			ui.ActiveTab = len(ui.CodeTabs) - 1
-			ui.Funcs.Select(tab.Name)
+			ui.Funcs.SelectItem(tab.Func)
 		}
 	}
 
@@ -524,7 +524,7 @@ func (ui *FileUI) SetFile(file disasm.File) {
 	}
 	if ui.ActiveTab < 0 || ui.ActiveTab >= len(ui.CodeTabs) {
 		ui.ActiveTab = 0
-		ui.Funcs.Select(ui.CodeTabs[ui.ActiveTab].Name)
+		ui.Funcs.SelectItem(ui.activeTab().Func)
 	}
 	ui.afterFileLoaded()
 }
@@ -538,25 +538,6 @@ func (ui *FileUI) findFunc(name string) disasm.Func {
 		return nil
 	}
 	return disasm.FindFunc(ui.File, name)
-}
-
-func funcEntry(fn disasm.Func) uint64 {
-	if r, ok := fn.(disasm.Ranged); ok {
-		addr, _ := r.Range()
-		return addr
-	}
-	return 0
-}
-
-// Use the original entry to distinguish namesakes, falling back to
-// the name if a rebuild moved the function.
-func (ui *FileUI) findFuncEntry(name string, entry uint64) disasm.Func {
-	if entry != 0 {
-		if fn := ui.findPC(entry); fn != nil && fn.Name() == name && funcEntry(fn) == entry {
-			return fn
-		}
-	}
-	return ui.findFunc(name)
 }
 
 func (ui *FileUI) findPC(pc uint64) disasm.Func {
@@ -877,7 +858,7 @@ func (ui *FileUI) graphBelow() bool {
 // shown, right of the code.
 func (ui *FileUI) layoutMain(gtx layout.Context, colors gui.UIColors) layout.Dimensions {
 	active := ui.activeTab()
-	if active == nil || (!active.Code.Loaded() && !active.loading) || active.Name != ui.Funcs.Selected {
+	if active == nil || (!active.Code.Loaded() && !active.loading) || active.Func != ui.Funcs.SelectedItem {
 		selected := ui.Funcs.SelectedItem
 		if selected != nil {
 			ui.previewTab(selected)
@@ -1067,7 +1048,7 @@ func (ui *FileUI) saveSessionState() {
 			saved = oldRows[tab.Name]
 		}
 		saved.Func = tab.Name
-		saved.Entry = funcEntry(tab.Func)
+		saved.Entry = disasm.Ref(tab.Func).Entry
 		session.Tabs = append(session.Tabs, saved)
 	}
 	if tab := ui.activeTab(); tab != nil && !tab.Preview {

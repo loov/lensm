@@ -1,5 +1,7 @@
 package disasm
 
+import "iter"
+
 // File represents an object file, a module or anything that contains functions.
 type File interface {
 	// Close closes the underlying data.
@@ -8,17 +10,52 @@ type File interface {
 	Funcs() []Func
 }
 
-// FindFunc returns the first function in file called name, or nil.
-// Names need not be unique, a Go ABI wrapper can share its function's,
-// so tabs, history and comments that refer to a name get the first.
-func FindFunc(file File, name string) Func {
-	for _, fn := range file.Funcs() {
-		if fn.Name() == name {
-			return fn
+// FuncRef identifies a body within a build. A name alone denotes
+// the first match, as does a saved address that moved after a rebuild.
+type FuncRef struct {
+	Name  string
+	Entry uint64
+}
+
+func Ref(fn Func) FuncRef {
+	if fn == nil {
+		return FuncRef{}
+	}
+	ref := FuncRef{Name: fn.Name()}
+	if r, ok := fn.(Ranged); ok {
+		ref.Entry, _ = r.Range()
+	}
+	return ref
+}
+
+// FindAll includes ABI wrappers and other bodies sharing the same name.
+func FindAll(file File, name string) iter.Seq[Func] {
+	return func(yield func(Func) bool) {
+		for _, fn := range file.Funcs() {
+			if fn.Name() == name && !yield(fn) {
+				return
+			}
 		}
 	}
-	return nil
 }
+
+func Resolve(file File, ref FuncRef) Func {
+	if file == nil {
+		return nil
+	}
+	var first Func
+	for fn := range FindAll(file, ref.Name) {
+		if ref.Entry == 0 || Ref(fn).Entry == ref.Entry {
+			return fn
+		}
+		if first == nil {
+			first = fn
+		}
+	}
+	return first
+}
+
+func FindFunc(file File, name string) Func { return Resolve(file, FuncRef{Name: name}) }
 
 // Func represents a function or method that can be independently rendered.
 type Func interface {

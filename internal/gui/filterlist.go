@@ -3,6 +3,7 @@ package gui
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"gioui.org/io/key"
@@ -14,6 +15,7 @@ import (
 )
 
 type FilterListItem interface {
+	comparable
 	Name() string
 }
 
@@ -26,7 +28,6 @@ type FilterList[T FilterListItem] struct {
 	FilterError string
 	Filtered    []T
 
-	Selected     string
 	SelectedItem T
 
 	List SelectList
@@ -48,30 +49,14 @@ func (ui *FilterList[T]) SelectIndex(index int) {
 	}
 
 	ui.List.Selected = index
-	ui.Selected = ui.Filtered[index].Name()
+
 	ui.SelectedItem = ui.Filtered[index]
 }
 
-// Select selects the item called name. It stays selected while the
-// filter hides it, but has no row in the list then.
-func (ui *FilterList[T]) Select(name string) {
-	ui.Selected = name
-	ui.List.Selected = -1
-	var zero T
-	ui.SelectedItem = zero
-	for i, item := range ui.Filtered {
-		if item.Name() == name {
-			ui.List.Selected = i
-			ui.SelectedItem = item
-			return
-		}
-	}
-	for _, item := range ui.All {
-		if item.Name() == name {
-			ui.SelectedItem = item
-			return
-		}
-	}
+// SelectItem retains the exact item even when hidden by the filter.
+func (ui *FilterList[T]) SelectItem(item T) {
+	ui.SelectedItem = item
+	ui.List.Selected = slices.Index(ui.Filtered, item)
 }
 
 // SetItems updates the full list.
@@ -79,6 +64,8 @@ func (ui *FilterList[T]) SetItems(all []T) {
 	ui.All = all
 	// An invalid regexp keeps the last results only within the same file.
 	ui.Filtered = nil
+	var zero T
+	ui.SelectedItem = zero
 	ui.lower = make([]string, len(all))
 	for i, item := range all {
 		ui.lower[i] = strings.ToLower(item.Name())
@@ -97,7 +84,7 @@ func (ui *FilterList[T]) SetFilter(filter string) {
 
 // updateFiltered updates the filtered list from the unfiltered content.
 func (ui *FilterList[T]) updateFiltered() {
-	defer ui.Select(ui.Selected)
+	defer ui.SelectItem(ui.SelectedItem)
 
 	filter := ui.Filter.Text()
 	ui.FilterError = ""

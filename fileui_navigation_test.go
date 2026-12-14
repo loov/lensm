@@ -35,6 +35,11 @@ func TestOpenAddressWithSameFunctionName(t *testing.T) {
 	ui.Funcs.SetItems(funcs)
 	first := ui.openTab(ui.findPC(16), false)
 	tab := ui.openTab(ui.findPC(32), false)
+	ui.Funcs.SetFilter("hidden")
+	ui.Funcs.SetFilter("f")
+	if ui.Funcs.SelectedItem != tab.Func || ui.Funcs.List.Selected != 1 {
+		t.Errorf("sidebar selected %v at row %d, want the second f", ui.Funcs.SelectedItem, ui.Funcs.List.Selected)
+	}
 	// A call can open the namesake while the original is still drawing.
 	if first.Code.Code == nil || first.Code.Insts[0].PC != 16 {
 		t.Fatal("opening the target replaced the listing during layout")

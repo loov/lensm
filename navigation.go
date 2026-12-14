@@ -5,19 +5,15 @@ import (
 
 	"gioui.org/layout"
 
+	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
 )
 
 const navigationHistoryLimit = 256
 
-type functionVisit struct {
-	name  string
-	entry uint64
-}
-
 // NavigationHistory tracks function visits independently from open tabs.
 type NavigationHistory struct {
-	entries []functionVisit
+	entries []disasm.FuncRef
 	index   int
 	// preview marks the current entry as a preview visit, which the next
 	// preview visit replaces.
@@ -31,15 +27,15 @@ func (h *NavigationHistory) Reset() {
 }
 
 // Visit records a visit to name.
-func (h *NavigationHistory) Visit(name string) { h.visit(functionVisit{name: name}, false) }
+func (h *NavigationHistory) Visit(name string) { h.visit(disasm.FuncRef{Name: name}, false) }
 
 // VisitPreview records a preview visit. Consecutive previews, such as
 // arrowing through the function list, share one entry, so Back skips
 // over everything passed on the way.
-func (h *NavigationHistory) VisitPreview(name string) { h.visit(functionVisit{name: name}, true) }
+func (h *NavigationHistory) VisitPreview(name string) { h.visit(disasm.FuncRef{Name: name}, true) }
 
-func (h *NavigationHistory) visit(v functionVisit, preview bool) {
-	if v.name == "" {
+func (h *NavigationHistory) visit(v disasm.FuncRef, preview bool) {
+	if v.Name == "" {
 		return
 	}
 	if h.index >= 0 && h.index < len(h.entries) && h.entries[h.index] == v {
@@ -88,7 +84,7 @@ func (h *NavigationHistory) Forward() (string, bool) {
 
 // Entries returns the visits, oldest first, and the index of the
 // current one.
-func (h *NavigationHistory) Entries() ([]functionVisit, int) {
+func (h *NavigationHistory) Entries() ([]disasm.FuncRef, int) {
 	return h.entries, h.index
 }
 
@@ -105,14 +101,14 @@ func (h *NavigationHistory) Current() string {
 	if h.index < 0 || h.index >= len(h.entries) {
 		return ""
 	}
-	return h.entries[h.index].name
+	return h.entries[h.index].Name
 }
 
 func (ui *FileUI) recordNavigation(name string, preview bool) {
 	if ui.navigatingHistory {
 		return
 	}
-	ui.Navigation.visit(functionVisit{name: name, entry: funcEntry(ui.activeTab().Func)}, preview)
+	ui.Navigation.visit(disasm.Ref(ui.activeTab().Func), preview)
 }
 
 func (ui *FileUI) navigateBack() {
@@ -134,7 +130,7 @@ func (ui *FileUI) navigateForward() {
 }
 
 func (ui *FileUI) navigateHistoryEntry(name string) bool {
-	fn := ui.findFuncEntry(name, ui.Navigation.entries[ui.Navigation.index].entry)
+	fn := disasm.Resolve(ui.File, ui.Navigation.entries[ui.Navigation.index])
 	if fn == nil {
 		return false
 	}
@@ -162,7 +158,7 @@ func (ui *FileUI) layoutHistoryPanel(gtx layout.Context) layout.Dimensions {
 			return gui.PanelNote(ui.Theme, "Functions you visit show up here.")(gtx)
 		}
 		return ui.HistoryList.Layout(gtx, ui.Theme, len(entries), at(current), func(i int) (string, string) {
-			pkg, name := gui.SplitPackage(entries[at(i)].name)
+			pkg, name := gui.SplitPackage(entries[at(i)].Name)
 			return name, strings.TrimSuffix(pkg, ".")
 		})
 	})

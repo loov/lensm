@@ -140,7 +140,7 @@ func (ui *FileUI) previewTab(fn disasm.Func) *CodeTab {
 		}
 		tab.Preview = true
 	}
-	ui.Funcs.Select(name)
+	ui.Funcs.SelectItem(fn)
 	ui.Comment.Reset()
 	ui.recordNavigation(name, true)
 	ui.saveSessionState()
@@ -173,7 +173,7 @@ func (ui *FileUI) openTab(fn disasm.Func, next bool) *CodeTab {
 		ui.ActiveTab = index
 	}
 	tab.Preview = false
-	ui.Funcs.Select(name)
+	ui.Funcs.SelectItem(fn)
 	ui.Comment.Reset()
 	ui.recordNavigation(name, false)
 	ui.saveSessionState()
@@ -224,7 +224,7 @@ func (ui *FileUI) activateTab(index int) {
 	}
 	ui.ActiveTab = index
 	ui.Comment.Reset()
-	ui.Funcs.Select(ui.CodeTabs[index].Name)
+	ui.Funcs.SelectItem(ui.CodeTabs[index].Func)
 	ui.recordNavigation(ui.CodeTabs[index].Name, false)
 	ui.saveSessionState()
 }
@@ -238,16 +238,14 @@ func (ui *FileUI) closeTab(index int) {
 	case len(ui.CodeTabs) == 0:
 		ui.ActiveTab = -1
 		ui.Comment.Reset()
-		ui.Funcs.Selected = ""
-		ui.Funcs.SelectedItem = nil
-		ui.Funcs.List.Selected = -1
+		ui.Funcs.SelectItem(nil)
 	case ui.ActiveTab > index:
 		ui.ActiveTab--
 	case ui.ActiveTab == index && ui.ActiveTab >= len(ui.CodeTabs):
 		ui.ActiveTab = len(ui.CodeTabs) - 1
 	}
 	if tab := ui.activeTab(); tab != nil {
-		ui.Funcs.Select(tab.Name)
+		ui.Funcs.SelectItem(tab.Func)
 		ui.recordNavigation(tab.Name, false)
 	} else {
 		ui.Comment.Reset()
