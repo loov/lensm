@@ -326,12 +326,28 @@ func TestSidebarMoveAndEnter(t *testing.T) {
 
 func TestReloadMovesEntryWithoutVisit(t *testing.T) {
 	ui := FileUI{Funcs: gui.NewFilterList[disasm.Func]()}
-	ui.SetFile(navigationTestFile{[]disasm.Func{navigationTestFunc("start"), sameNameFunc(16)}})
+	file := func(body sameNameFunc) navigationTestFile {
+		return navigationTestFile{[]disasm.Func{navigationTestFunc("start"), body, navigationTestFunc("end")}}
+	}
+	ui.SetFile(file(16))
 	ui.openTab(ui.findPC(16), false)
-	ui.SetFile(navigationTestFile{[]disasm.Func{navigationTestFunc("start"), sameNameFunc(32)}})
+	ui.openTab(ui.findFunc("end"), false)
+	ui.navigateBack()
+	ui.SetFile(file(32))
 	defer ui.File.Close()
+	if ui.activeTab().Func != sameNameFunc(32) || !ui.CanForward() {
+		t.Fatal("reload lost the current function or its forward history")
+	}
 	ui.navigateBack()
 	if got := ui.activeTab().Name; got != "start" {
 		t.Fatalf("Back after relocation reopened %q", got)
+	}
+	ui.navigateForward()
+	if ui.activeTab().Func != sameNameFunc(32) {
+		t.Fatal("Forward lost the relocated function")
+	}
+	ui.navigateForward()
+	if got := ui.activeTab().Name; got != "end" {
+		t.Fatalf("Forward after relocation reached %q", got)
 	}
 }
