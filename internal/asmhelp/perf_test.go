@@ -44,3 +44,21 @@ func TestPerfForNative(t *testing.T) {
 		t.Errorf("divsd = %+v ok=%v, want serial cycles >= throughput 4", p, ok)
 	}
 }
+
+func TestCPUSelection(t *testing.T) {
+	const add = "add %rax,%rbx"
+	adl, ok := PerfForCPU("", "amd64", "ADD", add)
+	skl, found := PerfForCPU("SKL", "amd64", "ADD", add)
+	if !ok || !found || adl.Arch != "ADL-P" || skl.Arch != "SKL" || adl.Ports == skl.Ports || adl.TP == skl.TP {
+		t.Fatalf("default %+v, Skylake %+v", adl, skl)
+	}
+	if _, ok := PerfForCPU("unknown", "amd64", "ADD", add); ok {
+		t.Fatal("unknown CPU returned a measurement")
+	}
+	for _, help := range []func(string, string, string, string) (Help, bool){ForNativeCPU, ForInstructionCPU} {
+		h, ok := help("ZEN4", "amd64", "ADD", add)
+		if !ok || len(h.Ports) != 0 {
+			t.Errorf("Zen 4 has no ADD port measurements, got %+v", h)
+		}
+	}
+}

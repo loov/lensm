@@ -1,6 +1,7 @@
 package asmhelp
 
 import (
+	"cmp"
 	"regexp"
 	"slices"
 	"strings"
@@ -102,6 +103,11 @@ var asmInstructionRules = []asmInstructionRule{
 // effect for the native (GNU) spelling of an instruction. GNU x86/AT&T uses
 // source-first operands while ARM-family GNU syntax uses destination-first.
 func ForNative(arch, canonical, text string) (Help, bool) {
+	return ForNativeCPU(DefaultCPU, arch, canonical, text)
+}
+
+// ForNativeCPU uses the selected CPU for x86 port usage.
+func ForNativeCPU(cpu, arch, canonical, text string) (Help, bool) {
 	mnemonic, operands := splitAssemblyInstruction(text)
 	lookup := canonicalNativeMnemonic(mnemonic)
 	// Arch is irrelevant here: only the description is kept, the
@@ -116,7 +122,7 @@ func ForNative(arch, canonical, text string) (Help, bool) {
 		help.Explanation = explainNativeEffect(lookup, operands)
 	}
 	if ref, ok := referenceEntry(arch, canonical, mnemonic); ok && isX86(arch) {
-		help.Ports = referencePorts(ref)
+		help.Ports = referencePorts(cpu, ref)
 	}
 	return help, true
 }
@@ -471,6 +477,11 @@ func explainNativeDestinationFirst(destination string, sources []string, operato
 // decoder's mnemonic (e.g. "LD1" for the Go spelling "VLD1"); pass "" when it is
 // unavailable and the mnemonic is recovered from text instead.
 func ForInstruction(arch, canonical, text string) (Help, bool) {
+	return ForInstructionCPU(DefaultCPU, arch, canonical, text)
+}
+
+// ForInstructionCPU uses the selected CPU for x86 port usage.
+func ForInstructionCPU(cpu, arch, canonical, text string) (Help, bool) {
 	display, operands := splitAssemblyInstruction(text)
 	if display == "" {
 		return Help{}, false
@@ -502,7 +513,7 @@ func ForInstruction(arch, canonical, text string) (Help, bool) {
 	// Ports are x86-only in the reference; the table merges ARM and x86 under
 	// one mnemonic key, so gate by arch to avoid showing x86 ports for arm64.
 	if hasRef && isX86(arch) {
-		help.Ports = referencePorts(ref)
+		help.Ports = referencePorts(cpu, ref)
 	}
 	help.Mnemonic = display
 	return help, true
@@ -512,16 +523,14 @@ func isX86(arch string) bool {
 	return arch == "386" || arch == "amd64"
 }
 
-// referenceArch is the microarchitecture whose port usage is summarised in the
-// tooltip. The table stores every measured microarchitecture; the hover shows
-// one recent, well-covered core.
-const referenceArch = "ADL-P"
+// DefaultCPU is the reference core when no x86 CPU has been selected.
+const DefaultCPU = "ADL-P"
 
 // referencePorts returns the distinct port usages measured for the reference
 // microarchitecture across the mnemonic's operand forms.
-func referencePorts(ref asmref.Entry) []string {
+func referencePorts(cpu string, ref asmref.Entry) []string {
 	var out []string
-	for _, p := range ref.PerfFor(referenceArch) {
+	for _, p := range ref.PerfFor(cmp.Or(cpu, DefaultCPU)) {
 		if p.Ports != "" && !slices.Contains(out, p.Ports) {
 			out = append(out, p.Ports)
 		}

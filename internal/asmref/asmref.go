@@ -13,6 +13,8 @@ import (
 	"compress/gzip"
 	_ "embed"
 	"encoding/json"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -82,3 +84,18 @@ func Lookup(mnemonic string) (Entry, bool) {
 	e, ok := table()[strings.ToUpper(strings.TrimSpace(mnemonic))]
 	return e, ok
 }
+
+var cpus = sync.OnceValue(func() []string {
+	names := make(map[string]bool)
+	for _, entry := range table() {
+		for _, v := range entry.Variants {
+			for _, p := range v.Perf {
+				names[p.Arch] = true
+			}
+		}
+	}
+	return slices.Sorted(maps.Keys(names))
+})
+
+// CPUs lists the x86 microarchitectures measured in the embedded table.
+func CPUs() []string { return slices.Clone(cpus()) }

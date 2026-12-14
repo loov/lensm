@@ -1,6 +1,7 @@
 package asmhelp
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -31,6 +32,13 @@ func (p Perf) SerialCycles() float64 {
 // (GNU/AT&T) syntax, picking the operand form that best matches the actual
 // operands. ok is false when there is no data or no form fits.
 func PerfForNative(arch, canonical, nativeText string) (Perf, bool) {
+	return PerfForCPU(DefaultCPU, arch, canonical, nativeText)
+}
+
+// PerfForCPU matches the instruction to a measurement on cpu. An empty
+// CPU selects DefaultCPU. Missing measurements stay missing.
+func PerfForCPU(cpu, arch, canonical, nativeText string) (Perf, bool) {
+	cpu = cmp.Or(cpu, DefaultCPU)
 	if !isX86(arch) {
 		return Perf{}, false
 	}
@@ -54,17 +62,23 @@ func PerfForNative(arch, canonical, nativeText string) (Perf, bool) {
 			continue
 		}
 		for _, v := range ref.Variants {
-			i := slices.IndexFunc(v.Perf, func(p asmref.ArchPerf) bool { return p.Arch == referenceArch })
+			// A CPU missing the best form must not borrow a weaker match.
+			score := scoreForm(v.Form, operands, widthHint)
+			if score <= 0 || score < bestScore {
+				continue
+			}
+			if score > bestScore {
+				bestScore, best = score, Perf{}
+			}
+			i := slices.IndexFunc(v.Perf, func(p asmref.ArchPerf) bool { return p.Arch == cpu })
 			if i < 0 {
 				continue
 			}
 			perf := v.Perf[i]
-			score := scoreForm(v.Form, operands, widthHint)
 			// Ties go to the slower variant, so ambiguity reads conservative.
-			if score > bestScore || (score == bestScore && bestScore > 0 && perf.TP > best.TP) {
-				bestScore = score
+			if best.Arch == "" || perf.TP > best.TP {
 				best = Perf{
-					Arch:    referenceArch,
+					Arch:    cpu,
 					Form:    v.Form,
 					Uops:    perf.Uops,
 					Latency: perf.Latency,
@@ -74,7 +88,7 @@ func PerfForNative(arch, canonical, nativeText string) (Perf, bool) {
 			}
 		}
 	}
-	return best, bestScore > 0
+	return best, best.Arch != ""
 }
 
 // operandClass is a coarse classification of one operand for form matching.
