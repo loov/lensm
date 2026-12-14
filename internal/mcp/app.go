@@ -199,7 +199,7 @@ func (server *AppServer) handleHTTPPost(w http.ResponseWriter, req *http.Request
 func (server *AppServer) handleHTTPMessage(msg rpcMessage) (rpcMessage, bool) {
 	session, release := server.acquireSession()
 	defer release()
-	return (&mcpServer{session: session, invalidate: server.invalidate}).handle(msg)
+	return (&mcpServer{session: session, app: server}).handle(msg)
 }
 
 // acquireSession snapshots the current session and keeps it open until

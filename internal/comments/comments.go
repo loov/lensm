@@ -91,6 +91,24 @@ func Open(path, binaryPath string) (*Store, error) {
 	return store, store.load()
 }
 
+// Reopen refreshes the same sidecar in place so pending requests and
+// the window keep sharing writes across a reload.
+func (store *Store) Reopen(path, binaryPath string) (*Store, error) {
+	if store == nil || store.path != path || path == "" || store.binary != CleanPath(binaryPath) {
+		return Open(path, binaryPath)
+	}
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if store.dirty {
+		return store, store.mergeExternalLocked()
+	}
+	fresh, err := Open(path, binaryPath)
+	if err == nil {
+		store.records, store.preserved = fresh.records, fresh.preserved
+	}
+	return store, err
+}
+
 // NewMemory returns a store for binaryPath that never touches disk.
 func NewMemory(binaryPath string) *Store {
 	return &Store{

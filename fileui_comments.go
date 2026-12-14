@@ -40,7 +40,7 @@ func (ui *FileUI) loadCommentsForPath(exePath string) {
 	}
 	// On error the store still works in memory and refuses to overwrite
 	// the unreadable file; say so, since edits won't reach disk.
-	store, err := comments.Open(path, exePath)
+	store, err := ui.Comments.Reopen(path, exePath)
 	if err != nil {
 		ui.saveError = "comments not loaded, edits won't be saved: " + err.Error()
 		fmt.Fprintln(os.Stderr, ui.saveError)

@@ -154,7 +154,33 @@ type codeFile struct{ emptyFile }
 type codeFunc struct{}
 
 func (codeFile) Funcs() []disasm.Func { return []disasm.Func{codeFunc{}} }
-func (codeFunc) Name() string         { return "f" }
+
+func TestCommentAcrossReload(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "bin")
+	open := func() *comments.Store {
+		store, err := comments.Open("", bin)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return store
+	}
+	app := &AppServer{}
+	defer app.Close()
+	app.SetFile(bin, codeFile{}, open())
+	old, release := app.acquireSession()
+	defer release()
+	current := open()
+	app.SetFile(bin, codeFile{}, current)
+	request := mcpServer{session: old, app: app}
+	if _, err := request.toolSetComment(json.RawMessage(`{"name":"f","view":"go_asm","pc":16,"text":"note"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if got := current.ForAsm("f", comments.ViewGoAsm, 16); got != "note" {
+		t.Errorf("reloaded comment = %q", got)
+	}
+}
+
+func (codeFunc) Name() string { return "f" }
 func (codeFunc) Load(opts disasm.Options) (*disasm.Code, error) {
 	code := &disasm.Code{Name: "f", File: "f.go", Insts: []disasm.Inst{
 		{PC: 0x10, Text: "MOVQ AX, BX", NativeText: "mov rbx, rax", File: "f.go", Line: 1},

@@ -52,6 +52,27 @@ func TestCommentShortcutsStayInEditor(t *testing.T) {
 	}
 }
 
+func TestReloadSharesCommentsWithPendingRequest(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "bin")
+	ui := FileUI{}
+	ui.loadCommentsForPath(bin)
+	pending := ui.Comments
+	external, err := comments.Open("", bin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := external.SetSource("f", "f.go", 1, "external"); err != nil {
+		t.Fatal(err)
+	}
+	ui.loadCommentsForPath(bin)
+	if err := pending.SetSource("f", "f.go", 2, "pending"); err != nil {
+		t.Fatal(err)
+	}
+	if ui.Comments.ForSource("f", "f.go", 1) != "external" || ui.Comments.ForSource("f", "f.go", 2) != "pending" {
+		t.Fatal(ui.Comments.All())
+	}
+}
+
 func TestFailedCommentSaveSurvivesReloadAndSwitch(t *testing.T) {
 	dir := t.TempDir()
 	a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")

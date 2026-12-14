@@ -63,9 +63,9 @@ type mcpTextContent struct {
 }
 
 type mcpServer struct {
-	invalidate chan<- struct{}
-	session    *Session
-	out        *bufio.Writer
+	app     *AppServer
+	session *Session
+	out     *bufio.Writer
 }
 
 func RunCommand(args []string) int {
@@ -373,18 +373,29 @@ func (server *mcpServer) toolSetComment(args json.RawMessage) (any, error) {
 			return nil, err
 		}
 	}
-	if err := server.session.Comments.Set(coord, *req.Text); err != nil {
+	store := server.session.Comments
+	if app := server.app; app != nil {
+		// Validation can outlive the session that started this request.
+		app.mu.Lock()
+		if current := app.session; current != nil && current.Path == server.session.Path && current.Comments.Path() == store.Path() {
+			store = current.Comments
+		}
+		app.mu.Unlock()
+	}
+	if err := store.Set(coord, *req.Text); err != nil {
 		return nil, err
 	}
-	select {
-	case server.invalidate <- struct{}{}:
-	default:
+	if server.app != nil {
+		select {
+		case server.app.invalidate <- struct{}{}:
+		default:
+		}
 	}
-	coord = server.session.Comments.Normalize(coord)
+	coord = store.Normalize(coord)
 	return map[string]any{
 		"comment": coord,
 		"deleted": deleting,
-		"path":    server.session.Comments.Path(),
+		"path":    store.Path(),
 	}, nil
 }
 
