@@ -63,6 +63,7 @@ func (ui *FileUI) focusFilter(gtx layout.Context) {
 }
 
 func (ui *FileUI) reload() {
+	ui.Config.Path = ui.currentPath()
 	if ui.Config.Path != "" {
 		ui.LoadError = nil
 		ui.requestLoad(ui.Config.Path)

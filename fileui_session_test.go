@@ -75,6 +75,15 @@ func TestSettingsReadOldSession(t *testing.T) {
 	}
 }
 
+func TestReloadAfterFailedOpenUsesVisibleFile(t *testing.T) {
+	ui := FileUI{File: disasm.Share(navigationTestFile{}), loadedPath: "open", loader: &loader{requests: make(chan fileLoadRequest, 1)}}
+	ui.Config.Path = "failed"
+	ui.reload()
+	if req := <-ui.loader.requests; req.path != "open" || ui.Config.Path != "open" {
+		t.Fatalf("reload requested %q with configured path %q", req.path, ui.Config.Path)
+	}
+}
+
 func TestSummaryBeforeFirstLoad(t *testing.T) {
 	ui := FileUI{Theme: gui.NewTheme(material.NewTheme(), false), Panel: panelSummary}
 	gtx := layout.Context{Ops: new(op.Ops), Constraints: layout.Exact(image.Pt(240, 600))}
