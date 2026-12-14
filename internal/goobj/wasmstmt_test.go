@@ -60,6 +60,22 @@ func TestWasmStatements(t *testing.T) {
 		(func $f (result i32) call $g i32.const 7 return)`,
 		want: []string{"t1 = g()", "return 7"},
 	}, {
+		name: "return keeps a discarded division",
+		module: `(func $f (param i32) (result i32)
+			i32.const 9 local.get 0 i32.div_s i32.const 7 return)`,
+		want: []string{"t1 = 9 / p0", "return 7"},
+	}, {
+		name: "drop keeps a remainder and a load",
+		module: `(memory 1) (func $f (param i32)
+			i32.const 9 local.get 0 i32.rem_s drop local.get 0 i32.load drop)`,
+		want: []string{"9 % p0", "i32[p0]"},
+	}, {
+		name: "a conditional branch evaluates its value even when not taken",
+		module: `(func $f (param i32) (result i32)
+			(block (result i32) i32.const 9 local.get 0 i32.div_s
+			local.get 0 br_if 0 drop i32.const 7))`,
+		want: []string{"block L1 {", "t1 = 9 / p0", "if (p0) { L1 = t1; break L1 }", "L1 = 7; } return L1"},
+	}, {
 		name: "select runs the call even when the other value wins",
 		module: `(func $g (result i32) i32.const 5)
 		(func $f (param i32) (result i32) call $g i32.const 7 local.get 0 select)`,

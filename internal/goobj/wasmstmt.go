@@ -68,12 +68,15 @@ func readsLocal(n uint32) func(reads) bool {
 }
 
 func readsGlobal(n uint32) func(reads) bool {
-	return func(r reads) bool { return r.call || slices.Contains(r.globals, n) }
+	return func(r reads) bool { return mustEvaluate(r) || slices.Contains(r.globals, n) }
 }
 
+// A call or trap matters even when its result goes unused.
+func mustEvaluate(r reads) bool { return r.call || r.trap }
+
 func readsCall(r reads) bool   { return r.call }
-func readsMemory(r reads) bool { return r.memory || r.call }
-func readsAny(r reads) bool    { return r.memory || r.call || len(r.globals) > 0 }
+func readsMemory(r reads) bool { return r.memory || mustEvaluate(r) }
+func readsAny(r reads) bool    { return readsMemory(r) || len(r.globals) > 0 }
 
 // wrap puts e in parentheses when it binds looser than prec.
 func wrap(e expr, prec int) string {
@@ -290,6 +293,7 @@ func (w *stmtWriter) top() *wasmBlock { return &w.frames[len(w.frames)-1] }
 // cut drops the values of the current block: the code after a branch
 // or trap doesn't run until the block ends.
 func (w *stmtWriter) cut() {
+	w.settle(mustEvaluate)
 	w.stack = w.stack[:min(len(w.stack), w.top().height)]
 }
 
@@ -384,7 +388,6 @@ func (w *stmtWriter) step(i int) string {
 		return w.branch(i, op, in)
 	case op == "return":
 		results := w.popN(len(w.ftype.Results))
-		w.settle(readsCall)
 		w.cut()
 		return strings.TrimSpace("return " + strings.Join(results, ", "))
 	case op == "unreachable":
@@ -393,14 +396,14 @@ func (w *stmtWriter) step(i int) string {
 	case op == "nop":
 		return ""
 	case op == "drop":
-		// Only a call or memory.grow does something worth showing.
-		if v := w.pop(); v.reads.call && v.row >= 0 {
+		if v := w.pop(); mustEvaluate(v.reads) && v.row >= 0 {
+			w.settle(mustEvaluate)
 			return v.text
 		}
 		return ""
 	case op == "select":
 		// Both alternatives have already run, including anything that can trap.
-		w.settle(func(r reads) bool { return readsMemory(r) || r.trap })
+		w.settle(mustEvaluate)
 		c, b, a := w.pop(), w.pop(), w.pop()
 		w.push(wrap(c, precCmp)+" ? "+wrap(a, precCond+1)+" : "+wrap(b, precCond+1), precCond)
 		return ""
@@ -450,8 +453,8 @@ func (w *stmtWriter) open(i int, op string, in *wasmir.Instruction) string {
 	if op == "if" {
 		cond = w.pop().text
 	}
-	// A call waiting on the stack ran before the block.
-	w.settle(readsCall)
+	// Anything waiting on the stack ran before the block.
+	w.settle(mustEvaluate)
 	// The block's parameters are its own values.
 	b.height = max(len(w.stack)-params, 0)
 	if b.cond {
@@ -500,7 +503,7 @@ func (w *stmtWriter) branch(i int, op string, in *wasmir.Instruction) string {
 	if op != "br" {
 		cond = w.pop().text
 	}
-	w.settle(readsCall)
+	w.settle(mustEvaluate)
 	if op != "br_if" {
 		// What follows is unreachable until the block ends.
 		defer w.cut()
@@ -602,7 +605,7 @@ func (w *stmtWriter) value(op, arg, typ, short string, in *wasmir.Instruction) s
 		w.pushExpr(expr{text: arg, prec: precAtom, konst: err == nil, val: v})
 	case strings.HasPrefix(short, "load"):
 		w.settle(readsCall)
-		w.selfReads.memory = true
+		w.selfReads.memory, w.selfReads.trap = true, true
 		base := w.pop()
 		if n, ok := w.sp.argName(base, in.MemoryOffset); ok {
 			w.push(n, precAtom)
