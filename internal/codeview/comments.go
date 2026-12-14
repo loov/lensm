@@ -100,9 +100,14 @@ func (ui Style) layoutInlineCommentEditor(gtx layout.Context, coord comments.Coo
 	}
 
 	key := commentEditKey(coord)
-	if key != ui.CommentEditor.key {
+	binding := key != ui.CommentEditor.key
+	var initial string
+	if binding {
+		// Undo and redo belong to just this row.
+		ui.CommentEditor.Editor = widget.Editor{SingleLine: true}
 		ui.CommentEditor.key = key
 		ui.CommentEditor.SetText(ui.Comments.Get(coord))
+		initial = ui.CommentEditor.Text()
 	}
 
 	changed := false
@@ -117,7 +122,10 @@ func (ui Style) layoutInlineCommentEditor(gtx layout.Context, coord comments.Coo
 		}
 	}
 	if changed {
-		ui.SetComment(coord, ui.CommentEditor.Text())
+		// SetText itself sends a change event, even without user input.
+		if text := ui.CommentEditor.Text(); !binding || text != initial {
+			ui.SetComment(coord, text)
+		}
 	}
 
 	prefixWidth := lineHeight

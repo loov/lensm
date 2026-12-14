@@ -15,6 +15,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget/material"
 
+	"loov.dev/lensm/internal/comments"
 	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
 	"loov.dev/lensm/internal/syntax"
@@ -158,5 +159,38 @@ func TestAlignCounterpart(t *testing.T) {
 		if got := finish(&state.asm); got != 2*lh-float32(want)*lh {
 			t.Errorf("assembly offset = %v, want instruction %d beside line 2", got, want)
 		}
+	}
+}
+
+func TestSelectingCommentDoesNotEdit(t *testing.T) {
+	base := material.NewTheme()
+	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	store := comments.NewMemory("bin")
+	c := comments.Coord{Function: "f", View: ViewGoAsm, PC: 1}
+	if err := store.Set(c, "one\ntwo"); err != nil {
+		t.Fatal(err)
+	}
+	var edits []string
+	style := Style{
+		Theme: gui.NewTheme(base, false), TextHeight: 12,
+		Comments: store, CommentEditor: new(CommentEditor),
+		SetComment: func(_ comments.Coord, s string) { edits = append(edits, s) },
+	}
+	var router input.Router
+	draw := func() {
+		gtx := layout.Context{Ops: new(op.Ops), Source: router.Source(), Now: time.Now(), Constraints: layout.Exact(image.Pt(500, 60))}
+		style.layoutInlineCommentEditor(gtx, c, ";", 0, 0, 350, 18)
+		router.Frame(gtx.Ops)
+	}
+	draw()
+	c.PC++
+	draw()
+	if len(edits) != 0 {
+		t.Fatalf("selection wrote %q", edits)
+	}
+	style.CommentEditor.Insert("new")
+	draw()
+	if len(edits) != 1 || edits[0] != "new" {
+		t.Fatalf("edits = %q", edits)
 	}
 }

@@ -245,7 +245,6 @@ func NewFileUI(windows *gui.Windows, theme *material.Theme) *FileUI {
 	ui.graphSplit.Ratio = settings.GraphRatio
 	ui.belowSplit.Axis = layout.Vertical
 	ui.belowSplit.Ratio = settings.BelowRatio
-	ui.Comment.SingleLine = true
 	ui.SettingsDialog.TextSize.SingleLine = true
 	ui.SettingsDialog.TextSize.Submit = true
 	ui.SettingsDialog.TextSize.SetText(strconv.Itoa(settings.TextSize))
@@ -604,7 +603,7 @@ func (ui *FileUI) handleActions(gtx layout.Context) {
 	// unfocused poll runs before any editor's Update, so it would steal
 	// them from a focused editor. Only listen for Alt+arrows while no
 	// text editor has focus.
-	editorFocused := gtx.Focused(&ui.Comment) || gtx.Focused(&ui.Funcs.Filter) || gtx.Focused(&ui.QuickOpen.Editor) || gtx.Focused(&ui.Find.Editor)
+	editorFocused := gtx.Focused(&ui.Comment.Editor) || gtx.Focused(&ui.Funcs.Filter) || gtx.Focused(&ui.QuickOpen.Editor) || gtx.Focused(&ui.Find.Editor)
 	filters := []event.Filter{
 		key.Filter{Required: key.ModShortcut, Name: key.Name("B")},
 		key.Filter{Required: key.ModShortcut, Name: key.Name("[")},
