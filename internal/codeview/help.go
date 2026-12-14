@@ -15,6 +15,7 @@ import (
 	"gioui.org/widget/material"
 
 	"loov.dev/lensm/internal/asmhelp"
+	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
 )
 
@@ -38,16 +39,18 @@ func (ui Style) layoutHelp(gtx layout.Context, c codeColumns, hover codeHover) {
 		return
 	}
 	nativeHovered := ui.ShowNative && c.native.Contains(hover.position.X)
-	var help asmhelp.Help
-	var ok bool
-	if nativeHovered {
-		help, ok = asmhelp.ForNative(ui.Code.Arch, inst.Mnemonic, inst.NativeText)
-	} else {
-		help, ok = asmhelp.ForInstruction(ui.Code.Arch, inst.Mnemonic, inst.Text)
-	}
+	help, ok := instructionHelp(ui.Code.Arch, inst, nativeHovered)
 	if ok {
 		ui.layoutAssemblyHelp(gtx, help, ui.UI.hl.perf[hover.asmIndex], hover.position)
 	}
+}
+
+func instructionHelp(arch string, inst disasm.Inst, native bool) (asmhelp.Help, bool) {
+	// Thumb, AVR and Xtensa put the native syntax in both columns.
+	if native || inst.Text == inst.NativeText {
+		return asmhelp.ForNative(arch, inst.Mnemonic, inst.NativeText)
+	}
+	return asmhelp.ForInstruction(arch, inst.Mnemonic, inst.Text)
 }
 
 func (ui Style) layoutAssemblyHelp(gtx layout.Context, help asmhelp.Help, perf instPerf, position f32.Point) {
