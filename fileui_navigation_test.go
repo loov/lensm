@@ -21,6 +21,25 @@ type navigationTestFile struct{ funcs []disasm.Func }
 func (file navigationTestFile) Close() error         { return nil }
 func (file navigationTestFile) Funcs() []disasm.Func { return file.funcs }
 
+type sameNameFunc uint64
+
+func (fn sameNameFunc) Name() string            { return "f" }
+func (fn sameNameFunc) Range() (uint64, uint64) { return uint64(fn), 4 }
+func (fn sameNameFunc) Load(disasm.Options) (*disasm.Code, error) {
+	return &disasm.Code{Name: fn.Name(), Insts: []disasm.Inst{{PC: uint64(fn), Text: "RET"}}}, nil
+}
+
+func TestOpenAddressWithSameFunctionName(t *testing.T) {
+	funcs := []disasm.Func{sameNameFunc(16), sameNameFunc(32)}
+	ui := &FileUI{File: disasm.Share(navigationTestFile{funcs}), Funcs: gui.NewFilterList[disasm.Func](), ActiveTab: -1}
+	ui.Funcs.SetItems(funcs)
+	ui.openTab(ui.findPC(16), false)
+	tab := ui.openTab(ui.findPC(32), false)
+	if got := tab.Code.Insts[0].PC; got != 32 {
+		t.Fatalf("opened address 32, showing %d", got)
+	}
+}
+
 func TestFileUINavigationBackAndForward(t *testing.T) {
 	functions := []disasm.Func{
 		navigationTestFunc("main.A"),

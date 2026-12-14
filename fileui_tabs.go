@@ -185,7 +185,10 @@ func (ui *FileUI) openTab(fn disasm.Func, next bool) *CodeTab {
 func (ui *FileUI) findCodeTab(name string, fn disasm.Func) *CodeTab {
 	for i, tab := range ui.CodeTabs {
 		if tab.Name == name {
-			tab.Func = fn
+			// Wrappers and generic instantiations can share a name.
+			if tab.Func != fn {
+				ui.loadTabCode(tab, fn)
+			}
 			ui.ActiveTab = i
 			return tab
 		}
