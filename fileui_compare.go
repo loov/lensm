@@ -20,10 +20,11 @@ import (
 // compareView shows the open function next to the same function in
 // another build, with the instructions aligned.
 type compareView struct {
-	path string
-	file disasm.File
-	Stop widget.Clickable
-	List widget.List
+	path       string
+	file       disasm.File
+	Stop       widget.Clickable
+	List       widget.List
+	benchmarks benchmarkView
 
 	code, other *disasm.Code
 	rows        []asmdiff.Row
@@ -159,6 +160,7 @@ func (ui *FileUI) layoutCompare(gtx layout.Context, tab *CodeTab) layout.Dimensi
 				)
 			})
 		}),
+		layout.Rigid(ui.layoutBenchmarks),
 		layout.Rigid(gui.HorizontalLine{Height: 1, Color: th.Colors.Divider}.Layout),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			return c.List.Layout(gtx, len(c.rows), func(gtx layout.Context, i int) layout.Dimensions {

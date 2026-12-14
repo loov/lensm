@@ -207,6 +207,8 @@ const (
 	// pickCompare loads a binary to compare the open one with.
 	pickCompare
 	pickBaseline
+	pickBefore
+	pickAfter
 	// pickBaseProfile loads a profile to compare the profile with.
 	pickBaseProfile
 )
@@ -215,6 +217,8 @@ type pickerResult struct {
 	kind pickKind
 	path string
 
+	bench  benchmarkSet
+	origin *disasm.Shared
 	// file holds a comparison build or a pinned snapshot.
 	file disasm.File
 	ok   bool
@@ -372,7 +376,11 @@ func (ui *FileUI) Run(w *app.Window) error {
 			w.Invalidate()
 		case res := <-pickerResults:
 			ui.pickerOpen = false
-			if res.kind == pickBaseline && ui.loadedPath != res.path {
+			if res.kind == pickBefore || res.kind == pickAfter {
+				if ui.Compare.file != nil && (res.kind == pickBefore || ui.File == res.origin) {
+					ui.Compare.benchmarks.set(res)
+				}
+			} else if res.kind == pickBaseline && ui.loadedPath != res.path {
 				if res.file != nil {
 					_ = res.file.Close()
 				}
@@ -448,6 +456,7 @@ func (ui *FileUI) SetFile(file disasm.File) {
 	if disk, ok := file.(diskFile); ok {
 		ui.loadedInfo = disk.info
 	}
+	ui.Compare.benchmarks.clearAfter()
 	ui.LoadError = nil
 	ui.Funcs.SetItems(file.Funcs())
 	ui.QuickOpen.SetItems(file.Funcs())
@@ -750,8 +759,9 @@ func (ui *FileUI) pick(kind pickKind) {
 	// stall the frame in progress and freeze the window.
 	ui.pickerOpen = true
 	picker, results, exited := ui.picker, ui.pickerResults, ui.exited
+	origin := ui.File
 	go func() {
-		res := pickerResult{kind: kind}
+		res := pickerResult{kind: kind, origin: origin}
 		// No extension filter: Go executables usually have none.
 		file, err := picker.ChooseFile()
 		switch {
@@ -762,6 +772,10 @@ func (ui *FileUI) pick(kind pickKind) {
 				res.path, res.ok = f.Name(), true
 			} else {
 				res.err = errors.New("file picker did not return a local file path")
+			}
+			if res.ok && (kind == pickBefore || kind == pickAfter) {
+				res.bench, res.err = readBenchmarks(file, res.path)
+				res.ok = res.err == nil
 			}
 			_ = file.Close()
 		case errors.Is(err, explorer.ErrUserDecline):

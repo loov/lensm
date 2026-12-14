@@ -251,6 +251,14 @@ left side keeps the pinned build for every function. The header compares
 instruction counts, symbol sizes where known and cost marks. Pin again
 to replace the baseline or choose Stop Comparing to release it.
 
+To include measured timings, save `go test -bench=. -count=5` output from
+each build under the same conditions. Open the two files with Before
+and After in the comparison. Next cycles through matching package and
+benchmark names, including subtests and CPU count. The operating system,
+architecture and CPU model must match when present. Times are medians,
+reported for the whole benchmark across the imported runs. Import new
+results after each rebuild.
+
 Compare With in the menu loads another build of the program and shows
 the open function from both side by side. The instructions are aligned
 and the removed and added ones marked. Addresses and branch distances
