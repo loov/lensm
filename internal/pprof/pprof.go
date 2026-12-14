@@ -171,7 +171,7 @@ func Load(path, sample string, lookup Lookup, nameAt NameAt) (*Profile, error) {
 		}
 		prof.Stacks = append(prof.Stacks, stack)
 	}
-	prof.Funcs, prof.Edges = aggregate(prof.Stacks, nil)
+	prof.Funcs, prof.Edges = aggregate(prof.Stacks)
 	for pc, v := range calls {
 		prof.Calls = append(prof.Calls, Sample{pc, v})
 	}
@@ -215,9 +215,8 @@ func renamer(lookup Lookup, nameAt NameAt, shift int64) func(*profile.Location) 
 }
 
 // aggregate sums the samples of stacks per function and per call
-// between two functions. Functions hidden are left out of each stack,
-// so their samples go to the function that called them.
-func aggregate(stacks []Stack, hide func(string) bool) (map[string]FuncSamples, map[Edge]int64) {
+// between two functions.
+func aggregate(stacks []Stack) (map[string]FuncSamples, map[Edge]int64) {
 	funcs, edges := map[string]FuncSamples{}, map[Edge]int64{}
 	// A recursive stack passes a function or an edge more than once;
 	// each sample counts once for each.
@@ -226,7 +225,7 @@ func aggregate(stacks []Stack, hide func(string) bool) (map[string]FuncSamples, 
 	for _, s := range stacks {
 		frames = frames[:0]
 		for _, name := range s.Funcs {
-			if name != "" && (hide == nil || !hide(name)) {
+			if name != "" {
 				frames = append(frames, name)
 			}
 		}
@@ -263,17 +262,17 @@ func aggregate(stacks []Stack, hide func(string) bool) (map[string]FuncSamples, 
 // are still of the whole profile. Flat and Calls are p's.
 func (p *Profile) Filter(focus string, hide func(string) bool) *Profile {
 	q := *p
-	stacks := p.Stacks
-	if focus != "" {
-		stacks = nil
-		for _, s := range p.Stacks {
-			if slices.Contains(s.Funcs, focus) {
-				stacks = append(stacks, s)
-			}
+	q.Stacks = nil
+	for _, s := range p.Stacks {
+		if focus != "" && !slices.Contains(s.Funcs, focus) {
+			continue
 		}
+		if hide != nil {
+			s.Funcs = slices.DeleteFunc(slices.Clone(s.Funcs), hide)
+		}
+		q.Stacks = append(q.Stacks, s)
 	}
-	q.Stacks = stacks
-	q.Funcs, q.Edges = aggregate(stacks, hide)
+	q.Funcs, q.Edges = aggregate(q.Stacks)
 	return &q
 }
 
@@ -289,7 +288,7 @@ func (p *Profile) Minus(base *Profile) (*Profile, error) {
 	for _, s := range base.Stacks {
 		q.Stacks = append(q.Stacks, Stack{Funcs: s.Funcs, Value: -s.Value})
 	}
-	q.Funcs, q.Edges = aggregate(q.Stacks, nil)
+	q.Funcs, q.Edges = aggregate(q.Stacks)
 	q.Diff = true
 	return &q, nil
 }

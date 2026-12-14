@@ -13,7 +13,7 @@ func TestFilter(t *testing.T) {
 		{Funcs: []string{"main.rec", "main.rec", "main.main"}, Value: 2},
 		{Funcs: []string{"runtime.gc"}, Value: 1},
 	}}
-	p.Funcs, p.Edges = aggregate(p.Stacks, nil)
+	p.Funcs, p.Edges = aggregate(p.Stacks)
 	if f := p.Funcs["main.main"]; f.Cum != 9 || f.Flat != 0 {
 		t.Errorf("main.main = %+v", f)
 	}
@@ -36,7 +36,16 @@ func TestFilter(t *testing.T) {
 	if _, ok := hidden.Funcs["runtime.gc"]; ok {
 		t.Error("runtime.gc is not hidden")
 	}
-	if p.Funcs["main.copy"].Flat != 0 {
+	root := hidden.Tree()
+	if len(root.Children) != 1 || root.Children[0].Name != "main.main" {
+		t.Fatal("flame graph kept the runtime-only stack")
+	}
+	for _, frame := range root.Children[0].Children {
+		if frame.Name == "main.copy" && len(frame.Children) != 0 {
+			t.Error("flame graph kept runtime.memmove under main.copy")
+		}
+	}
+	if p.Funcs["main.copy"].Flat != 0 || p.Stacks[0].Funcs[0] != "runtime.memmove" {
 		t.Error("Filter changed the profile it filtered")
 	}
 }
