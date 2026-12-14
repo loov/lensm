@@ -382,7 +382,10 @@ func (w *stmtWriter) step(i int) string {
 	case op == "br" || op == "br_if" || op == "br_table":
 		return w.branch(i, op, in)
 	case op == "return":
-		return strings.TrimSpace("return " + strings.Join(w.popN(len(w.ftype.Results)), ", "))
+		results := w.popN(len(w.ftype.Results))
+		w.settle(readsCall)
+		w.cut()
+		return strings.TrimSpace("return " + strings.Join(results, ", "))
 	case op == "unreachable":
 		w.cut()
 		return "unreachable"
@@ -569,6 +572,7 @@ func (w *stmtWriter) call(op, arg string, in *wasmir.Instruction) string {
 	w.selfReads.call = true
 	switch {
 	case op == "return_call":
+		w.cut()
 		return "return " + call
 	case len(t.Results) == 1:
 		w.push(call, precAtom)

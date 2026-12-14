@@ -51,6 +51,15 @@ func TestWasmStatements(t *testing.T) {
 			i32.add)`,
 		want: []string{"return (p0 != 0) + p0"},
 	}, {
+		name:   "return discards earlier stack values",
+		module: `(func $f (param i32) (result i32) i32.const 9 local.get 0 return)`,
+		want:   []string{"return p0"},
+	}, {
+		name: "return keeps a discarded call",
+		module: `(func $g (result i32) i32.const 5)
+		(func $f (result i32) call $g i32.const 7 return)`,
+		want: []string{"t1 = g()", "return 7"},
+	}, {
 		name: "select",
 		module: `(func $f (param i32 i32) (result i32)
 			local.get 0 local.get 1 local.get 0 i32.eqz select)`,
