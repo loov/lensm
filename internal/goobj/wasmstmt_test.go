@@ -126,6 +126,10 @@ func TestWasmStatements(t *testing.T) {
 			i32.const 1 i32.sub local.tee 0 local.get 0 br_if 0))`,
 		want: []string{"loop L1(t1 = 9) {", "p0 = t1 - 1", "if (p0) continue L1(p0)", "L1 = p0; } return L1"},
 	}, {
+		name:   "unreachable loop branch has no argument on the stack",
+		module: `(func $f i32.const 1 (loop (param i32) unreachable br 0))`,
+		want:   []string{"loop L1(t1 = 1) {", "unreachable", "continue L1(?)", "}"},
+	}, {
 		name: "a loop takes two values and leaves none",
 		module: `(func $f i32.const 1 i32.const 2
 			(loop (param i32 i32) drop drop i32.const 3 i32.const 4 br 0))`,

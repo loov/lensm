@@ -342,6 +342,10 @@ func (w *stmtWriter) target(depth uint32) string {
 		return "goto " + b.cases
 	case b.loop:
 		if b.loopParams > 0 {
+			// In unreachable code the stack can lack the branch arguments.
+			if len(w.stack)-w.top().height < b.loopParams {
+				return "continue " + b.label + "(?)"
+			}
 			return "continue " + b.label + "(" + strings.Join(w.peek(b.loopParams), ", ") + ")"
 		}
 		return "continue " + b.label
