@@ -417,6 +417,7 @@ func (w *stmtWriter) step(i int) string {
 		w.sp.state = b.sp
 		// The else branch starts from the if's parameters again.
 		w.stack = append(w.stack, b.params...)
+		b.params = nil
 		return text
 	case op == "end":
 		return w.end()
@@ -528,6 +529,11 @@ func (w *stmtWriter) end() string {
 	}
 	b := *w.top()
 	text := w.leftover(&b) + "}"
+	// With no explicit else, the false branch returns the inputs.
+	if b.cond && b.results > 0 && len(b.params) == b.results {
+		w.stack = append(w.stack, b.params...)
+		text += " else { " + w.leftover(&b) + "}"
+	}
 	if b.cases != "" {
 		text = b.cases + ":"
 		w.sp.caseStart(b.cases)

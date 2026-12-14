@@ -226,6 +226,11 @@ func TestWasmStatements(t *testing.T) {
 			local.get 0 ` + strings.Repeat("i32.const 1234567 i32.add ", 20) + `)`,
 		want: []string{"t1 = p0" + strings.Repeat(" + 1234567", 20) + " return t1"},
 	}, {
+		name: "an if without else passes its parameters through",
+		module: `(func $f (param i32) (result i32) i32.const 9 local.get 0
+			(if (param i32) (result i32) (then i32.const 1 i32.add)))`,
+		want: []string{"if L1 (p0) {", "L1 = 9 + 1; } else { L1 = 9; } return L1"},
+	}, {
 		name: "an if's parameters, for either branch",
 		module: `(func $f (param i32 i32) (result i32)
 			local.get 0 local.get 1
