@@ -348,30 +348,10 @@ func (server *mcpServer) toolSetComment(args json.RawMessage) (any, error) {
 	if server.session.Comments.Path() == "" {
 		return nil, errors.New("comments sidecar is unavailable; the comment would not be persisted")
 	}
-	context := defaultMCPSourceContext
-	if req.View == comments.ViewSource {
-		// Accept every line get_function can return, even with extra context.
-		context = maxMCPSourceContext
-	}
-	code, err := server.session.LoadCode(req.Name, context)
-	if err != nil {
-		return nil, err
-	}
-
-	var coord comments.Coord
+	coord := comments.Coord{Function: req.Name, View: req.View}
 	switch req.View {
 	case comments.ViewSource:
-		// The GUI can leave a comment in a wider context than get_function uses.
-		if !sourceLineExists(code, req.File, req.Line) &&
-			server.session.Comments.ForSource(req.Name, req.File, req.Line) == "" {
-			return nil, fmt.Errorf("source line %s:%d is not present in function %q", req.File, req.Line, req.Name)
-		}
-		coord = comments.Coord{
-			Function: req.Name,
-			View:     comments.ViewSource,
-			File:     req.File,
-			Line:     req.Line,
-		}
+		coord.File, coord.Line = req.File, req.Line
 	case comments.ViewGoAsm, comments.ViewNativeAsm:
 		pc, ok, err := parsePC(req.PC)
 		if err != nil {
@@ -380,27 +360,48 @@ func (server *mcpServer) toolSetComment(args json.RawMessage) (any, error) {
 		if !ok {
 			return nil, errors.New("pc is required for asm comments")
 		}
-		if !asmPCExists(code, req.View, pc) {
-			return nil, fmt.Errorf("pc %s is not present in %s for function %q", comments.FormatPC(pc), req.View, req.Name)
-		}
-		coord = comments.Coord{
-			Function: req.Name,
-			View:     req.View,
-			PC:       pc,
-		}
+		coord.PC = pc
 	default:
 		return nil, fmt.Errorf("unsupported view %q", req.View)
 	}
 
+	// A rebuild can remove the instruction or even the entire function.
+	deleting := strings.TrimSpace(*req.Text) == ""
+	if !deleting || server.session.Comments.Get(coord) == "" {
+		if err := server.session.checkCommentPosition(coord); err != nil {
+			return nil, err
+		}
+	}
 	if err := server.session.Comments.Set(coord, *req.Text); err != nil {
 		return nil, err
 	}
 	coord = server.session.Comments.Normalize(coord)
 	return map[string]any{
 		"comment": coord,
-		"deleted": strings.TrimSpace(*req.Text) == "",
+		"deleted": deleting,
 		"path":    server.session.Comments.Path(),
 	}, nil
+}
+
+func (s *Session) checkCommentPosition(c comments.Coord) error {
+	context := defaultMCPSourceContext
+	if c.View == comments.ViewSource {
+		// Accept every line get_function can return, even with extra context.
+		context = maxMCPSourceContext
+	}
+	code, err := s.LoadCode(c.Function, context)
+	if err != nil {
+		return err
+	}
+	if c.View == comments.ViewSource {
+		// The GUI can leave a comment in a wider context.
+		if !sourceLineExists(code, c.File, c.Line) && s.Comments.Get(c) == "" {
+			return fmt.Errorf("source line %s:%d is not present in function %q", c.File, c.Line, c.Function)
+		}
+	} else if !asmPCExists(code, c.View, c.PC) {
+		return fmt.Errorf("pc %s is not present in %s for function %q", comments.FormatPC(c.PC), c.View, c.Function)
+	}
+	return nil
 }
 
 func (server *mcpServer) toolGetComments(args json.RawMessage) (any, error) {

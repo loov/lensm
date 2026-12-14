@@ -273,6 +273,18 @@ func TestMCPSetComment(t *testing.T) {
 	if r := call(`{"name":"f","view":"source","file":"f.go","line":9,"text":""}`); r.IsError || store.ForSource("f", "f.go", 9) != "" {
 		t.Fatalf("deleting existing comment: %+v", r)
 	}
+	for _, name := range []string{"f", "removed"} {
+		if err := store.SetAsm(name, comments.ViewGoAsm, 0x99, "old"); err != nil {
+			t.Fatal(err)
+		}
+		args := `{"name":"` + name + `","view":"go_asm","pc":"0x99","text":""}`
+		if r := call(args); r.IsError || store.ForAsm(name, comments.ViewGoAsm, 0x99) != "" {
+			t.Fatalf("deleting old PC in %s: %+v", name, r)
+		}
+		if !call(args).IsError {
+			t.Fatal("accepted nonexistent PC with no stored comment")
+		}
+	}
 	for _, args := range []string{
 		`{"name":"f","view":"native_asm","pc":"0x14"}`,
 		`{"name":"f","view":"native_asm","pc":"0x14","text":null}`,
