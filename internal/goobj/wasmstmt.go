@@ -180,8 +180,9 @@ type wasmBlock struct {
 	cases string
 	// selector is the switch right inside a loop, nil when there is
 	// none.
-	selector *wasmSelector
-	loop     bool
+	selector   *wasmSelector
+	loop       bool
+	loopParams int // a branch to a loop supplies its parameters, not its results
 	// cond marks an if, and sp is where Go's SP pointed when it started.
 	cond bool
 	sp   goSPState
@@ -340,6 +341,9 @@ func (w *stmtWriter) target(depth uint32) string {
 	case b.cases != "":
 		return "goto " + b.cases
 	case b.loop:
+		if b.loopParams > 0 {
+			return "continue " + b.label + "(" + strings.Join(w.peek(b.loopParams), ", ") + ")"
+		}
 		return "continue " + b.label
 	}
 	return "break " + b.label
@@ -457,11 +461,23 @@ func (w *stmtWriter) open(i int, op string, in *wasmir.Instruction) string {
 	w.settle(mustEvaluate)
 	// The block's parameters are its own values.
 	b.height = max(len(w.stack)-params, 0)
-	if b.cond {
+	var bindings []string
+	if b.loop && w.targeted[i] {
+		// The initial expressions run once. Each continue supplies new
+		// values for the same names on the next iteration.
+		b.loopParams = params
+		for k := b.height; k < len(w.stack); k++ {
+			name := w.temp()
+			bindings = append(bindings, name+" = "+w.stack[k].text)
+			w.stack[k] = expr{text: name, prec: precAtom, row: -1}
+		}
+	} else if b.cond {
 		b.params = slices.Clone(w.stack[b.height:])
 	}
 	w.frames = append(w.frames, b)
 	switch {
+	case len(bindings) > 0:
+		return "loop " + b.label + "(" + strings.Join(bindings, ", ") + ") {"
 	case b.cases != "":
 		// The switch spells it.
 		return ""
@@ -549,7 +565,7 @@ func (w *stmtWriter) gotoCase(i int, op string, in *wasmir.Instruction) (string,
 	set := &w.body[i-1]
 	value, isConst := strings.CutPrefix(w.insts[i-2].Text, "i32.const ")
 	n, err := strconv.Atoi(value)
-	if !b.loop || b.selector == nil || set.Kind != wasmir.InstrLocalSet || set.LocalIndex != b.selector.local || !isConst || err != nil {
+	if !b.loop || b.loopParams != 0 || b.selector == nil || set.Kind != wasmir.InstrLocalSet || set.LocalIndex != b.selector.local || !isConst || err != nil {
 		return "", false
 	}
 	// Keep the write if a temporary was named on its row.
