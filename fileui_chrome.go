@@ -35,6 +35,7 @@ const (
 	panelCallers
 	panelSummary
 	panelGraph
+	panelInspector
 	panelCount
 )
 
@@ -359,6 +360,7 @@ func (ui *FileUI) layoutStrip(gtx layout.Context) layout.Dimensions {
 		Theme: th,
 		Top: []layout.Widget{
 			tool(panelFunctions, FunctionsIcon, "Functions"),
+			tool(panelInspector, InspectorIcon, "Instruction inspector"),
 			tool(panelComments, CommentsIcon, "Comments"),
 			tool(panelHistory, HistoryIcon, "History"),
 			tool(panelCallers, CallersIcon, "Callers"),
@@ -375,6 +377,10 @@ func (ui *FileUI) layoutStrip(gtx layout.Context) layout.Dimensions {
 func (ui *FileUI) layoutPanel(gtx layout.Context) layout.Dimensions {
 	gtx.Constraints = layout.Exact(gtx.Constraints.Max)
 	switch ui.Panel {
+	case panelInspector:
+		return ui.Inspector.Layout(gtx, codeview.Style{
+			UI: ui.activeCode(), Theme: ui.Theme, CPU: ui.Settings.CPU, ShowGo: ui.ShowGoAsm.Value, ShowNative: ui.ShowNativeAsm.Value,
+		})
 	case panelComments:
 		return ui.layoutCommentsPanel(gtx)
 	case panelHistory:

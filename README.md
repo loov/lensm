@@ -99,6 +99,20 @@ per instruction, micro-ops, encoded size in bytes or memory access
 Missing data stays blank. Profile samples keep their own column.
 Select **Profile only** to hide the extra column.
 
+## Instruction inspector
+
+Open the **Instruction inspector** with the circled i in the sidebar.
+Click an instruction in Go or native syntax and step with Up and Down.
+**Pin** holds the instruction while you explore other rows or functions.
+Opening or rebuilding a binary clears the pin.
+
+Decoded operands use the decoder's order and register names. Reads
+and writes include implicit registers and address inputs, with aliases
+grouped by the containing register. Register widths describe storage,
+even for instructions that use just one lane. Examples use illustrative
+values. The selected x86 CPU supplies reference measurements where
+available.
+
 ## Profiles
 
 Open a pprof profile with Open Profile in the menu or `-profile`, and

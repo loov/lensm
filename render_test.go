@@ -30,6 +30,7 @@ import (
 //	go test -run TestRender . -render /tmp/out.png -render.path ./testdata/testprog -render.func main.dot
 var (
 	renderDeps        = flag.Bool("render.dependencies", false, "show dependencies of the selected instruction")
+	renderRow         = flag.Int("render.row", -1, "select this zero-based assembly row, including spacers")
 	renderOut         = flag.String("render", "", "render the window to this PNG file")
 	renderCompare     = flag.String("render.compare", "", "binary to compare the open one with")
 	renderGraph       = flag.Bool("render.graph", false, "show the whole profile's graph")
@@ -94,7 +95,7 @@ func TestRender(t *testing.T) {
 	ui.applySettings(st)
 	ui.ShowDependencies.Value = *renderDeps
 
-	panels := map[string]int{"functions": panelFunctions, "comments": panelComments, "history": panelHistory, "diagnostics": panelMarks, "callers": panelCallers, "summary": panelSummary, "graph": panelGraph}
+	panels := map[string]int{"inspector": panelInspector, "functions": panelFunctions, "comments": panelComments, "history": panelHistory, "diagnostics": panelMarks, "callers": panelCallers, "summary": panelSummary, "graph": panelGraph}
 	panel, ok := panels[*renderPanel]
 	if !ok {
 		t.Fatalf("unknown -render.panel %q", *renderPanel)
@@ -137,6 +138,13 @@ func TestRender(t *testing.T) {
 			t.Fatalf("no function %q", *renderFunc)
 		}
 		ui.openTab(fn, false)
+	}
+	if *renderRow >= 0 {
+		code := ui.activeCode()
+		if code == nil || code.Code == nil || *renderRow >= len(code.Code.Insts) || code.Code.Insts[*renderRow].Text == "" {
+			t.Fatalf("no instruction on row %d", *renderRow)
+		}
+		code.SelectedAsm = *renderRow
 	}
 	if *renderSettings >= 0 {
 		ui.openSettings()

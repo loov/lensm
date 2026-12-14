@@ -21,6 +21,7 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/text"
+	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 	"gioui.org/x/explorer"
@@ -115,6 +116,7 @@ type FileUI struct {
 	CallersList        gui.ClickList
 	SummaryList        gui.ClickList
 	SummarySelect      gui.Select
+	Inspector          codeview.Inspector
 
 	// Column toggles and settings.
 	ShowGoAsm     widget.Bool
@@ -426,6 +428,7 @@ func (ui *FileUI) SetFile(file disasm.File) {
 
 	previous := ui.File
 	ui.loadCommentsForPath(path)
+	ui.Inspector = codeview.Inspector{}
 	ui.Document = Document{loadedPath: path, File: disasm.Share(file), Comments: ui.Comments}
 	ui.LoadError = nil
 	ui.Funcs.SetItems(file.Funcs())
@@ -875,7 +878,11 @@ func (ui *FileUI) layoutMain(gtx layout.Context, colors gui.UIColors) layout.Dim
 	if ui.Settings.HideSidebar {
 		return content(gtx)
 	}
-	dims, moved := ui.split.Layout(gtx, ui.Theme, 120, 240, ui.layoutPanel, content)
+	sidebar := unit.Dp(120)
+	if ui.Panel == panelInspector {
+		sidebar = 216
+	}
+	dims, moved := ui.split.Layout(gtx, ui.Theme, sidebar, 240, ui.layoutPanel, content)
 	if moved {
 		ui.saveSetting(func(s *AppSettings) { s.SidebarRatio = ui.split.Ratio })
 	}

@@ -11,6 +11,7 @@ import (
 	"gioui.org/f32"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/unit"
@@ -357,6 +358,13 @@ func (ui Style) Layout(gtx layout.Context) layout.Dimensions {
 	if ui.Code == nil {
 		return layout.Dimensions{Size: gtx.Constraints.Max}
 	}
+	// The inspector was drawn before the code handled this frame's input.
+	row, view := ui.SelectedAsm, ui.SelectedView
+	defer func() {
+		if row != ui.SelectedAsm || view != ui.SelectedView {
+			gtx.Execute(op.InvalidateCmd{})
+		}
+	}()
 	if c := ui.reveal; c != nil && c.View == ViewSource {
 		c.File = ui.includeSourceLine(c.File, c.Line)
 	} else if ui.hl.code != ui.Code && ui.SelectedView == ViewSource {
