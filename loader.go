@@ -154,11 +154,22 @@ func loadFile(path string) (disasm.File, error) {
 	if gobuild.IsPackage(path) {
 		return loadPackage(path)
 	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
 	file, err := goobj.Load(path)
 	if err != nil {
 		return nil, err
 	}
-	return file, nil
+	return diskFile{file, info}, nil
+}
+
+// diskFile remembers which executable to copy when pinning a baseline.
+// The path may already point at the next build when the UI gets it.
+type diskFile struct {
+	*goobj.File
+	info os.FileInfo
 }
 
 func loadPackage(dir string) (disasm.File, error) {

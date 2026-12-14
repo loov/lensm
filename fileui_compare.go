@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image/color"
 	"path/filepath"
+	"strings"
 
 	"gioui.org/layout"
 	"gioui.org/op/clip"
@@ -12,6 +13,7 @@ import (
 
 	"loov.dev/lensm/internal/asmdiff"
 	"loov.dev/lensm/internal/disasm"
+	"loov.dev/lensm/internal/goobj"
 	"loov.dev/lensm/internal/gui"
 )
 
@@ -25,7 +27,7 @@ type compareView struct {
 
 	code, other *disasm.Code
 	rows        []asmdiff.Row
-	err         error
+	summary     string
 }
 
 // setCompare compares with file, the binary at path, or stops for nil.
@@ -36,25 +38,101 @@ func (ui *FileUI) setCompare(path string, file disasm.File) {
 	ui.Compare = compareView{path: path, file: file}
 }
 
-// update diffs code, the function name, against the same function in
-// the other build, once per code.
-func (c *compareView) update(name string, code *disasm.Code, opts disasm.Options) {
+// A package build lives in its own temporary directory until the last
+// reference closes. A user-supplied executable may be overwritten in place.
+func (ui *FileUI) pinBaseline() {
+	if ui.File == nil || ui.pickerOpen {
+		return
+	}
+	info := ui.loadedInfo
+	if info == nil {
+		ui.setCompare("Pinned baseline", ui.File.Acquire())
+		return
+	}
+	ui.pickerOpen = true
+	path, results, exited := ui.loadedPath, ui.pickerResults, ui.exited
+	go func() {
+		file, err := goobj.Snapshot(path, info)
+		res := pickerResult{kind: pickBaseline, path: path, err: err, ok: err == nil}
+		if err == nil {
+			res.file = file
+		}
+		select {
+		case results <- res:
+		case <-exited:
+			if res.file != nil {
+				_ = res.file.Close()
+			}
+		}
+	}()
+}
+
+// update diffs the current function against the other build once per load.
+func (c *compareView) update(tab *CodeTab, opts disasm.Options) {
+	code := tab.Code.Code
 	if c.code == code {
 		return
 	}
-	c.code, c.other, c.rows, c.err = code, nil, nil, nil
-	fn := disasm.FindFunc(c.file, name)
+	c.code, c.other, c.rows = code, nil, nil
+	c.List.Position = layout.Position{}
+	fn := disasm.Resolve(c.file, disasm.Ref(tab.Func))
 	if fn == nil {
-		c.err = fmt.Errorf("%s is not in %s", name, filepath.Base(c.path))
+		c.summary = fmt.Sprintf("%s is not in %s", tab.Name, filepath.Base(c.path))
 		return
 	}
 	other, err := fn.Load(opts)
 	if err != nil {
-		c.err = err
+		c.summary = err.Error()
 		return
 	}
 	c.other = other
 	c.rows = asmdiff.DiffInsts(other.Insts, code.Insts)
+	removed, added := 0, 0
+	for _, r := range c.rows {
+		switch r.Op {
+		case asmdiff.Removed:
+			removed++
+		case asmdiff.Added:
+			added++
+		}
+	}
+	c.summary = fmt.Sprintf("%s → this build   ·   %d removed, %d added\n%s", filepath.Base(c.path), removed, added,
+		compareStats(fn, other, tab.Func, code))
+}
+
+func compareStats(before disasm.Func, old *disasm.Code, after disasm.Func, next *disasm.Code) string {
+	count := func(code *disasm.Code) (n int, marks [len(disasm.Marks)]int) {
+		for _, inst := range code.Insts {
+			if inst.Text == "" {
+				continue
+			}
+			n++
+			for i, m := range disasm.Marks {
+				if inst.CountedMarks()&m != 0 {
+					marks[i]++
+				}
+			}
+		}
+		return
+	}
+	a, ma := count(old)
+	b, mb := count(next)
+	parts := []string{fmt.Sprintf("Instructions %d → %d", a, b)}
+	x, xok := before.(disasm.Ranged)
+	y, yok := after.(disasm.Ranged)
+	if xok && yok {
+		_, left := x.Range()
+		_, right := y.Range()
+		if left > 0 && right > 0 {
+			parts = append(parts, fmt.Sprintf("Size %d → %d B", left, right))
+		}
+	}
+	for i, title := range markTitles {
+		if ma[i] != 0 || mb[i] != 0 {
+			parts = append(parts, fmt.Sprintf("%s %d → %d", title, ma[i], mb[i]))
+		}
+	}
+	return strings.Join(parts, "   ·   ")
 }
 
 // layoutCompare draws the other build's instructions left and the open
@@ -66,21 +144,7 @@ func (ui *FileUI) layoutCompare(gtx layout.Context, tab *CodeTab) layout.Dimensi
 		ui.setCompare("", nil)
 		return layout.Dimensions{}
 	}
-	c.update(tab.Name, tab.Code.Code, ui.loadOptions())
-
-	removed, added := 0, 0
-	for _, r := range c.rows {
-		switch r.Op {
-		case asmdiff.Removed:
-			removed++
-		case asmdiff.Added:
-			added++
-		}
-	}
-	summary := fmt.Sprintf("%s → this build: %d removed, %d added", filepath.Base(c.path), removed, added)
-	if c.err != nil {
-		summary = c.err.Error()
-	}
+	c.update(tab, ui.loadOptions())
 	removedTint, addedTint := th.Colors.Error, th.Colors.Positive
 	removedTint.A, addedTint.A = 0x30, 0x30
 	c.List.Axis = layout.Vertical
@@ -90,7 +154,7 @@ func (ui *FileUI) layoutCompare(gtx layout.Context, tab *CodeTab) layout.Dimensi
 			return layout.Inset{Top: 6, Bottom: 6, Left: 14, Right: 14}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				gtx.Constraints.Min.X = gtx.Constraints.Max.X
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-					layout.Flexed(1, th.Muted(summary, 0.9).Layout),
+					layout.Flexed(1, th.Muted(c.summary, 0.9).Layout),
 					layout.Rigid(gui.Button{Theme: th, Clickable: &c.Stop, Text: "Stop comparing"}.Layout),
 				)
 			})

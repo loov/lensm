@@ -55,6 +55,7 @@ type FileUIConfig struct {
 // from it. The window and MCP each hold a reference to File.
 type Document struct {
 	loadedPath           string
+	loadedInfo           os.FileInfo
 	File                 *disasm.Shared
 	Comments             *comments.Store
 	Index                *disasm.Index
@@ -205,6 +206,7 @@ const (
 	pickProfile
 	// pickCompare loads a binary to compare the open one with.
 	pickCompare
+	pickBaseline
 	// pickBaseProfile loads a profile to compare the profile with.
 	pickBaseProfile
 )
@@ -212,7 +214,8 @@ const (
 type pickerResult struct {
 	kind pickKind
 	path string
-	// file is the loaded binary of a pickCompare.
+
+	// file holds a comparison build or a pinned snapshot.
 	file disasm.File
 	ok   bool
 	err  error
@@ -369,7 +372,11 @@ func (ui *FileUI) Run(w *app.Window) error {
 			w.Invalidate()
 		case res := <-pickerResults:
 			ui.pickerOpen = false
-			if res.err != nil {
+			if res.kind == pickBaseline && ui.loadedPath != res.path {
+				if res.file != nil {
+					_ = res.file.Close()
+				}
+			} else if res.err != nil {
 				ui.LoadError = res.err
 			} else if res.ok && res.kind == pickProfile {
 				ui.Config.ProfilePath, ui.Config.ProfileSample = res.path, ""
@@ -377,6 +384,8 @@ func (ui *FileUI) Run(w *app.Window) error {
 			} else if res.ok && res.kind == pickBaseProfile {
 				ui.Config.BaseProfilePath = res.path
 				ui.loadBaseProfile()
+			} else if res.ok && res.kind == pickBaseline {
+				ui.setCompare("Pinned baseline", res.file)
 			} else if res.ok && res.kind == pickCompare {
 				ui.setCompare(res.path, res.file)
 			} else if res.ok {
@@ -436,6 +445,9 @@ func (ui *FileUI) SetFile(file disasm.File) {
 	ui.loadCommentsForPath(path)
 	ui.Inspector = codeview.Inspector{}
 	ui.Document = Document{loadedPath: path, File: disasm.Share(file), Comments: ui.Comments}
+	if disk, ok := file.(diskFile); ok {
+		ui.loadedInfo = disk.info
+	}
 	ui.LoadError = nil
 	ui.Funcs.SetItems(file.Funcs())
 	ui.QuickOpen.SetItems(file.Funcs())

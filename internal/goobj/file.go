@@ -129,6 +129,49 @@ func Load(path string) (*File, error) {
 		return nil, err
 	}
 
+	return newFile(bin, wasm), nil
+}
+
+// Snapshot takes an in-memory copy so rebuilding in place cannot
+// silently change an unopened function in the comparison.
+func Snapshot(path string, original os.FileInfo) (*File, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	check := func() error {
+		info, err := f.Stat()
+		if err != nil {
+			return err
+		}
+		if !os.SameFile(info, original) || info.Size() != original.Size() || !info.ModTime().Equal(original.ModTime()) {
+			return fmt.Errorf("%s changed, reload before pinning", path)
+		}
+		return nil
+	}
+	if err := check(); err != nil {
+		return nil, err
+	}
+	data, err := io.ReadAll(f)
+	if err != nil {
+		return nil, err
+	}
+	if err := check(); err != nil {
+		return nil, err
+	}
+	bin, err := objfile.Parse(data)
+	if err != nil {
+		return nil, err
+	}
+	var wasm *wasmInfo
+	if bin.Arch == "wasm" {
+		wasm = loadWasmInfo(data)
+	}
+	return newFile(bin, wasm), nil
+}
+
+func newFile(bin *objfile.Binary, wasm *wasmInfo) *File {
 	file := &File{
 		wasm:  wasm,
 		bin:   bin,
@@ -154,7 +197,7 @@ func Load(path string) (*File, error) {
 		file.funcs[i] = k.fn
 	}
 
-	return file, nil
+	return file
 }
 
 // qualifyAsm finds the package of the Go assembly functions that are

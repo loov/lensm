@@ -244,6 +244,13 @@ the cause. Click a row to jump to the instruction and see what to check.
 
 ## Comparing builds
 
+Choose Pin as Baseline in the File menu before editing. For example, run
+`lensm -watch ./testdata/testprog`, open `main.dot`, pin the build and
+edit the function. Each successful rebuild updates the right side. The
+left side keeps the pinned build for every function. The header compares
+instruction counts, symbol sizes where known and cost marks. Pin again
+to replace the baseline or choose Stop Comparing to release it.
+
 Compare With in the menu loads another build of the program and shows
 the open function from both side by side. The instructions are aligned
 and the removed and added ones marked. Addresses and branch distances

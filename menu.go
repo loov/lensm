@@ -88,6 +88,7 @@ var menuBar = []nativeMenuDef{
 		{Label: "Compare Profile With…", Tag: menuBaseProfile},
 		{Label: "Stop Comparing Profiles", Tag: menuCloseBaseProfile},
 		{},
+		{Label: "Pin as Baseline", Tag: menuPinBaseline},
 		{Label: "Compare With…", Tag: menuCompare},
 		{Label: "Stop Comparing", Tag: menuStopCompare},
 	}},
@@ -138,6 +139,8 @@ func (ui *FileUI) runMenuItem(gtx layout.Context, item int) {
 		ui.chooseFile()
 	case menuOpenProfile:
 		ui.chooseProfile()
+	case menuPinBaseline:
+		ui.pinBaseline()
 	case menuCompare:
 		if ui.File != nil {
 			ui.pick(pickCompare)
@@ -237,6 +240,7 @@ func (ui *FileUI) handleMenuBar(gtx layout.Context) {
 		menuCloseProfile:     {false, ui.Profile != nil},
 		menuBaseProfile:      {false, ui.Profile != nil},
 		menuCloseBaseProfile: {false, ui.BaseProfile != nil},
+		menuPinBaseline:      {false, ui.File != nil && !ui.pickerOpen},
 		menuCompare:          {false, ui.File != nil},
 		menuStopCompare:      {false, ui.Compare.file != nil},
 		menuProfileGraph:     {ui.ShowGraph, ui.Profile != nil},
@@ -284,6 +288,7 @@ const (
 	menuCloseProfile
 	menuBaseProfile
 	menuCloseBaseProfile
+	menuPinBaseline
 	menuCompare
 	menuStopCompare
 	menuProfileGraph
@@ -329,6 +334,7 @@ func (ui *FileUI) appMenuItems() []gui.MenuItem {
 		menuCloseProfile:     {Label: "Close Profile", Disabled: ui.Profile == nil},
 		menuBaseProfile:      {Label: "Compare Profile With…", Disabled: ui.Profile == nil},
 		menuCloseBaseProfile: {Label: "Stop Comparing Profiles", Disabled: ui.BaseProfile == nil},
+		menuPinBaseline:      {Label: "Pin as Baseline", Disabled: ui.File == nil || ui.pickerOpen},
 		menuCompare:          {Label: "Compare With…", Disabled: ui.File == nil},
 		menuStopCompare:      {Label: "Stop Comparing", Disabled: ui.Compare.file == nil},
 		menuProfileGraph:     {Label: "Profile Graph", Checked: ui.ShowGraph, Disabled: ui.Profile == nil},
