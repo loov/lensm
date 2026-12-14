@@ -39,9 +39,14 @@ type CommentEditor struct {
 	coord   comments.Coord
 	store   *comments.Store
 	reset   bool
-	initial string // original text, including line breaks
-	display string // initial text as shown by the single-line editor
 	stored  string
+	history []commentEdit
+	at      int
+}
+
+type commentEdit struct {
+	text       string
+	start, end int
 }
 
 // Reset unbinds the editor, so the next row it is drawn on loads its
@@ -100,13 +105,11 @@ func (ui Style) layoutInlineCommentEditor(gtx layout.Context, coord comments.Coo
 			gtx.Execute(key.FocusCmd{Tag: ui.UI})
 		}
 		stored = ui.Comments.Get(coord)
-		*e = CommentEditor{Editor: widget.Editor{SingleLine: true}, coord: coord, store: ui.Comments, stored: stored}
-		e.SetText(stored)
-		e.initial, e.display = stored, e.Text()
-		e.update(gtx, ui.Comments, ui.SetComment, true)
-	} else {
-		e.update(gtx, ui.Comments, ui.SetComment, false)
+		*e = CommentEditor{coord: coord, store: ui.Comments, stored: stored}
+		e.history = []commentEdit{{text: stored}}
+		e.restore(gtx)
 	}
+	e.update(gtx, ui.Comments, ui.SetComment)
 
 	prefixWidth := lineHeight
 	sourceLine{
@@ -133,41 +136,64 @@ func (ui Style) layoutInlineCommentEditor(gtx layout.Context, coord comments.Coo
 // they arrived, before a shortcut can switch tabs or close the row.
 func (e *CommentEditor) CommitInput(gtx layout.Context, store *comments.Store, set func(comments.Coord, string)) {
 	if e.store != nil && gtx.Focused(&e.Editor) {
-		e.update(gtx, store, set, false)
+		e.update(gtx, store, set)
 	}
 }
 
-func (e *CommentEditor) update(gtx layout.Context, store *comments.Store, set func(comments.Coord, string), binding bool) {
+// Gio includes SetText in its undo history and flattens newlines.
+// Keep the original text at position zero, separate from user edits.
+func (e *CommentEditor) restore(gtx layout.Context) {
+	edit := e.history[e.at]
+	e.Editor = widget.Editor{SingleLine: true}
+	e.SetText(edit.text)
+	e.SetCaret(edit.start, edit.end)
+	e.Update(gtx) // consume the change event from SetText
+}
+
+func (e *CommentEditor) update(gtx layout.Context, store *comments.Store, set func(comments.Coord, string)) {
+	var shortcuts []key.Modifiers
+	for {
+		ev, ok := gtx.Event(key.Filter{Focus: &e.Editor, Name: "Z", Required: key.ModShortcut, Optional: key.ModShift})
+		if !ok {
+			break
+		}
+		if k, ok := ev.(key.Event); ok && k.State == key.Press {
+			shortcuts = append(shortcuts, k.Modifiers)
+		}
+	}
 	changed := false
 	for {
-		// Gio records SetText as an edit. Stop undo at the loaded text
-		// while leaving redo and ordinary edits to the editor.
-		if e.display != "" && e.Text() == e.display {
-			for {
-				if _, ok := gtx.Event(key.Filter{Focus: &e.Editor, Name: "Z", Required: key.ModShortcut}); !ok {
-					break
-				}
-			}
-		}
 		ev, ok := e.Update(gtx)
 		if !ok {
 			break
 		}
-		switch ev.(type) {
-		case widget.ChangeEvent, widget.SubmitEvent:
+		if _, ok := ev.(widget.ChangeEvent); ok {
+			start, end := e.Selection()
+			e.history = append(e.history[:e.at+1], commentEdit{e.Text(), start, end})
+			// Limit the number of full comment versions retained while typing.
+			if len(e.history) > 100 {
+				e.history = e.history[1:]
+			}
+			e.at = len(e.history) - 1
 			changed = true
 		}
 	}
-	if changed && e.store == store && e.stored == store.Get(e.coord) {
-		// SetText itself sends a change event, even without user input.
-		if text := e.Text(); !binding || text != e.display {
-			if text == e.display {
-				text = e.initial
-			}
-			set(e.coord, text)
-			// The store trims spaces. Keep them in the editor while typing.
-			e.stored = strings.TrimSpace(text)
+	before := e.at
+	for _, mods := range shortcuts {
+		if mods.Contain(key.ModShift) {
+			e.at = min(e.at+1, len(e.history)-1)
+		} else {
+			e.at = max(e.at-1, 0)
 		}
 	}
-
+	if e.at != before {
+		e.restore(gtx)
+		changed = true
+	}
+	if changed && e.store == store && e.stored == store.Get(e.coord) {
+		text := e.history[e.at].text
+		set(e.coord, text)
+		// The store trims spaces. Keep them in the editor while typing.
+		e.stored = strings.TrimSpace(text)
+	}
 }

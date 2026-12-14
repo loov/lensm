@@ -242,6 +242,14 @@ func TestCommentUndoStopsAtSavedText(t *testing.T) {
 	if got := store.Get(c); got != "newsaved" {
 		t.Fatalf("redo after editing: %q", got)
 	}
+	// Manually returning to the initial text is itself an undoable edit.
+	router.Queue(key.EditEvent{Range: key.Range{Start: 0, End: 3}})
+	draw()
+	router.Queue(undo)
+	draw()
+	if got := store.Get(c); got != "newsaved" {
+		t.Fatalf("undo deletion: %q", got)
+	}
 
 	if err := store.Set(c, "one\ntwo"); err != nil {
 		t.Fatal(err)
@@ -253,6 +261,11 @@ func TestCommentUndoStopsAtSavedText(t *testing.T) {
 	draw()
 	if got := store.Get(c); got != "one\ntwo" {
 		t.Fatalf("undo changed line breaks: %q", got)
+	}
+	router.Queue(key.EditEvent{Range: key.Range{Start: 0, End: 7}, Text: "one two"})
+	draw()
+	if got := store.Get(c); got != "one two" {
+		t.Fatalf("explicit single-line replacement: %q", got)
 	}
 
 	// Clearing the panel and setting a comment over HTTP both change
