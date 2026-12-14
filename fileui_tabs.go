@@ -83,7 +83,7 @@ func (ui *FileUI) loadTabCode(tab *CodeTab, fn disasm.Func) {
 // setTabCode installs a load result unless the tab has moved on to
 // another function since.
 func (ui *FileUI) setTabCode(res codeResult) {
-	if res.tab.Func != res.fn {
+	if res.tab.Func != res.fn || !slices.Contains(ui.CodeTabs, res.tab) {
 		return
 	}
 	res.tab.loading = false

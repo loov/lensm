@@ -31,7 +31,7 @@ func (fn sameNameFunc) Load(disasm.Options) (*disasm.Code, error) {
 
 func TestOpenAddressWithSameFunctionName(t *testing.T) {
 	funcs := []disasm.Func{sameNameFunc(16), sameNameFunc(32)}
-	ui := &FileUI{File: disasm.Share(navigationTestFile{funcs}), Funcs: gui.NewFilterList[disasm.Func](), Navigation: Navigation{ActiveTab: -1}}
+	ui := &FileUI{Document: Document{File: disasm.Share(navigationTestFile{funcs})}, Funcs: gui.NewFilterList[disasm.Func](), Navigation: Navigation{ActiveTab: -1}}
 	ui.Funcs.SetItems(funcs)
 	first := ui.openTab(ui.findPC(16), false)
 	tab := ui.openTab(ui.findPC(32), false)
@@ -88,7 +88,7 @@ func TestFileUINavigationBackAndForward(t *testing.T) {
 	theme := gui.NewTheme(material.NewTheme(), false)
 	ui := &FileUI{
 		Theme:      theme,
-		File:       disasm.Share(navigationTestFile{funcs: functions}),
+		Document:   Document{File: disasm.Share(navigationTestFile{funcs: functions})},
 		Funcs:      gui.NewFilterList[disasm.Func](),
 		Navigation: Navigation{ActiveTab: -1},
 	}
@@ -121,7 +121,7 @@ func TestFileUIPreviewTab(t *testing.T) {
 	theme := gui.NewTheme(material.NewTheme(), false)
 	ui := &FileUI{
 		Theme:      theme,
-		File:       disasm.Share(navigationTestFile{funcs: functions}),
+		Document:   Document{File: disasm.Share(navigationTestFile{funcs: functions})},
 		Funcs:      gui.NewFilterList[disasm.Func](),
 		Navigation: Navigation{ActiveTab: -1},
 	}
@@ -188,7 +188,7 @@ func TestFileUIReloadKeepsView(t *testing.T) {
 func TestTabLayoutLeavesCachedInstructionsAlone(t *testing.T) {
 	cached := &disasm.Code{Insts: []disasm.Inst{{RefOffset: 1}, {}}}
 	tab := &CodeTab{Func: navigationTestFunc("f")}
-	ui := FileUI{}
+	ui := FileUI{Navigation: Navigation{CodeTabs: []*CodeTab{tab}}}
 	ui.setTabCode(codeResult{tab: tab, fn: tab.Func, code: cached})
 	tab.Code.LayoutJumps(10)
 	if cached.MaxJump != 0 || cached.Insts[0].RefStack != 0 {
@@ -263,4 +263,14 @@ func FuzzNavigation(f *testing.F) {
 			}
 		}
 	})
+}
+
+func TestLateTabLoadAfterClose(t *testing.T) {
+	tab := &CodeTab{Func: navigationTestFunc("f"), loading: true}
+	ui := FileUI{Funcs: gui.NewFilterList[disasm.Func](), Navigation: Navigation{CodeTabs: []*CodeTab{tab}}}
+	ui.closeTab(0)
+	ui.setTabCode(codeResult{tab: tab, fn: tab.Func, code: &disasm.Code{Name: "f"}})
+	if tab.Code.Loaded() || ui.activeTab() != nil {
+		t.Fatal("installed a result for a closed tab")
+	}
 }

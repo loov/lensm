@@ -2,7 +2,10 @@ package main
 
 import (
 	"image"
+	"loov.dev/lensm/internal/pprof"
+	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 
 	"gioui.org/layout"
@@ -76,7 +79,7 @@ func TestSettingsReadOldSession(t *testing.T) {
 }
 
 func TestReloadAfterFailedOpenUsesVisibleFile(t *testing.T) {
-	ui := FileUI{File: disasm.Share(navigationTestFile{}), loadedPath: "open", loader: &loader{requests: make(chan fileLoadRequest, 1)}}
+	ui := FileUI{Document: Document{File: disasm.Share(navigationTestFile{}), loadedPath: "open"}, loader: &loader{requests: make(chan fileLoadRequest, 1)}}
 	ui.Config.Path = "failed"
 	ui.reload()
 	if req := <-ui.loader.requests; req.path != "open" || ui.Config.Path != "open" {
@@ -88,4 +91,34 @@ func TestSummaryBeforeFirstLoad(t *testing.T) {
 	ui := FileUI{Theme: gui.NewTheme(material.NewTheme(), false), Panel: panelSummary}
 	gtx := layout.Context{Ops: new(op.Ops), Constraints: layout.Exact(image.Pt(240, 600))}
 	ui.layoutPanel(gtx)
+}
+
+func TestDocumentSwitch(t *testing.T) {
+	ui := FileUI{Funcs: gui.NewFilterList[disasm.Func](), loader: &loader{requests: make(chan fileLoadRequest, 1)}}
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
+	ui.Config.Path = a
+	ui.SetFile(navigationTestFile{[]disasm.Func{navigationTestFunc("a")}})
+	previous := ui.File
+	store := ui.Comments
+	ui.BaseProfile = &pprof.Profile{}
+	ui.requestLoad(b)
+	req := <-ui.loader.requests
+	ui.finishLoad(fileLoadResult{generation: req.generation, err: os.ErrNotExist})
+	if ui.File != previous || ui.Comments != store || ui.currentPath() != a || ui.LoadError == nil {
+		t.Fatal("failed open replaced the document")
+	}
+	ui.requestLoad(b)
+	latest := <-ui.loader.requests
+	var closed atomic.Int32
+	ui.finishLoad(fileLoadResult{generation: req.generation, file: loaderTestFile{&closed}})
+	if closed.Load() != 1 || ui.File != previous {
+		t.Fatal("stale load wasn't discarded")
+	}
+	ui.finishLoad(fileLoadResult{generation: latest.generation, file: navigationTestFile{[]disasm.Func{navigationTestFunc("b")}}})
+	defer ui.File.Close()
+	ui.setIndex(indexResult{previous, &disasm.Index{}})
+	if ui.currentPath() != b || ui.File == previous || ui.Comments == store || ui.Index != nil || ui.BaseProfile != nil || ui.LoadError != nil {
+		t.Fatal("new document kept state from the old file")
+	}
 }

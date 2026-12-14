@@ -50,6 +50,18 @@ type FileUIConfig struct {
 	ProfileSample string
 }
 
+// Document owns the successfully opened file and everything derived
+// from it. The window and MCP each hold a reference to File.
+type Document struct {
+	loadedPath           string
+	File                 *disasm.Shared
+	Comments             *comments.Store
+	Index                *disasm.Index
+	Profile, BaseProfile *pprof.Profile
+	ProfileFlat          []int64 // in File.Funcs order
+	profileModTime       time.Time
+}
+
 type FileUI struct {
 	Windows *gui.Windows
 	Theme   *gui.Theme
@@ -59,10 +71,10 @@ type FileUI struct {
 
 	LoadError error
 
-	// Currently loaded executable.
-	// File is shared with the MCP server, which holds its own reference.
-	File  *disasm.Shared
-	Funcs *gui.FilterList[disasm.Func]
+	Document
+	// The loader keeps watching this request even after its first result.
+	requested fileLoadRequest
+	Funcs     *gui.FilterList[disasm.Func]
 
 	// Active code view.
 	Navigation
@@ -140,22 +152,9 @@ type FileUI struct {
 	GraphTools graphTools
 	// Flame draws the profile as a flame graph in the graph pane.
 	Flame flameGraph
-	// BaseProfile is the profile the graphs show the change from.
-	BaseProfile *pprof.Profile
-	// profileModTime is when the loaded profile file last changed.
-	profileModTime time.Time
 	// settingsPath is where Settings are saved, empty for none.
 	settingsPath string
 
-	// Index is the scan of the file for callers and stats, nil until
-	// it finishes.
-	Index *disasm.Index
-	// Profile is the loaded profile, nil without one, and ProfileFlat
-	// its samples per function, in File.Funcs order.
-	Profile     *pprof.Profile
-	ProfileFlat []int64
-
-	Comments        *comments.Store
 	unsavedComments map[string]*comments.Store
 	MCP             *mcp.AppServer
 
@@ -188,8 +187,6 @@ type FileUI struct {
 	copyStatusAt    time.Time
 	saveError       string
 	pickerOpen      bool
-	loadGeneration  uint64
-	loadedPath      string
 }
 
 // What a file pick is for.
@@ -339,20 +336,7 @@ func (ui *FileUI) Run(w *app.Window) error {
 	for {
 		select {
 		case result := <-loader.Results():
-			if result.generation != ui.loadGeneration {
-				if result.file != nil {
-					_ = result.file.Close()
-				}
-				continue
-			}
-			if result.err != nil {
-				// The previous file, if any, stays open for the GUI and
-				// MCP alike until a reload succeeds.
-				ui.LoadError = result.err
-				w.Invalidate()
-				continue
-			}
-			ui.SetFile(result.file)
+			ui.finishLoad(result)
 			w.Invalidate()
 		case <-invalidate:
 			w.Invalidate()
@@ -388,7 +372,6 @@ func (ui *FileUI) Run(w *app.Window) error {
 			} else if res.ok && res.kind == pickCompare {
 				ui.setCompare(res.path, res.file)
 			} else if res.ok {
-				ui.Config.Path = res.path
 				ui.LoadError = nil
 				ui.copyStatus = ""
 				ui.requestLoad(res.path)
@@ -414,6 +397,20 @@ func (ui *FileUI) Run(w *app.Window) error {
 	}
 }
 
+func (ui *FileUI) finishLoad(result fileLoadResult) {
+	if result.generation != ui.requested.generation || result.err != nil {
+		if result.file != nil {
+			_ = result.file.Close()
+		}
+		if result.generation == ui.requested.generation {
+			ui.LoadError = result.err
+		}
+		return
+	}
+	ui.Config.Path = ui.requested.path
+	ui.SetFile(result.file)
+}
+
 func (ui *FileUI) SetFile(file disasm.File) {
 	// Keep history across watch-mode reloads of the same binary; open
 	// tabs are preserved there too. Entries whose functions vanished are
@@ -434,7 +431,6 @@ func (ui *FileUI) SetFile(file disasm.File) {
 			ui.Config.BaseProfilePath = session.BaseProfile
 		}
 	}
-	ui.loadedPath = path
 	// A reload keeps each tab where it was, matched by function name.
 	previous := map[string]*CodeTab{}
 	entries := map[string]uint64{}
@@ -443,10 +439,6 @@ func (ui *FileUI) SetFile(file disasm.File) {
 			previous[tab.Name] = tab
 			entries[tab.Name] = disasm.Ref(tab.Func).Entry
 		}
-	}
-
-	if ui.File != nil {
-		_ = ui.File.Close()
 	}
 
 	openNames := make([]string, 0, len(ui.CodeTabs))
@@ -475,9 +467,13 @@ func (ui *FileUI) SetFile(file disasm.File) {
 		}
 	}
 
-	ui.File = disasm.Share(file)
+	ui.loadCommentsForPath(path)
+	previousFile := ui.File
+	ui.Document = Document{loadedPath: path, File: disasm.Share(file), Comments: ui.Comments}
+	if previousFile != nil {
+		_ = previousFile.Close()
+	}
 	ui.LoadError = nil
-	ui.loadCommentsForPath(ui.Config.Path)
 	ui.CodeTabs = nil
 	ui.ActiveTab = -1
 	ui.Comment.Reset()
@@ -493,8 +489,8 @@ func (ui *FileUI) SetFile(file disasm.File) {
 			continue
 		}
 		tab := &CodeTab{}
-		ui.loadTabCode(tab, fn)
 		ui.CodeTabs = append(ui.CodeTabs, tab)
+		ui.loadTabCode(tab, fn)
 		if old, ok := previous[name]; ok {
 			tab.Code.KeepView(&old.Code)
 			tab.Preview = old.Preview
@@ -891,7 +887,7 @@ func (ui *FileUI) layoutMain(gtx layout.Context, colors gui.UIColors) layout.Dim
 				if ui.LoadError != nil && ui.File == nil {
 					return layout.Dimensions{}
 				}
-				if ui.File == nil && ui.Config.Path == "" {
+				if ui.File == nil && ui.currentPath() == "" {
 					return ui.layoutEmptyState(gtx)
 				}
 				if tab := ui.activeTab(); tab != nil && tab.LoadError != nil {
@@ -1001,8 +997,8 @@ func (ui *FileUI) requestLoad(path string) {
 	if ui.loader == nil {
 		return
 	}
-	ui.loadGeneration++
-	ui.loader.Request(ui.loadGeneration, path)
+	ui.requested = fileLoadRequest{generation: ui.requested.generation + 1, path: path}
+	ui.loader.Request(ui.requested.generation, path)
 }
 
 // currentPath identifies the code on screen while the next file is
@@ -1010,6 +1006,9 @@ func (ui *FileUI) requestLoad(path string) {
 func (ui *FileUI) currentPath() string {
 	if ui.File != nil {
 		return ui.loadedPath
+	}
+	if ui.requested.path != "" {
+		return ui.requested.path
 	}
 	return ui.Config.Path
 }

@@ -182,7 +182,7 @@ func (ui *FileUI) handleMenuBar(gtx layout.Context) {
 	}
 	type state struct{ checked, enabled bool }
 	states := map[int]state{
-		menuReload:           {false, ui.Config.Path != ""},
+		menuReload:           {false, ui.currentPath() != ""},
 		menuWatch:            {ui.Config.Watch, true},
 		menuOpenProfile:      {false, ui.File != nil},
 		menuCloseProfile:     {false, ui.Profile != nil},
@@ -249,7 +249,7 @@ func (ui *FileUI) appMenuItems() []gui.MenuItem {
 	}
 	return []gui.MenuItem{
 		menuOpen:             {Label: "Open…", Shortcut: shortcut("O")},
-		menuReload:           {Label: "Reload", Shortcut: shortcut("R"), Disabled: ui.Config.Path == ""},
+		menuReload:           {Label: "Reload", Shortcut: shortcut("R"), Disabled: ui.currentPath() == ""},
 		menuWatch:            {Label: "Watch for Changes", Checked: ui.Config.Watch},
 		menuOpenProfile:      {Label: "Open Profile…", Disabled: ui.File == nil},
 		menuCloseProfile:     {Label: "Close Profile", Disabled: ui.Profile == nil},
