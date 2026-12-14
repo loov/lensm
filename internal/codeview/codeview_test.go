@@ -195,6 +195,55 @@ func TestSelectingCommentDoesNotEdit(t *testing.T) {
 	}
 }
 
+func TestCommentUndoStopsAtSavedText(t *testing.T) {
+	base := material.NewTheme()
+	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	store := comments.NewMemory("bin")
+	c := comments.Coord{Function: "f", View: ViewGoAsm, PC: 1}
+	if err := store.Set(c, "saved"); err != nil {
+		t.Fatal(err)
+	}
+	style := Style{
+		Theme: gui.NewTheme(base, false), TextHeight: 12,
+		Comments: store, CommentEditor: new(CommentEditor),
+		SetComment: func(cc comments.Coord, s string) {
+			if err := store.SetBuffered(cc, s); err != nil {
+				t.Fatal(err)
+			}
+		},
+	}
+	var router input.Router
+	draw := func() {
+		gtx := layout.Context{Ops: new(op.Ops), Source: router.Source(), Now: time.Now(), Constraints: layout.Exact(image.Pt(500, 60))}
+		style.layoutInlineCommentEditor(gtx, c, ";", 0, 0, 350, 18)
+		gtx.Execute(key.FocusCmd{Tag: &style.CommentEditor.Editor})
+		router.Frame(gtx.Ops)
+	}
+	draw()
+	draw()
+	undo := key.Event{Name: "Z", Modifiers: key.ModShortcut, State: key.Press}
+	router.Queue(undo)
+	draw()
+	if got := store.Get(c); got != "saved" {
+		t.Fatalf("undo before editing: %q", got)
+	}
+	style.CommentEditor.Insert("new")
+	draw()
+	if got := store.Get(c); got != "newsaved" {
+		t.Fatalf("after typing: %q", got)
+	}
+	router.Queue(undo)
+	draw()
+	if got := store.Get(c); got != "saved" {
+		t.Fatalf("undo after editing: %q", got)
+	}
+	router.Queue(key.Event{Name: "Z", Modifiers: key.ModShortcut | key.ModShift, State: key.Press})
+	draw()
+	if got := store.Get(c); got != "newsaved" {
+		t.Fatalf("redo after editing: %q", got)
+	}
+}
+
 func TestThumbMoveHelpUsesNativeOperandOrder(t *testing.T) {
 	inst := disasm.Inst{Text: "mov r1, r2", NativeText: "mov r1, r2", Mnemonic: "mov"}
 	for _, native := range []bool{false, true} {

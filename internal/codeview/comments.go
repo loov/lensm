@@ -4,6 +4,7 @@ import (
 	"image"
 	"strconv"
 
+	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/widget"
@@ -35,7 +36,8 @@ func (ui Style) sourceCoord(file string, line int) comments.Coord {
 // reloads its text.
 type CommentEditor struct {
 	widget.Editor
-	key string
+	key     string
+	initial string
 }
 
 // Reset unbinds the editor, so the next row it is drawn on loads its
@@ -99,20 +101,29 @@ func (ui Style) layoutInlineCommentEditor(gtx layout.Context, coord comments.Coo
 		return
 	}
 
-	key := commentEditKey(coord)
-	binding := key != ui.CommentEditor.key
-	var initial string
+	e := ui.CommentEditor
+	row := commentEditKey(coord)
+	binding := row != e.key
 	if binding {
 		// Undo and redo belong to just this row.
-		ui.CommentEditor.Editor = widget.Editor{SingleLine: true}
-		ui.CommentEditor.key = key
-		ui.CommentEditor.SetText(ui.Comments.Get(coord))
-		initial = ui.CommentEditor.Text()
+		e.Editor = widget.Editor{SingleLine: true}
+		e.key = row
+		e.SetText(ui.Comments.Get(coord))
+		e.initial = e.Text()
 	}
 
 	changed := false
 	for {
-		ev, ok := ui.CommentEditor.Update(gtx)
+		// Gio records SetText as an edit. Stop undo at the loaded text
+		// while leaving redo and ordinary edits to the editor.
+		if e.initial != "" && e.Text() == e.initial {
+			for {
+				if _, ok := gtx.Event(key.Filter{Focus: &e.Editor, Name: "Z", Required: key.ModShortcut}); !ok {
+					break
+				}
+			}
+		}
+		ev, ok := e.Update(gtx)
 		if !ok {
 			break
 		}
@@ -123,7 +134,7 @@ func (ui Style) layoutInlineCommentEditor(gtx layout.Context, coord comments.Coo
 	}
 	if changed {
 		// SetText itself sends a change event, even without user input.
-		if text := ui.CommentEditor.Text(); !binding || text != initial {
+		if text := e.Text(); !binding || text != e.initial {
 			ui.SetComment(coord, text)
 		}
 	}
