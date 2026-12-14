@@ -1,0 +1,35 @@
+package asmhelp
+
+import (
+	"encoding/hex"
+	"strings"
+	"testing"
+
+	"loov.dev/lensm/internal/disasm"
+)
+
+func TestDecodedHelpInBothSyntaxes(t *testing.T) {
+	for _, tc := range []struct{ arch, encoding, op, goText, native, effect string }{
+		{"amd64", "4811d8", "ADC", "ADCQ BX, AX", "adc %rbx,%rax", "RAX + RBX + CF"},
+		{"amd64", "4819d8", "SBB", "SBBQ BX, AX", "sbb %rbx,%rax", "RAX - RBX - CF"},
+		{"amd64", "480f44ca", "CMOVE", "CMOVE DX, CX", "cmove %rdx,%rcx", "if ZF == 1 then RCX := RDX"},
+		{"amd64", "f20f10c1", "MOVSD_XMM", "MOVSD_XMM X1, X0", "movsd %xmm1,%xmm0", "low64(X0) := low64(X1)"},
+		{"amd64", "f30f1003", "MOVSS", "MOVSS 0(BX), X0", "movss (%rbx),%xmm0", "zeroExtend([RBX])"},
+		{"amd64", "c5f058c2", "VADDPS", "VADDPS X2, X1, X0", "vaddps %xmm2,%xmm1,%xmm0", ""},
+		{"arm64", "200c028b", "ADD", "ADD R2<<3, R1, R0", "add x0, x1, x2, lsl #3", "X1 + (X2 LSL #3)"},
+	} {
+		t.Run(tc.op, func(t *testing.T) {
+			b, err := hex.DecodeString(tc.encoding)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ix := disasm.Inst{Text: tc.goText, NativeText: tc.native, Mnemonic: tc.op, Effects: disasm.DecodeEffects(tc.arch, b)}
+			for _, native := range []bool{false, true} {
+				h, ok := ForDecoded("", tc.arch, ix, native)
+				if !ok || h.Description == "" || h.Note != "" || strings.Contains(h.Description, "String to String") || !strings.Contains(h.Explanation, tc.effect) {
+					t.Errorf("native=%v got %+v, want %q", native, h, tc.effect)
+				}
+			}
+		})
+	}
+}
