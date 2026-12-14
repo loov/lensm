@@ -5,10 +5,33 @@ import (
 	"testing"
 
 	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/text"
+	"gioui.org/widget/material"
 
 	"loov.dev/lensm/internal/comments"
 	"loov.dev/lensm/internal/disasm"
+	"loov.dev/lensm/internal/gui"
 )
+
+func TestRevealOutsideContext(t *testing.T) {
+	lines := []string{"// note", "", "func f() {}"}
+	code := &disasm.Code{Source: []disasm.Source{{File: "main.go", Lines: lines, Blocks: []disasm.SourceBlock{
+		{LineRange: disasm.LineRange{From: 3, To: 4}, Lines: lines[2:]},
+	}}}}
+	ui := &UI{Code: code}
+	ui.Reveal(comments.Coord{View: comments.ViewSource, File: "./main.go", Line: 1})
+	base := material.NewTheme()
+	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	style := Style{UI: ui, Theme: gui.NewTheme(base, false), ShowSource: true, TextHeight: 12}
+	style.Layout(layout.Context{Ops: new(op.Ops), Constraints: layout.Exact(image.Pt(800, 200))})
+	if ui.SelectedFile != "main.go" || ui.SelectedLine != 1 || ui.Source[0].Blocks[0].Lines[0] != "// note" {
+		t.Fatalf("selection %s:%d", ui.SelectedFile, ui.SelectedLine)
+	}
+	if len(code.Source[0].Blocks) != 1 {
+		t.Error("changed cached code")
+	}
+}
 
 func TestReveal(t *testing.T) {
 	insts := make([]disasm.Inst, 100)

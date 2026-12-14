@@ -127,6 +127,9 @@ func (m Mark) String() string {
 type Source struct {
 	// File is the file name for the source code.
 	File string
+	// Lines backs the blocks and lets the view reveal a saved comment
+	// outside the current context.
+	Lines []string
 	// Blocks is a slice of blocks that were used for compiling the instructions.
 	Blocks []SourceBlock
 }

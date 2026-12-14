@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"image"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -234,6 +235,37 @@ func (ui *UI) Reveal(c comments.Coord) {
 	ui.reveal = &c
 }
 
+// includeSourceLine adds a missing context line to this view only.
+// Return the debug path so highlights and row selection agree.
+func (ui *UI) includeSourceLine(file string, line int) string {
+	for i, src := range ui.Source {
+		if src.File != file && comments.CleanPath(src.File) != comments.CleanPath(file) {
+			continue
+		}
+		if line < 1 || line > len(src.Lines) {
+			return src.File
+		}
+		at := 0
+		for _, b := range src.Blocks {
+			if line < b.From {
+				break
+			}
+			if line < b.From+len(b.Lines) {
+				return src.File
+			}
+			at++
+		}
+		block := disasm.SourceBlock{LineRange: disasm.LineRange{From: line, To: line + 1}, Lines: src.Lines[line-1 : line : line]}
+		code := *ui.Code
+		code.Source = slices.Clone(code.Source)
+		code.Source[i].Blocks = slices.Insert(slices.Clone(src.Blocks), at, block)
+		ui.Code = &code
+		ui.Selection.Clear()
+		return src.File
+	}
+	return file
+}
+
 func (ui *UI) applyReveal(gtx layout.Context, lineHeight int) {
 	c := ui.reveal
 	ui.reveal = nil
@@ -310,6 +342,11 @@ func (ui Style) Layout(gtx layout.Context) layout.Dimensions {
 	gtx.Constraints = layout.Exact(gtx.Constraints.Max)
 	if ui.Code == nil {
 		return layout.Dimensions{Size: gtx.Constraints.Max}
+	}
+	if c := ui.reveal; c != nil && c.View == ViewSource {
+		c.File = ui.includeSourceLine(c.File, c.Line)
+	} else if ui.hl.code != ui.Code && ui.SelectedView == ViewSource {
+		ui.SelectedFile = ui.includeSourceLine(ui.SelectedFile, ui.SelectedLine)
 	}
 	ui.UI.hl.update(ui.Code, ui.Syntax)
 

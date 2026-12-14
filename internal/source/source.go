@@ -145,7 +145,8 @@ func loadLines(files Files, needed map[string]*disasm.LineSet, symbolFile string
 			continue
 		}
 		source := disasm.Source{
-			File: file,
+			File:  file,
+			Lines: lines,
 		}
 		for _, r := range set.Ranges(context) {
 			// The file may have been edited since the build; clamp both

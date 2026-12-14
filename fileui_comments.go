@@ -63,6 +63,9 @@ func (ui *FileUI) layoutCommentsPanel(gtx layout.Context) layout.Dimensions {
 	records := ui.Comments.All()
 	if i, ok := ui.CommentsList.Clicked(gtx); ok && i < len(records) {
 		if tab := ui.openTab(ui.findFunc(records[i].Function), false); tab != nil {
+			if records[i].View == comments.ViewSource {
+				ui.ShowSource.Value = true
+			}
 			tab.Code.Reveal(records[i].Coord)
 			gtx.Execute(op.InvalidateCmd{})
 		}
