@@ -126,3 +126,14 @@ func TestFileUIReloadKeepsView(t *testing.T) {
 		t.Fatalf("active tab after reload = %s preview=%v selected=%d", tab.Name, tab.Preview, tab.Code.SelectedAsm)
 	}
 }
+
+func TestTabLayoutLeavesCachedInstructionsAlone(t *testing.T) {
+	cached := &disasm.Code{Insts: []disasm.Inst{{RefOffset: 1}, {}}}
+	tab := &CodeTab{Func: navigationTestFunc("f")}
+	ui := FileUI{}
+	ui.setTabCode(codeResult{tab: tab, fn: tab.Func, code: cached})
+	tab.Code.LayoutJumps(10)
+	if cached.MaxJump != 0 || cached.Insts[0].RefStack != 0 {
+		t.Fatal("tab changed jump layout in the shared code")
+	}
+}

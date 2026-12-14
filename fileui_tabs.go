@@ -1,6 +1,8 @@
 package main
 
 import (
+	"slices"
+
 	"gioui.org/layout"
 	"gioui.org/widget"
 
@@ -85,7 +87,13 @@ func (ui *FileUI) setTabCode(res codeResult) {
 		return
 	}
 	res.tab.loading = false
-	res.tab.Code.Code, res.tab.LoadError = res.code, res.err
+	res.tab.LoadError = res.err
+	if res.code != nil {
+		// LayoutJumps writes into the instructions. MCP reads the cached copy.
+		code := *res.code
+		code.Insts = slices.Clone(code.Insts)
+		res.tab.Code.Code = &code
+	}
 }
 
 func (ui *FileUI) appendCodeTab(fn disasm.Func) *CodeTab {
