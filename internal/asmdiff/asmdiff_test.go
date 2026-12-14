@@ -29,7 +29,12 @@ func TestDiff(t *testing.T) {
 
 func TestNormalize(t *testing.T) {
 	for _, c := range [][2]string{
-		{"ADRP 1159168(PC), R27", "ADRP #(PC), R27"},
+		{"ADRP 1159168(PC), R27", "ADRP #, R27"},
+		{"JMP 0x41c709", "JMP #"},
+		{"cbz r1, 0x42 <f+0x2>", "cbz r1, #"},
+		{"MOVQ $0x123456, AX", "MOVQ $0x123456, AX"},
+		{"ADD $123456, R0", "ADD $123456, R0"},
+		{"CALL f<int>(SB)", "CALL f<int>(SB)"},
 		{"B .+0X14 <MAIN.SPIN+0X60>", "B .#"},
 		{"BLS 24(PC)", "BLS #"},
 		{"BHI -7(PC)", "BHI #"},
@@ -106,4 +111,11 @@ func lcs(a, b []string) int {
 		}
 	}
 	return t[0][0]
+}
+
+func TestDiffKeepsLargeConstants(t *testing.T) {
+	rows := Diff([]string{"i32.const 10000"}, []string{"i32.const 99999"})
+	if len(rows) != 2 || rows[0].Op == Same || rows[1].Op == Same {
+		t.Fatalf("changed constant compared equal: %v", rows)
+	}
 }

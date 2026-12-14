@@ -25,18 +25,21 @@ type Row struct {
 	Old, New int
 }
 
-// numbers are the long digit runs in addresses, offsets from the pc,
-// and branch distances such as 24(PC), which all shift between builds
-// when nothing else changed.
-var numbers = regexp.MustCompile(`(0[xX])?[0-9a-fA-F]*[0-9][0-9a-fA-F]{4,}|[+-]0[xX][0-9a-fA-F]+|-?[0-9]+\(PC\)`)
+var (
+	pcOffset     = regexp.MustCompile(`-?[0-9]+\(PC\)`)
+	relative     = regexp.MustCompile(`\.[+-]0[xX][[:xdigit:]]+`)
+	branchTarget = regexp.MustCompile(`(?i)^((?:j\w*|b[\w.]*|[ct]bn?z|r?call\w*|rjmp|l32r)\s+(?:.*,\s*)?)0x[[:xdigit:]]+$`)
+)
 
-// Normalize drops what differs between builds of the same code: those
-// numbers and the symbol notes after branches, such as <main.f+0x24>.
+// Normalize ignores branch destinations and PC offsets that move between
+// builds. Numeric constants and digits in symbol names are significant.
 func Normalize(text string) string {
-	if i := strings.IndexByte(text, '<'); i >= 0 {
-		text = strings.TrimSpace(text[:i])
+	if before, _, ok := strings.Cut(text, " <"); ok && strings.HasSuffix(text, ">") {
+		text = before
 	}
-	return numbers.ReplaceAllString(text, "#")
+	text = pcOffset.ReplaceAllString(text, "#")
+	text = relative.ReplaceAllString(text, ".#")
+	return branchTarget.ReplaceAllString(text, "$1#")
 }
 
 // maxEdits bounds the work: the steps cost memory growing with the
