@@ -117,7 +117,10 @@ Flags go before the path.
 The server has tools to list functions, read a function's source with
 its Go and native assembly, and read and write comments. `get_function`
 returns 500 instructions at a time, and `views`, `offset` and `limit`
-pick what comes back.
+pick what comes back. When several functions share a name, pass the
+corresponding address from the `entries` array in `list_functions` as
+`entry` to `get_function`. An empty address means the binary provides
+no entry. Omitting `entry` selects the first match.
 
 The app can serve MCP over HTTP too. Settings starts a server at
 `http://127.0.0.1:7077/mcp`, or another port if that one is taken, for

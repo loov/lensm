@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"loov.dev/lensm/internal/comments"
+	"loov.dev/lensm/internal/disasm"
 )
 
 const mcpProtocolVersion = "2025-06-18"
@@ -253,23 +254,27 @@ func (server *mcpServer) toolListFunctions(args json.RawMessage) (any, error) {
 		}
 	}
 
-	var all []string
+	var page, entries []string
+	total := 0
 	for _, fn := range server.session.Funcs() {
-		name := fn.Name()
-		if rx != nil && !rx.MatchString(name) {
+		if rx != nil && !rx.MatchString(fn.Name()) {
 			continue
 		}
-		all = append(all, name)
-	}
-
-	var page []string
-	if req.Offset < len(all) {
-		page = all[req.Offset:min(req.Offset+req.Limit, len(all))]
+		if total >= req.Offset && len(page) < req.Limit {
+			page = append(page, fn.Name())
+			entry := ""
+			if pc := disasm.Ref(fn).Entry; pc != 0 {
+				entry = comments.FormatPC(pc)
+			}
+			entries = append(entries, entry)
+		}
+		total++
 	}
 	return map[string]any{
 		"binary":    server.session.Path,
 		"functions": page,
-		"total":     len(all),
+		"entries":   entries,
+		"total":     total,
 		"offset":    req.Offset,
 		"limit":     req.Limit,
 	}, nil
@@ -279,6 +284,7 @@ func (server *mcpServer) toolGetFunction(args json.RawMessage) (any, error) {
 	var req struct {
 		Name    string          `json:"name"`
 		Context *int            `json:"context"`
+		Entry   json.RawMessage `json:"entry"`
 		Views   []comments.View `json:"views"`
 		Offset  int             `json:"offset"`
 		Limit   *int            `json:"limit"`
@@ -321,7 +327,16 @@ func (server *mcpServer) toolGetFunction(args json.RawMessage) (any, error) {
 			return nil, fmt.Errorf("unknown view %q", view)
 		}
 	}
-	code, err := server.session.LoadCode(req.Name, context)
+	entry, specified, err := parsePC(req.Entry)
+	if err != nil {
+		return nil, fmt.Errorf("entry: %w", err)
+	}
+	ref := disasm.FuncRef{Name: req.Name, Entry: entry}
+	fn := disasm.Resolve(server.session.File, ref)
+	if specified && (fn == nil || disasm.Ref(fn) != ref) {
+		return nil, fmt.Errorf("no function %q at %#x", req.Name, entry)
+	}
+	code, err := loadCode(fn, req.Name, context)
 	if err != nil {
 		return nil, err
 	}
@@ -405,7 +420,13 @@ func (s *Session) checkCommentPosition(c comments.Coord) error {
 		// Accept every line get_function can return, even with extra context.
 		context = maxMCPSourceContext
 	}
-	code, err := s.LoadCode(c.Function, context)
+	var fn disasm.Func
+	if c.View == comments.ViewSource {
+		fn = disasm.FindFunc(s.File, c.Function)
+	} else {
+		fn = disasm.FindFuncAt(s.File, c.Function, c.PC)
+	}
+	code, err := loadCode(fn, c.Function, context)
 	if err != nil {
 		return err
 	}
@@ -525,7 +546,7 @@ func mcpTools() []mcpTool {
 		{
 			Name:        "list_functions",
 			Title:       "List Functions",
-			Description: "List function names in the loaded binary, sorted. Pass a name to get_function. The optional filter is a case-insensitive Go regexp.",
+			Description: "List function names in the loaded binary, sorted. Pass a name and optionally its corresponding address in entries to get_function. The optional filter is a case-insensitive Go regexp.",
 			InputSchema: objectSchema(map[string]any{
 				"filter": stringSchema("Optional case-insensitive regexp matched against function names."),
 				"limit":  integerSchema("Maximum number of functions to return. Defaults to 100, capped at 1000."),
@@ -541,6 +562,7 @@ func mcpTools() []mcpTool {
 				"Instructions come in pages of 500; when truncated is set, call again with offset.",
 			InputSchema: objectSchema(map[string]any{
 				"name":    stringSchema("Exact function name."),
+				"entry":   pcSchema("Function entry address from list_functions, to distinguish duplicate names."),
 				"context": integerSchema("Number of extra source lines to include before and after referenced lines. Defaults to 3."),
 				"views": map[string]any{
 					"type":        "array",
@@ -568,7 +590,7 @@ func mcpTools() []mcpTool {
 				}),
 				"file": stringSchema("Source file path. Required for source comments."),
 				"line": integerSchema("Source line number. Required for source comments."),
-				"pc":   pcSchema(),
+				"pc":   pcSchema("Instruction program counter for asm comments."),
 				"text": stringSchema("Comment text. Empty string deletes the comment."),
 			}, []string{"name", "view", "text"}),
 		},
@@ -612,9 +634,9 @@ func enumSchema(description string, values []string) map[string]any {
 	return map[string]any{"type": "string", "description": description, "enum": values}
 }
 
-func pcSchema() map[string]any {
+func pcSchema(description string) map[string]any {
 	return map[string]any{
-		"description": "Instruction program counter for asm comments. Accepts an integer or hex string such as 0x1000.",
+		"description": description + " Accepts an integer or hex string such as 0x1000.",
 		"oneOf": []map[string]any{
 			{"type": "integer"},
 			{"type": "string"},

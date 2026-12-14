@@ -357,3 +357,42 @@ func TestMCPServeStdio(t *testing.T) {
 		t.Errorf("unknown method reply = %+v", replies[3])
 	}
 }
+
+type namesakeFile struct{ emptyFile }
+type namesake uint64
+
+func (namesakeFile) Funcs() []disasm.Func   { return []disasm.Func{namesake(16), namesake(32)} }
+func (namesake) Name() string               { return "f" }
+func (fn namesake) Range() (uint64, uint64) { return uint64(fn), 8 }
+func (fn namesake) Load(disasm.Options) (*disasm.Code, error) {
+	return &disasm.Code{Name: "f", Insts: []disasm.Inst{{PC: uint64(fn) + 4, Text: "RET"}}}, nil
+}
+
+func TestMCPNamesake(t *testing.T) {
+	store, err := comments.Open(filepath.Join(t.TempDir(), "c.json"), "bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := mcpServer{session: &Session{File: namesakeFile{}, Comments: store}}
+	if _, err := s.toolSetComment(json.RawMessage(`{"name":"f","view":"go_asm","pc":"0x24","text":"second"}`)); err != nil {
+		t.Fatal(err)
+	}
+	page, err := s.toolListFunctions(json.RawMessage(`{"offset":1}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, ok := page.(map[string]any)["entries"].([]string)
+	if !ok || len(entries) != 1 || entries[0] != "0x20" {
+		t.Fatalf("entries %v", entries)
+	}
+	got, err := s.toolGetFunction(json.RawMessage(`{"name":"f","entry":"0x20"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row := got.(FunctionCodeDTO).Asm[0]; row.GoComment != "second" {
+		t.Fatalf("wrong listing %+v", row)
+	}
+	if _, err := s.toolGetFunction(json.RawMessage(`{"name":"f","entry":"0x30"}`)); err == nil {
+		t.Error("accepted a missing entry")
+	}
+}

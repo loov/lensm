@@ -37,8 +37,7 @@ func (s *Session) Close() error { return s.File.Close() }
 
 func (s *Session) Funcs() []disasm.Func { return s.File.Funcs() }
 
-func (s *Session) LoadCode(name string, context int) (*disasm.Code, error) {
-	fn := disasm.FindFunc(s.File, name)
+func loadCode(fn disasm.Func, name string, context int) (*disasm.Code, error) {
 	if fn == nil {
 		return nil, fmt.Errorf("function %q not found", name)
 	}

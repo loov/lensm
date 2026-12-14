@@ -78,13 +78,38 @@ type Ranged interface {
 	Range() (addr, size uint64)
 }
 
+// FindFuncAt resolves a named instruction, falling back to the first
+// match for listings without address ranges, such as wasm.
+func FindFuncAt(file File, name string, pc uint64) Func {
+	if file == nil {
+		return nil
+	}
+	var first Func
+	for fn := range FindAll(file, name) {
+		if containsPC(fn, pc) {
+			return fn
+		}
+		if first == nil {
+			first = fn
+		}
+	}
+	return first
+}
+
+func containsPC(fn Func, pc uint64) bool {
+	r, ok := fn.(Ranged)
+	if !ok {
+		return false
+	}
+	addr, size := r.Range()
+	return addr <= pc && pc-addr < size
+}
+
 // FindPC returns the function whose code holds pc, or nil.
 func FindPC(file File, pc uint64) Func {
 	for _, fn := range file.Funcs() {
-		if r, ok := fn.(Ranged); ok {
-			if addr, size := r.Range(); addr <= pc && pc-addr < size {
-				return fn
-			}
+		if containsPC(fn, pc) {
+			return fn
 		}
 	}
 	return nil

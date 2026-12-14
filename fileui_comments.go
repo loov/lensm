@@ -9,6 +9,7 @@ import (
 	"gioui.org/op"
 
 	"loov.dev/lensm/internal/comments"
+	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
 )
 
@@ -60,11 +61,18 @@ func (ui *FileUI) commentChanged(err error) {
 func (ui *FileUI) layoutCommentsPanel(gtx layout.Context) layout.Dimensions {
 	records := ui.Comments.All()
 	if i, ok := ui.CommentsList.Clicked(gtx); ok && i < len(records) {
-		if tab := ui.openTab(ui.findFunc(records[i].Function), false); tab != nil {
-			if records[i].View == comments.ViewSource {
+		c := records[i].Coord
+		var fn disasm.Func
+		if c.View == comments.ViewSource {
+			fn = ui.findFunc(c.Function)
+		} else {
+			fn = disasm.FindFuncAt(ui.File, c.Function, c.PC)
+		}
+		if tab := ui.openTab(fn, false); tab != nil {
+			if c.View == comments.ViewSource {
 				ui.ShowSource.Value = true
 			}
-			tab.Code.Reveal(records[i].Coord)
+			tab.Code.Reveal(c)
 			gtx.Execute(op.InvalidateCmd{})
 		}
 	}
