@@ -114,6 +114,22 @@ even for instructions that use just one lane. Examples use illustrative
 values. The selected x86 CPU supplies reference measurements where
 available.
 
+## Loops
+
+On x86 and ARM64, open the Loops panel and click a row to select the
+assembly from the backward branch's target through its last nested
+loop or the branch itself, whichever comes later. Try
+`lensm ./testdata/testprog` and open `main.dot`. The sidebar counts
+instructions, bytes, decoded memory accesses, branches and cost marks.
+It lists registers read before their first write and produced for the
+next pass when the loop has a single path around it. Calls, internal
+branches and missing effects prevent that inference.
+
+These are approximate ranges. A backward branch must lie on a cycle,
+but its span can include cold instructions or nested loops. With a
+profile, ranges sort by flat samples in the current function. Their
+percentages use the whole profile and can overlap.
+
 ## Profiles
 
 Open a pprof profile with Open Profile in the menu or `-profile`, and

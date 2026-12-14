@@ -118,6 +118,7 @@ type FileUI struct {
 	SummaryList        gui.ClickList
 	SummarySelect      gui.Select
 	Inspector          codeview.Inspector
+	Loops              loopPanel
 
 	// Column toggles and settings.
 	ShowGoAsm     widget.Bool

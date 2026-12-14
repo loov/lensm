@@ -32,6 +32,7 @@ const (
 	panelHistory
 	panelMarks
 	panelCallers
+	panelLoops
 	panelSummary
 	panelGraph
 	panelInspector
@@ -364,6 +365,7 @@ func (ui *FileUI) layoutStrip(gtx layout.Context) layout.Dimensions {
 			tool(panelHistory, HistoryIcon, "History"),
 			tool(panelCallers, CallersIcon, "Callers"),
 			tool(panelMarks, MarksIcon, "Diagnostics"),
+			tool(panelLoops, LoopsIcon, "Loops"),
 			tool(panelSummary, SummaryIcon, "Summary"),
 			tool(panelGraph, GraphIcon, "Call graph"),
 		},
@@ -388,6 +390,8 @@ func (ui *FileUI) layoutPanel(gtx layout.Context) layout.Dimensions {
 		return ui.layoutMarksPanel(gtx)
 	case panelGraph:
 		return ui.layoutGraphPanel(gtx)
+	case panelLoops:
+		return ui.layoutLoopsPanel(gtx)
 	case panelSummary:
 		return ui.layoutSummaryPanel(gtx)
 	case panelCallers:

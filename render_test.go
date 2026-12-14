@@ -48,6 +48,7 @@ var (
 	renderFunc        = flag.String("render.func", "", "function to open in a tab")
 	renderFilter      = flag.String("render.filter", "", "function list filter")
 	renderDark        = flag.Bool("render.dark", false, "use the dark theme")
+	renderLoop        = flag.Int("render.loop", 0, "select this loop in the Loops panel, starting at 1")
 	renderPanel       = flag.String("render.panel", "functions", "sidebar panel: functions, comments, history or diagnostics")
 	renderCols        = flag.String("render.cols", "gnsd", "columns to show: g for Go asm, n for native asm, s for source, d for diagnostics")
 	renderSyntax      = flag.String("render.syntax", "xcode", "syntax style")
@@ -95,7 +96,7 @@ func TestRender(t *testing.T) {
 	ui.applySettings(st)
 	ui.ShowDependencies = *renderDeps
 
-	panels := map[string]int{"inspector": panelInspector, "functions": panelFunctions, "comments": panelComments, "history": panelHistory, "diagnostics": panelMarks, "callers": panelCallers, "summary": panelSummary, "graph": panelGraph}
+	panels := map[string]int{"inspector": panelInspector, "loops": panelLoops, "functions": panelFunctions, "comments": panelComments, "history": panelHistory, "diagnostics": panelMarks, "callers": panelCallers, "summary": panelSummary, "graph": panelGraph}
 	panel, ok := panels[*renderPanel]
 	if !ok {
 		t.Fatalf("unknown -render.panel %q", *renderPanel)
@@ -145,6 +146,17 @@ func TestRender(t *testing.T) {
 			t.Fatalf("no instruction on row %d", *renderRow)
 		}
 		code.SelectedAsm = *renderRow
+	}
+	if *renderLoop > 0 {
+		code := ui.activeCode()
+		if code == nil || code.Code == nil {
+			t.Fatal("-render.loop needs a function")
+		}
+		ui.Loops.update(code.Code, ui.Profile)
+		if *renderLoop > len(ui.Loops.rows) {
+			t.Fatalf("found %d loops", len(ui.Loops.rows))
+		}
+		ui.selectLoop(*renderLoop - 1)
 	}
 	if *renderSettings >= 0 {
 		ui.openSettings()
