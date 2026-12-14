@@ -14,6 +14,7 @@ func mustIcon(data []byte) *widget.Icon {
 }
 
 var (
+	ObservationsIcon   = mustIcon(icons.ActionLightbulbOutline)
 	SettingsIcon       = mustIcon(icons.ImageTune)
 	InspectorIcon      = mustIcon(icons.ActionInfoOutline)
 	FunctionsIcon      = mustIcon(icons.EditorFormatListBulleted)

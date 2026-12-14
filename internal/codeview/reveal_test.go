@@ -46,10 +46,14 @@ func TestReveal(t *testing.T) {
 	}}
 	gtx := layout.Context{Constraints: layout.Exact(image.Pt(800, 200))}
 
-	ui.Reveal(comments.Coord{View: comments.ViewNativeAsm, PC: 0x1000 + 4*50})
+	ui.Reveal(comments.Coord{View: comments.ViewNativeAsm, PC: 0x1000 + 4*50, File: "main.go", Line: 70})
 	ui.applyReveal(gtx, 10)
 	if ui.SelectedAsm != 50 || ui.SelectedView != ViewNativeAsm || ui.asm.Offset != 100-500-5 {
 		t.Errorf("asm reveal: selected %d %q, offset %v", ui.SelectedAsm, ui.SelectedView, ui.asm.Offset)
+	}
+
+	if ui.src.Offset != 100-610-5 {
+		t.Errorf("related source reveal at %v", ui.src.Offset)
 	}
 
 	// A PC inside an instruction, as a return address can be, selects it.

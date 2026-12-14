@@ -303,6 +303,11 @@ func (ui *UI) applyReveal(gtx layout.Context, lineHeight int) {
 	if at >= 0 {
 		ui.SelectedAsm, ui.SelectedView = at, c.View
 		middle(&ui.asm, at, len(ui.Code.Insts))
+		if c.File != "" && c.Line > 0 {
+			if row := ui.sourceLineRow(c.File, c.Line); row >= 0 {
+				middle(&ui.src, row, sourceRowCount(ui.Code, ui.noteRows()))
+			}
+		}
 	}
 }
 

@@ -110,6 +110,7 @@ type FileUI struct {
 	MarkToggles  [len(markTitles)]widget.Bool
 	NoteToggles  [len(noteTitles)]widget.Bool
 	MarksList    gui.ClickList
+	observations observationPanel
 	// ClearComments deletes every comment on its second click in a row.
 	ClearComments      widget.Clickable
 	clearCommentsArmed bool

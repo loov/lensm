@@ -34,6 +34,7 @@ const (
 	panelCallers
 	panelLoops
 	panelSummary
+	panelObservations
 	panelGraph
 	panelInspector
 	panelCount
@@ -367,6 +368,7 @@ func (ui *FileUI) layoutStrip(gtx layout.Context) layout.Dimensions {
 			tool(panelMarks, MarksIcon, "Diagnostics"),
 			tool(panelLoops, LoopsIcon, "Loops"),
 			tool(panelSummary, SummaryIcon, "Summary"),
+			tool(panelObservations, ObservationsIcon, "Areas to investigate"),
 			tool(panelGraph, GraphIcon, "Call graph"),
 		},
 		Bottom: []layout.Widget{
@@ -392,6 +394,8 @@ func (ui *FileUI) layoutPanel(gtx layout.Context) layout.Dimensions {
 		return ui.layoutGraphPanel(gtx)
 	case panelLoops:
 		return ui.layoutLoopsPanel(gtx)
+	case panelObservations:
+		return ui.layoutObservations(gtx)
 	case panelSummary:
 		return ui.layoutSummaryPanel(gtx)
 	case panelCallers:

@@ -1,0 +1,61 @@
+package main
+
+import (
+	"strings"
+	"testing"
+
+	"loov.dev/lensm/internal/disasm"
+	"loov.dev/lensm/internal/pprof"
+)
+
+func TestObservations(t *testing.T) {
+	code := &disasm.Code{Arch: "arm64", Insts: []disasm.Inst{
+		{Text: "STR", PC: 10, Size: 4, Marks: disasm.MarkSpill},
+		{},
+		{Text: "BL", PC: 14, Size: 4, Marks: disasm.MarkAlloc, File: "dir/main.go", Line: 61},
+		{Text: "conditional branch", PC: 18, Size: 4, Marks: disasm.MarkBoundsCheck},
+		{Text: "BLR", PC: 22, Size: 4, Effects: &disasm.Effects{Flow: "call", Operands: []disasm.Operand{{Kind: "reg"}}}},
+		{Text: "BL", PC: 26, Size: 4, Effects: &disasm.Effects{Flow: "call", Operands: []disasm.Operand{{Kind: "rel"}}}},
+		{Text: "load", PC: 30, Size: 4, Effects: &disasm.Effects{Load: true}},
+	}}
+	var p observationPanel
+	p.update(code, nil, "")
+	if len(p.rows) != 4 || p.rows[0].title != "Spill" || p.rows[2].title != "Bounds check" || p.rows[3].title != "Indirect call" {
+		t.Fatalf("static observations %+v", p.rows)
+	}
+	profile := &pprof.Profile{Total: 100, Flat: map[uint64]int64{10: 25, 14: 10, 30: 40}, Calls: []pprof.Sample{{PC: 17, Value: 35}, {PC: 18, Value: 1}}}
+	p.update(code, profile, "")
+	if len(p.rows) != 5 || p.rows[0].row != 6 || p.rows[1].row != 2 || p.rows[1].weight() != 35 || p.rows[2].row != 0 {
+		t.Fatalf("ranked observations %+v", p.rows)
+	}
+	if title, detail := p.label(1); title != "Allocation" || !strings.Contains(detail, "35% in callees") || !strings.Contains(detail, "main.go:61") {
+		t.Errorf("title %s, detail %s", title, detail)
+	}
+	p.update(code, nil, "")
+	if len(p.rows) != 4 || p.rows[0].row != 0 {
+		t.Fatal("closed profile still affects observations")
+	}
+}
+
+func TestObservationReferenceCPU(t *testing.T) {
+	code := &disasm.Code{Arch: "amd64", Insts: []disasm.Inst{{Mnemonic: "IDIV", NativeText: "idivw %bx", Text: "IDIVW BX"}}}
+	var p observationPanel
+	for _, cpu := range []string{"ADL-P", "SKL"} {
+		p.update(code, nil, cpu)
+		if len(p.rows) != 1 || !strings.Contains(p.rows[0].check, cpu) {
+			t.Fatalf("for %s got %+v", cpu, p.rows)
+		}
+	}
+}
+
+func TestStackAddressIsNotAReload(t *testing.T) {
+	code := &disasm.Code{Arch: "amd64", Insts: []disasm.Inst{
+		{Text: "LEAQ 8(SP), AX", Mnemonic: "LEA", Marks: disasm.MarkReload, Effects: disasm.DecodeEffects("amd64", []byte{0x48, 0x8d, 0x44, 0x24, 8})},
+		{Text: "MOVQ 8(SP), AX", Mnemonic: "MOV", Marks: disasm.MarkReload, Effects: disasm.DecodeEffects("amd64", []byte{0x48, 0x8b, 0x44, 0x24, 8})},
+	}}
+	var p observationPanel
+	p.update(code, nil, "")
+	if len(p.rows) != 1 || p.rows[0].row != 1 || p.rows[0].title != "Reload" {
+		t.Fatal(p.rows)
+	}
+}

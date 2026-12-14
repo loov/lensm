@@ -49,7 +49,7 @@ var (
 	renderFilter      = flag.String("render.filter", "", "function list filter")
 	renderDark        = flag.Bool("render.dark", false, "use the dark theme")
 	renderLoop        = flag.Int("render.loop", 0, "select this loop in the Loops panel, starting at 1")
-	renderPanel       = flag.String("render.panel", "functions", "sidebar panel: functions, comments, history or diagnostics")
+	renderPanel       = flag.String("render.panel", "functions", "sidebar panel: functions, inspector, comments, history, callers, diagnostics, loops, summary, observations or graph")
 	renderCols        = flag.String("render.cols", "gnsd", "columns to show: g for Go asm, n for native asm, s for source, d for diagnostics")
 	renderSyntax      = flag.String("render.syntax", "xcode", "syntax style")
 	renderSize        = flag.String("render.size", "1400x900", "window size in dp")
@@ -96,7 +96,7 @@ func TestRender(t *testing.T) {
 	ui.applySettings(st)
 	ui.ShowDependencies = *renderDeps
 
-	panels := map[string]int{"inspector": panelInspector, "loops": panelLoops, "functions": panelFunctions, "comments": panelComments, "history": panelHistory, "diagnostics": panelMarks, "callers": panelCallers, "summary": panelSummary, "graph": panelGraph}
+	panels := map[string]int{"inspector": panelInspector, "loops": panelLoops, "observations": panelObservations, "functions": panelFunctions, "comments": panelComments, "history": panelHistory, "diagnostics": panelMarks, "callers": panelCallers, "summary": panelSummary, "graph": panelGraph}
 	panel, ok := panels[*renderPanel]
 	if !ok {
 		t.Fatalf("unknown -render.panel %q", *renderPanel)
