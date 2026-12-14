@@ -48,6 +48,8 @@ type Effects struct {
 	Undefined   []string
 	Load, Store bool
 	Flow        Flow
+	// Multiplier is nonzero for LEA of the form base + scale*base.
+	Multiplier uint8
 }
 
 // X86Encoding keeps distinctions lost when printing the operands.
@@ -62,6 +64,7 @@ type X86Encoding struct {
 }
 
 type Operand struct {
+	Immediate   int64 // numeric x86 immediate before applying the operation width
 	Kind        OperandKind
 	Text        string
 	Bits        int // zero when unspecified
@@ -335,6 +338,9 @@ func x86Effects(in x86.Inst) *Effects {
 				e.access(name, true, false)
 			}
 			if op == "LEA" {
+				if v.Index != 0 && v.Index == v.Base && v.Disp == 0 && in.AddrSize == in.DataSize {
+					e.Multiplier = 1 + v.Scale
+				}
 				enc := &e.X86
 				enc.Base, enc.Index = v.Base != 0, v.Index != 0
 				enc.PCRelative = v.Base == x86.RIP || v.Base == x86.EIP
@@ -352,6 +358,7 @@ func x86Effects(in x86.Inst) *Effects {
 		case x86.Imm:
 			a.Kind = OperandImmediate
 			a.Bits = immediateBits(in)
+			a.Immediate = int64(v)
 		case x86.Rel:
 			a.Kind = OperandRelative
 			a.Bits = in.PCRel * 8
