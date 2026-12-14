@@ -398,6 +398,8 @@ func (w *stmtWriter) step(i int) string {
 		}
 		return ""
 	case op == "select":
+		// Both alternatives have already run, including calls and loads.
+		w.settle(readsMemory)
 		c, b, a := w.pop(), w.pop(), w.pop()
 		w.push(wrap(c, precCmp)+" ? "+wrap(a, precCond+1)+" : "+wrap(b, precCond+1), precCond)
 		return ""
