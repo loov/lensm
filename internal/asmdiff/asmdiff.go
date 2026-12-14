@@ -26,8 +26,9 @@ type Row struct {
 }
 
 var (
-	pcOffset = regexp.MustCompile(`-?(?:0[xX][[:xdigit:]]+|[0-9]+)\((?:PC|IP|RIP)\)`)
-	relative = regexp.MustCompile(`\.[+-]0[xX][[:xdigit:]]+`)
+	pcOffset     = regexp.MustCompile(`-?(?:0[xX][[:xdigit:]]+|[0-9]+)\((?:PC|IP|RIP)\)`)
+	relative     = regexp.MustCompile(`\.[+-]0[xX][[:xdigit:]]+`)
+	symbolOffset = regexp.MustCompile(`[+-]0[xX][[:xdigit:]]+>$`)
 	// Match branch families explicitly. BYTE and bit operations also start with B.
 	address = regexp.MustCompile(`(?i)^((?:j\w*|[ct]bn?z|r?call\w*|rjmp|l32r|ldr(?:\.w)?|` +
 		`b(?:l|lx|\.?(?:eq|ne|cs|cc|hs|lo|mi|pl|vs|vc|hi|ls|ge|lt|gt|le|al|nv))?(?:\.w)?|` +
@@ -38,12 +39,18 @@ var (
 // Normalize ignores branch destinations and PC offsets that move between
 // builds. Numeric constants and digits in symbol names are significant.
 func Normalize(text string) string {
-	if before, _, ok := strings.Cut(text, " <"); ok && strings.HasSuffix(text, ">") {
+	var target string
+	if before, symbol, ok := strings.Cut(text, " <"); ok && strings.HasSuffix(text, ">") {
+		// A symbol at its entry identifies a callee. Offsets into the
+		// current function move with its branches and literal pools.
+		if !symbolOffset.MatchString(symbol) {
+			target = text[len(before):]
+		}
 		text = before
 	}
 	text = pcOffset.ReplaceAllString(text, "#")
 	text = relative.ReplaceAllString(text, ".#")
-	return address.ReplaceAllString(text, "$1#")
+	return address.ReplaceAllString(text, "$1#") + target
 }
 
 // maxEdits bounds the work: the steps cost memory growing with the

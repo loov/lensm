@@ -27,6 +27,18 @@ func TestDiff(t *testing.T) {
 	}
 }
 
+func TestDiffCallTargets(t *testing.T) {
+	old := []string{"bl 0x10001034 <runtime.nilPanic>"}
+	moved := []string{"bl 0x10002034 <runtime.nilPanic>"}
+	changed := []string{"bl 0x100001b8 <__aeabi_uldivmod>"}
+	if rows := Diff(old, moved); len(rows) != 1 || rows[0].Op != Same {
+		t.Errorf("relocated call: %v", rows)
+	}
+	if rows := Diff(old, changed); len(rows) != 2 {
+		t.Errorf("changed call: %v", rows)
+	}
+}
+
 func TestNormalize(t *testing.T) {
 	for _, c := range [][2]string{
 		{"ADRP 1159168(PC), R27", "ADRP #, R27"},
@@ -40,6 +52,8 @@ func TestNormalize(t *testing.T) {
 		{"BIC R0, 0x123456", "BIC R0, 0x123456"},
 		{"B.NE 0x41c709", "B.NE #"},
 		{"bl 0x10000bd0", "bl #"},
+		{"call4 0x40080110 <tinygo_task_exit>", "call4 # <tinygo_task_exit>"},
+		{"call 0xa8a <__mulsi3>", "call # <__mulsi3>"},
 		{"bnez.n a2, 0x40080c00", "bnez.n a2, #"},
 		{"brne 0x400", "brne #"},
 		{"cbz r1, 0x42 <f+0x2>", "cbz r1, #"},
