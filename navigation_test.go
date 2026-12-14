@@ -47,3 +47,28 @@ func TestNavigationHistory(t *testing.T) {
 	ui.navigateBack()
 	check("D")
 }
+
+func TestBrowseThroughPinnedTab(t *testing.T) {
+	for _, keep := range []bool{false, true} {
+		funcs := []disasm.Func{navigationTestFunc("A"), navigationTestFunc("B"), navigationTestFunc("C")}
+		ui := FileUI{Funcs: gui.NewFilterList[disasm.Func]()}
+		ui.SetFile(navigationTestFile{funcs})
+		defer ui.File.Close()
+		ui.openTab(funcs[1], false)
+		ui.previewTab(funcs[0])
+		want := "B"
+		if keep {
+			ui.keepActiveTab()
+			want = "A"
+		}
+		ui.previewTab(funcs[2])
+		ui.navigateBack()
+		if got := ui.activeTab(); got.Name != want || got.Preview {
+			t.Errorf("keep=%t: Back reached %q (preview=%t), want pinned %q", keep, got.Name, got.Preview, want)
+		}
+		ui.navigateForward()
+		if got := ui.activeTab(); got.Name != "C" || !got.Preview {
+			t.Errorf("keep=%t: Forward lost preview C", keep)
+		}
+	}
+}

@@ -132,7 +132,7 @@ func (ui *FileUI) openTab(fn disasm.Func, next bool) *CodeTab {
 }
 
 func (ui *FileUI) keepActiveTab() {
-	if tab := ui.activeTab(); tab != nil && tab.Preview {
+	if tab := ui.activeTab(); tab != nil && (tab.Preview || ui.Navigation.browsing) {
 		ui.Navigation.activate(ui.ActiveTab, openPinned)
 		ui.saveSessionState()
 	}

@@ -20,8 +20,8 @@ type Navigation struct {
 	ActiveTab int
 	entries   []disasm.FuncRef
 	index     int
-	// Consecutive previews share a visit until the tab is kept.
-	preview bool
+	// Browsing shares one visit even when it passes a pinned tab.
+	browsing bool
 }
 
 type openMode int
@@ -73,7 +73,7 @@ func (n *Navigation) activate(i int, mode openMode) {
 		t.Preview = false
 	}
 	if mode != openHistory {
-		n.visit(disasm.Ref(t.Func), mode == openPreview && t.Preview)
+		n.visit(disasm.Ref(t.Func), mode == openPreview)
 	}
 }
 
@@ -96,7 +96,7 @@ func (n *Navigation) restore(file disasm.File, session Session, reload bool, fal
 	n.CodeTabs = nil
 	n.ActiveTab = -1
 	if !reload {
-		n.entries, n.index, n.preview = nil, -1, false
+		n.entries, n.index, n.browsing = nil, -1, false
 	}
 	add := func(ref disasm.FuncRef, preview bool) *CodeTab {
 		fn := disasm.Resolve(file, ref)
@@ -146,14 +146,14 @@ func (n *Navigation) visit(v disasm.FuncRef, preview bool) {
 		return
 	}
 	if n.index >= 0 && n.index < len(n.entries) && n.entries[n.index] == v {
-		n.preview = n.preview && preview
+		n.browsing = n.browsing && preview
 		return
 	}
-	if preview && n.preview && n.index == len(n.entries)-1 {
+	if preview && n.browsing && n.index == len(n.entries)-1 {
 		n.entries[n.index] = v
 		return
 	}
-	n.preview = preview
+	n.browsing = preview
 	if n.index+1 < len(n.entries) {
 		n.entries = n.entries[:n.index+1]
 	}
@@ -197,7 +197,7 @@ func (n *Navigation) goTo(file disasm.File, i int) bool {
 	}
 	n.index = i
 	n.entries[i] = disasm.Ref(fn)
-	n.preview = false
+	n.browsing = false
 	n.show(fn, openHistory)
 	return true
 }
