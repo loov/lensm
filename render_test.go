@@ -20,6 +20,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget/material"
 
+	"loov.dev/lensm/internal/codeview"
 	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
 )
@@ -30,6 +31,7 @@ import (
 //	go test -run TestRender . -render /tmp/out.png -render.path ./testdata/testprog -render.func main.dot
 var (
 	renderDeps        = flag.Bool("render.dependencies", false, "show dependencies of the hovered instruction")
+	renderThrough     = flag.Int("render.through", -1, "extend the assembly selection through this row")
 	renderRow         = flag.Int("render.row", -1, "select this zero-based assembly row, including spacers")
 	renderExample     = flag.String("render.example", "", "show the named assembly example, e.g. dot")
 	renderOut         = flag.String("render", "", "render the window to this PNG file")
@@ -147,6 +149,13 @@ func TestRender(t *testing.T) {
 			t.Fatalf("no instruction on row %d", *renderRow)
 		}
 		code.SelectedAsm = *renderRow
+		if *renderThrough >= 0 {
+			if *renderThrough >= len(code.Insts) {
+				t.Fatal("selection outside code")
+			}
+			code.Selection.Begin(codeview.ViewGoAsm, *renderRow, false)
+			code.Selection.Extend(codeview.ViewGoAsm, *renderThrough)
+		}
 	}
 	if *renderLoop > 0 {
 		code := ui.activeCode()

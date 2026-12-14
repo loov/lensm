@@ -256,6 +256,20 @@ It follows address registers and stops at calls, jumps, branch targets
 and unrecognized instructions. It cannot tell whether two addresses
 refer to the same memory.
 
+## Critical path experiment
+
+With Dependencies on, select two or more instructions in one basic
+block. Blue marks a longest chain of register and flag dependencies.
+When every row has a measured latency, Lensm weights the chain by
+the selected CPU's worst measured operand latencies. Otherwise each
+instruction has equal weight and Lensm reports a length without cycles.
+
+Port demand estimates the busiest measured Intel port group. For each
+observed group it counts micro-ops restricted to those ports, divided
+by the number of ports. Coverage excludes unsupported expressions.
+These static estimates omit memory dependencies, cache misses, branch
+prediction, dependencies between iterations and front-end limits.
+
 ## MCP
 
 Run lensm as an MCP server over stdio:

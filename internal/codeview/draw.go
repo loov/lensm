@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"math"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -154,6 +155,15 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 				Min: image.Pt(int(asm.Min), i*lineHeight+int(ui.asm.Offset)),
 				Max: image.Pt(int(gutter.Min), (i+1)*lineHeight+int(ui.asm.Offset)),
 			}.Op())
+		}
+		if ui.ShowDependencies {
+			if _, onPath := slices.BinarySearch(ui.path.rows, i); onPath {
+				top, x := i*lineHeight+int(ui.asm.Offset), int(c.asm.Min)
+				paint.FillShape(gtx.Ops, ui.Theme.Colors.Accent, clip.Rect(image.Rect(x-gtx.Dp(4), top, x, top+lineHeight)).Op())
+				tint := ui.Theme.Colors.Accent
+				tint.A = 38
+				paint.FillShape(gtx.Ops, tint, clip.Rect(image.Rect(x, top, int(c.gutter.Min), top+lineHeight)).Op())
+			}
 		}
 		indent := ix.Indent * c.indentStep
 		top := i*lineHeight + int(ui.asm.Offset)

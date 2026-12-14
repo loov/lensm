@@ -268,7 +268,11 @@ func (ui Style) selectionPerf() string {
 
 func (ui Style) layoutSelectionPerf(gtx layout.Context, c codeColumns) {
 	text := ui.selectionPerf()
-	if text == "" {
+	var path string
+	if a, b, ok := ui.Selection.Range(); ui.ShowDependencies && ok && b > a && ui.Selection.View != ViewSource {
+		path = ui.path.label()
+	}
+	if text == "" && path == "" {
 		return
 	}
 
@@ -278,6 +282,12 @@ func (ui Style) layoutSelectionPerf(gtx layout.Context, c codeColumns) {
 		right = int(c.native.Max)
 	}
 	height := c.lineHeight + c.pad/2
+	if path != "" {
+		right = gtx.Constraints.Max.X
+		if text != "" {
+			height += c.lineHeight
+		}
+	}
 	top := gtx.Constraints.Max.Y - height
 	paint.FillShape(gtx.Ops, ui.Theme.Colors.SecondaryBackground, clip.Rect{
 		Min: image.Pt(left, top),
@@ -287,11 +297,17 @@ func (ui Style) layoutSelectionPerf(gtx layout.Context, c codeColumns) {
 		Min: image.Pt(left, top),
 		Max: image.Pt(right, top+1),
 	}.Op())
-	sourceLine{
-		TopLeft:    image.Pt(left+c.pad/2, top+c.pad/4),
-		Width:      right - left - c.pad,
-		Text:       text,
-		TextHeight: ui.TextHeight,
-		Color:      ui.Theme.Colors.Text,
-	}.Layout(ui.Theme.Theme, gtx)
+	for _, line := range []string{text, path} {
+		if line == "" {
+			continue
+		}
+		sourceLine{
+			TopLeft:    image.Pt(left+c.pad/2, top+c.pad/4),
+			Width:      right - left - c.pad,
+			Text:       line,
+			TextHeight: ui.TextHeight,
+			Color:      ui.Theme.Colors.Text,
+		}.Layout(ui.Theme.Theme, gtx)
+		top += c.lineHeight
+	}
 }
