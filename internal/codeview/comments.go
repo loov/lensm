@@ -1,10 +1,16 @@
 package codeview
 
 import (
+	"bytes"
 	"image"
+	"io"
 	"strings"
 
+	"gioui.org/io/clipboard"
+	"gioui.org/io/event"
+	"gioui.org/io/input"
 	"gioui.org/io/key"
+	"gioui.org/io/transfer"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/widget"
@@ -37,7 +43,8 @@ func (ui Style) sourceCoord(file string, line int) comments.Coord {
 type CommentEditor struct {
 	widget.Editor
 	*commentSession
-	reset bool
+	filters []event.Filter
+	reset   bool
 }
 
 // The row, undo history and destination store live and die together.
@@ -152,20 +159,21 @@ func (e *CommentEditor) restore(gtx layout.Context) {
 	e.Editor = widget.Editor{SingleLine: true}
 	e.SetText(edit.text)
 	e.SetCaret(edit.start, edit.end)
-	e.Update(gtx) // consume the change event from SetText
+	if edit.text != "" {
+		e.Update(gtx) // consume only the change event from SetText
+	}
 }
 
-func (e *CommentEditor) update(gtx layout.Context, store *comments.Store, notify func(error)) {
-	var shortcuts []key.Modifiers
-	for {
-		ev, ok := gtx.Event(key.Filter{Focus: &e.Editor, Name: "Z", Required: key.ModShortcut, Optional: key.ModShift})
-		if !ok {
-			break
-		}
-		if k, ok := ev.(key.Event); ok && k.State == key.Press {
-			shortcuts = append(shortcuts, k.Modifiers)
-		}
+// Save the selection before programmatic edits, just as for typed edits.
+func (e *CommentEditor) Insert(text string) int {
+	if e.commentSession != nil {
+		e.history[e.at].start, e.history[e.at].end = e.Selection()
 	}
+	return e.Editor.Insert(text)
+}
+
+// A single keystroke (for example Backspace) can emit two ChangeEvents.
+func (e *CommentEditor) readChanges(gtx layout.Context) bool {
 	changed := false
 	for {
 		ev, ok := e.Update(gtx)
@@ -173,26 +181,126 @@ func (e *CommentEditor) update(gtx layout.Context, store *comments.Store, notify
 			break
 		}
 		if _, ok := ev.(widget.ChangeEvent); ok {
-			start, end := e.Selection()
-			e.history = append(e.history[:e.at+1], commentEdit{e.Text(), start, end})
-			// Limit the number of full comment versions retained while typing.
-			if len(e.history) > 100 {
-				e.history = e.history[1:]
-			}
-			e.at = len(e.history) - 1
 			changed = true
 		}
 	}
-	before := e.at
-	for _, mods := range shortcuts {
-		if mods.Contain(key.ModShift) {
-			e.at = min(e.at+1, len(e.history)-1)
-		} else {
-			e.at = max(e.at-1, 0)
+	if changed {
+		start, end := e.Selection()
+		e.history = append(e.history[:e.at+1], commentEdit{e.Text(), start, end})
+		// Limit the number of full comment versions retained while typing.
+		if len(e.history) > 100 {
+			e.history = e.history[1:]
+		}
+		e.at = len(e.history) - 1
+	}
+	return changed
+}
+
+// Gio handles text input, selection and clipboard commands. Feed it one
+// event at a time so an undo cannot overtake an edit in the same frame.
+func (e *CommentEditor) input(gtx layout.Context, ev event.Event) bool {
+	tag := &e.Editor
+	var r input.Router
+	focus := key.FocusFilter{Target: tag}
+	r.Event(focus)
+	src := r.Source()
+	src.Execute(key.FocusCmd{Tag: tag})
+	r.Event(focus)
+	// Distinguish a cleared selection or snippet from no command.
+	unset := key.Range{Start: -1, End: -1}
+	src.Execute(key.SelectionCmd{Tag: tag, Range: unset})
+	src.Execute(key.SnippetCmd{Tag: tag, Snippet: key.Snippet{Range: unset}})
+	switch k := ev.(type) {
+	case key.Event:
+		r.Event(key.Filter{Focus: tag, Name: k.Name, Optional: k.Modifiers})
+	case transfer.DataEvent:
+		src.Execute(clipboard.ReadCmd{Tag: tag})
+	}
+	r.Queue(ev)
+	local := gtx
+	local.Source = src
+	changed := e.readChanges(local)
+	state := r.EditorState()
+	if sel := state.Selection; sel.Range != unset {
+		gtx.Execute(key.SelectionCmd{Tag: tag, Range: sel.Range, Caret: sel.Caret, CompositionBounds: sel.CompositionBounds})
+	}
+	if state.Snippet.Range != unset {
+		gtx.Execute(key.SnippetCmd{Tag: tag, Snippet: state.Snippet})
+	}
+	if r.TextInputState() == input.TextInputOpen {
+		gtx.Execute(key.SoftKeyboardCmd{Show: true})
+	}
+	if mime, data, ok := r.WriteClipboard(); ok {
+		gtx.Execute(clipboard.WriteCmd{Type: mime, Data: io.NopCloser(bytes.NewReader(data))})
+	}
+	if r.ClipboardRequested() {
+		gtx.Execute(clipboard.ReadCmd{Tag: tag})
+	}
+	return changed
+}
+
+// Poll editing keys and text together. Leave window shortcuts and Tab
+// for the window's action handler.
+func (e *CommentEditor) inputFilters() []event.Filter {
+	tag := &e.Editor
+	filters := []event.Filter{
+		key.FocusFilter{Target: tag},
+		transfer.TargetFilter{Target: tag, Type: "application/text"},
+		key.Filter{Focus: tag, Name: "Z", Required: key.ModShortcut, Optional: key.ModShift},
+		key.Filter{Focus: tag, Name: "A", Required: key.ModShortcut},
+		key.Filter{Focus: tag, Name: "C", Required: key.ModShortcut},
+		key.Filter{Focus: tag, Name: "V", Required: key.ModShortcut},
+		key.Filter{Focus: tag, Name: "X", Required: key.ModShortcut},
+	}
+	add := func(mods key.Modifiers, names ...key.Name) {
+		for _, name := range names {
+			filters = append(filters, key.Filter{Focus: tag, Name: name, Optional: mods | key.ModShift})
 		}
 	}
-	if e.at != before {
-		e.restore(gtx)
+	add(0, key.NamePageUp, key.NamePageDown, key.NameEnter, key.NameReturn)
+	add(key.ModShortcutAlt, key.NameDeleteBackward, key.NameDeleteForward)
+	add(key.ModShortcut, key.NameHome, key.NameEnd)
+	add(key.ModShortcutAlt, key.NameUpArrow, key.NameDownArrow, key.NameLeftArrow, key.NameRightArrow)
+	return filters
+}
+
+func (e *CommentEditor) update(gtx layout.Context, store *comments.Store, notify func(error)) {
+	if e.filters == nil {
+		e.filters = e.inputFilters()
+	}
+	changed := e.readChanges(gtx.Disabled())
+	for {
+		ev, ok := gtx.Event(e.filters...)
+		if !ok {
+			break
+		}
+		if k, ok := ev.(key.Event); ok && k.Name == "Z" {
+			if k.State == key.Release {
+				continue
+			}
+			before := e.at
+			if k.Modifiers.Contain(key.ModShift) {
+				e.at = min(e.at+1, len(e.history)-1)
+			} else {
+				e.at = max(e.at-1, 0)
+			}
+			if e.at != before {
+				e.restore(gtx)
+				changed = true
+			}
+			continue
+		}
+		start, end := e.Selection()
+		if k, ok := ev.(key.EditEvent); ok {
+			start, end = k.Range.End, k.Range.Start
+		}
+		if e.input(gtx, ev) {
+			prev := &e.history[e.at-1]
+			prev.start, prev.end = start, end
+			changed = true
+		}
+	}
+	if e.readChanges(gtx) {
 		changed = true
 	}
 	if changed && e.store == store {

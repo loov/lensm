@@ -2,6 +2,8 @@ package codeview
 
 import (
 	"image"
+	"io"
+	"strings"
 	"testing"
 	"time"
 
@@ -9,6 +11,7 @@ import (
 	"gioui.org/io/input"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
+	"gioui.org/io/transfer"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/text"
@@ -200,7 +203,7 @@ func TestSelectingCommentDoesNotEdit(t *testing.T) {
 	}
 }
 
-func TestCommentUndoStopsAtSavedText(t *testing.T) {
+func newCommentTest(t *testing.T) (Style, comments.Coord, *input.Router, func()) {
 	base := material.NewTheme()
 	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
 	store := comments.NewMemory("bin")
@@ -226,6 +229,12 @@ func TestCommentUndoStopsAtSavedText(t *testing.T) {
 	}
 	draw()
 	draw()
+	return style, c, &router, draw
+}
+
+func TestCommentUndoStopsAtSavedText(t *testing.T) {
+	style, c, router, draw := newCommentTest(t)
+	store := style.Comments
 	undo := key.Event{Name: "Z", Modifiers: key.ModShortcut, State: key.Press}
 	router.Queue(undo)
 	draw()
@@ -290,6 +299,90 @@ func TestCommentUndoStopsAtSavedText(t *testing.T) {
 	draw()
 	if got := store.Get(c); got != "newother" {
 		t.Fatalf("after external update: %q", got)
+	}
+}
+
+func TestCommentUndoInputOrder(t *testing.T) {
+	style, c, router, draw := newCommentTest(t)
+	store := style.Comments
+	undo := key.Event{Name: "Z", Modifiers: key.ModShortcut}
+	style.CommentEditor.Insert("new")
+	draw()
+	insert := key.EditEvent{Text: "x"}
+	router.Queue(undo, insert)
+	draw()
+	if got := store.Get(c); got != "xsaved" {
+		t.Errorf("undo then type: %q", got)
+	}
+	router.Queue(insert, undo)
+	draw()
+	if got := store.Get(c); got != "xsaved" {
+		t.Errorf("type then undo: %q", got)
+	}
+	redo := key.Event{Name: "Z", Modifiers: key.ModShortcut | key.ModShift, State: key.Press}
+	router.Queue(redo, key.EditEvent{Text: "y"})
+	draw()
+	if got := store.Get(c); got != "yxxsaved" {
+		t.Errorf("redo then type: %q", got)
+	}
+
+	end := style.CommentEditor.Len()
+	style.CommentEditor.SetCaret(end, end)
+	style.CommentEditor.Insert("!")
+	draw()
+	router.Queue(undo)
+	draw()
+	if start, stop := style.CommentEditor.Selection(); start != end || stop != end {
+		t.Errorf("caret after undo: (%d, %d), want (%d, %d)", start, stop, end, end)
+	}
+}
+
+func TestCommentUndoCommands(t *testing.T) {
+	style, c, router, draw := newCommentTest(t)
+	store := style.Comments
+	undo := key.Event{Name: "Z", Modifiers: key.ModShortcut}
+	router.Queue(key.SelectionEvent{Start: 5, End: 5}, key.Event{Name: key.NameDeleteBackward}, undo)
+	draw()
+	if got := store.Get(c); got != "saved" {
+		t.Errorf("undo backspace: %q", got)
+	}
+	router.Queue(key.Event{Name: "A", Modifiers: key.ModShortcut}, key.Event{Name: "X", Modifiers: key.ModShortcut}, undo)
+	draw()
+	if _, data, ok := router.WriteClipboard(); !ok || string(data) != "saved" || store.Get(c) != "saved" {
+		t.Errorf("cut then undo: clipboard %q, comment %q", data, store.Get(c))
+	}
+	router.Queue(key.Event{Name: "V", Modifiers: key.ModShortcut})
+	draw()
+	if !router.ClipboardRequested() {
+		t.Fatal("paste did not request clipboard")
+	}
+	router.Queue(transfer.DataEvent{Type: "application/text", Open: func() io.ReadCloser {
+		return io.NopCloser(strings.NewReader("pasted"))
+	}}, undo)
+	draw()
+	if got := store.Get(c); got != "saved" {
+		t.Errorf("undo paste: %q", got)
+	}
+	router.Queue(key.Event{Name: "Z", Modifiers: key.ModShortcut | key.ModShift})
+	draw()
+	if got := store.Get(c); got != "pasted" {
+		t.Errorf("redo paste: %q", got)
+	}
+}
+
+func TestCommentInputMethod(t *testing.T) {
+	_, _, router, draw := newCommentTest(t)
+	router.Queue(key.SnippetEvent{End: 5}, key.SelectionEvent{Start: 5, End: 5})
+	draw()
+	state := router.EditorState()
+	if state.Snippet.Text != "saved" || state.Selection.Start != 5 {
+		t.Fatalf("input method got %q at %d", state.Snippet.Text, state.Selection.Start)
+	}
+	router.Queue(key.EditEvent{Range: key.Range{End: 5}}, key.SelectionEvent{})
+	draw()
+	state = router.EditorState()
+	if state.Snippet.Text != "" || state.Selection.Start != 0 {
+		t.Fatalf("after clearing got %q at %d", state.Snippet.Text, state.Selection.Start)
 	}
 }
 
