@@ -30,7 +30,7 @@ var (
 	relative     = regexp.MustCompile(`\.[+-]0[xX][[:xdigit:]]+`)
 	symbolOffset = regexp.MustCompile(`[+-]0[xX][[:xdigit:]]+>$`)
 	// Match branch families explicitly. BYTE and bit operations also start with B.
-	address = regexp.MustCompile(`(?i)^((?:j\w*|[ct]bn?z|r?call\w*|rjmp|l32r|ldr(?:\.w)?|` +
+	address = regexp.MustCompile(`(?i)^((?:j\w*|[ct]bn?z|r?call\w*|rjmp|l32r|(?:ldr|adr)(?:\.w)?|loop(?:n?[ez])?|` +
 		`b(?:l|lx|\.?(?:eq|ne|cs|cc|hs|lo|mi|pl|vs|vc|hi|ls|ge|lt|gt|le|al|nv))?(?:\.w)?|` +
 		`b(?:eq|ne|lt|ge|gt|le)(?:z|i|ui?)?(?:\.n)?|b(?:f|t|none|n?all|any|b[cs]i?)|` +
 		`br(?:cc|cs|eq|ge|hc|hs|id|ie|lt|mi|ne|pl|tc|ts|vc|vs))\s+(?:.*,\s*)?)0x[[:xdigit:]]+$`)
