@@ -169,6 +169,7 @@ type stmtWriter struct {
 	operandReads, selfReads reads
 
 	temps, labels int
+	reserved      map[string]bool
 }
 
 // wasmBlock is an open block, loop or if; the function body is the
@@ -266,8 +267,35 @@ func (w *stmtWriter) pushExpr(e expr) {
 func (w *stmtWriter) push(text string, prec int) { w.pushExpr(expr{text: text, prec: prec}) }
 
 func (w *stmtWriter) temp() string {
-	w.temps++
-	return fmt.Sprint("t", w.temps)
+	if w.temps == 0 {
+		reserve := func(name string) {
+			name = strings.TrimPrefix(name, "$")
+			if strings.HasPrefix(name, "t") {
+				if w.reserved == nil {
+					w.reserved = make(map[string]bool)
+				}
+				w.reserved[name] = true
+			}
+		}
+		for _, names := range [][]string{w.fn.ParamNames, w.fn.LocalNames, w.info.globals} {
+			for _, name := range names {
+				reserve(name)
+			}
+		}
+		for _, name := range w.locals {
+			reserve(name)
+		}
+		for _, name := range w.sp.args {
+			reserve(name)
+		}
+	}
+	for {
+		w.temps++
+		name := fmt.Sprint("t", w.temps)
+		if !w.reserved[name] {
+			return name
+		}
+	}
 }
 
 // settle names the values waiting on the stack that what is about to

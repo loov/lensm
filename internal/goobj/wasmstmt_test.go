@@ -120,6 +120,12 @@ func TestWasmStatements(t *testing.T) {
 			(block (result i32) i32.const 1 local.get 0 br_if 0 drop i32.const 2))`,
 		want: []string{"block L1 {", "if (p0) { L1 = 1; break L1 }", "L1 = 2; } return L1"},
 	}, {
+		name: "a loop temporary skips the parameter name",
+		module: `(func $f (param $t1 i32) (result i32) i32.const 9
+			(loop (param i32) (result i32)
+			i32.const 1 i32.sub local.get 0 i32.add local.get 0 br_if 0))`,
+		want: []string{"loop L1(t2 = 9) {", "if (t1) continue L1(t2 - 1 + t1)", "L1 = t2 - 1 + t1; } return L1"},
+	}, {
 		name: "a loop counts down using its next parameter",
 		module: `(func $f (param i32) (result i32) i32.const 9
 			(loop (param i32) (result i32)
