@@ -105,4 +105,47 @@ func main() {
 	newBox(len(ints))
 
 	println(sumInts(ints), dot(floats, floats), popcountAll(words), collatzSteps(27), m[5])
+	println(tens(words[0]), weighted(1, 2, 3), sumPairs(ints), inlineSquare(7))
+	println(sliceParts(ints))
+}
+
+//go:noinline
+func timesFive(x int) int {
+	return x * 5
+}
+
+//go:noinline
+func tens(x uint64) uint64 {
+	return x / 10
+}
+
+//go:noinline
+func sliceParts(a []int) (int, int, int) {
+	return a[0], len(a), cap(a)
+}
+
+//go:noinline
+func weighted(x, y, z int) int {
+	return x + 2*y + 4*z
+}
+
+//go:noinline
+func sumPairs(xs []int) int {
+	a, b := 0, 0
+	for len(xs) >= 2 {
+		a += xs[0]
+		b += xs[1]
+		xs = xs[2:]
+	}
+	if len(xs) == 1 {
+		a += xs[0]
+	}
+	return a + b
+}
+
+func square(x int) int { return x * x }
+
+//go:noinline
+func inlineSquare(x int) int {
+	return square(x) + timesFive(x)
 }

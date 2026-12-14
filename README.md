@@ -55,6 +55,18 @@ the source files.
 | `-profile path` | show a pprof profile of the binary next to the code |
 | `-cpuprofile path` | write a CPU profile of lensm itself |
 
+## Assembly examples
+
+Choose **Assembly Examples** in Help on macOS, in the lensm menu on
+other platforms, or on the empty screen. Pick a lesson and switch
+between amd64 and arm64 to see how the same Go source compiles.
+Hover over instructions for explanations or right-click a source line
+to step through the matching instructions. Escape returns to your file.
+
+The first visit to each architecture uses the local Go toolchain on
+PATH to build the bundled example program for Linux. Lensm reads
+the code without running it, then deletes the temporary files.
+
 ## Keys
 
 `Cmd` is `Ctrl` outside macOS. `?` in the app lists all of them.

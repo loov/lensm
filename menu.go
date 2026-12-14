@@ -120,6 +120,7 @@ var menuBar = []nativeMenuDef{
 		{Label: "Zoom", Selector: "performZoom:"},
 	}},
 	{"Help", []nativeMenuItem{
+		{Label: "Assembly Examples", Tag: menuExamples},
 		{Label: "Keyboard Shortcuts", Tag: menuShortcuts},
 	}},
 }
@@ -127,7 +128,12 @@ var menuBar = []nativeMenuDef{
 // runMenuItem does what a menu item, in the window or the menu bar,
 // says.
 func (ui *FileUI) runMenuItem(gtx layout.Context, item int) {
+	if ui.examples.open && item != menuQuit {
+		return
+	}
 	switch item {
+	case menuExamples:
+		ui.examples.show(gtx)
 	case menuOpen:
 		ui.chooseFile()
 	case menuOpenProfile:
@@ -291,6 +297,7 @@ const (
 	sepGo
 	menuSettings
 	menuShortcuts
+	menuExamples
 	sepApp
 	menuQuit
 )
@@ -334,6 +341,7 @@ func (ui *FileUI) appMenuItems() []gui.MenuItem {
 		menuForward:          {Label: "Forward", Shortcut: altShortcut("→"), Disabled: !ui.Navigation.CanForward()},
 		sepGo:                {Separator: true},
 		menuSettings:         {Label: "Settings…", Shortcut: shortcut(",")},
+		menuExamples:         {Label: "Assembly Examples"},
 		menuShortcuts:        {Label: "Keyboard Shortcuts", Shortcut: "?"},
 		sepApp:               {Separator: true},
 		menuQuit:             {Label: "Quit", Shortcut: shortcut("Q")},

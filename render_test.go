@@ -31,6 +31,7 @@ import (
 var (
 	renderDeps        = flag.Bool("render.dependencies", false, "show dependencies of the hovered instruction")
 	renderRow         = flag.Int("render.row", -1, "select this zero-based assembly row, including spacers")
+	renderExample     = flag.String("render.example", "", "show the named assembly example, e.g. dot")
 	renderOut         = flag.String("render", "", "render the window to this PNG file")
 	renderCompare     = flag.String("render.compare", "", "binary to compare the open one with")
 	renderGraph       = flag.Bool("render.graph", false, "show the whole profile's graph")
@@ -161,6 +162,22 @@ func TestRender(t *testing.T) {
 	if *renderSettings >= 0 {
 		ui.openSettings()
 		ui.SettingsDialog.Nav.Selected = *renderSettings
+	}
+	if *renderExample != "" {
+		codes, err := buildExamples(t.Context(), exampleTargets[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		ui.examples.listings[0] = codes
+		for i, ex := range examples {
+			if ex.name == *renderExample {
+				ui.examples.show(layout.Context{})
+				ui.examples.list.Selected = i
+			}
+		}
+		if !ui.examples.open {
+			t.Fatalf("unknown example %q", *renderExample)
+		}
 	}
 	ui.AppMenu.Open = *renderMenu
 	ui.Shortcuts.Open = *renderKeys

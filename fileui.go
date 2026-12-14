@@ -99,6 +99,8 @@ type FileUI struct {
 	SettingsTip    gui.Tooltip
 	QuickOpen      gui.QuickOpen[disasm.Func]
 	EmptyOpen      widget.Clickable
+	EmptyExamples  widget.Clickable
+	examples       exampleSheet
 	SettingsButton widget.Clickable
 	// Panel is the sidebar panel picked in the icon strip.
 	Panel        int
@@ -263,6 +265,7 @@ func NewFileUI(windows *gui.Windows, theme *material.Theme) *FileUI {
 
 func (ui *FileUI) Run(w *app.Window) error {
 	var ops op.Ops
+	defer ui.examples.stop()
 
 	exited := make(chan struct{})
 	defer close(exited)
@@ -481,7 +484,15 @@ func (ui *FileUI) Layout(gtx layout.Context) {
 	paint.FillShape(gtx.Ops, colors.Background, clip.Rect{Max: gtx.Constraints.Max}.Op())
 
 	event.Op(gtx.Ops, ui)
-	ui.handleActions(gtx)
+	if ui.examples.open {
+		ui.handleMenuBar(gtx)
+	} else {
+		ui.handleActions(gtx)
+	}
+	if ui.examples.open {
+		defer ui.examples.layout(gtx, ui)
+		gtx = gtx.Disabled()
+	}
 
 	layout.Flex{
 		Axis: layout.Vertical,
@@ -622,6 +633,9 @@ func (ui *FileUI) handleActions(gtx layout.Context) {
 				ui.activateTab((ui.ActiveTab + step) % n)
 			}
 		}
+	}
+	for ui.EmptyExamples.Clicked(gtx) {
+		ui.examples.show(gtx)
 	}
 	for ui.EmptyOpen.Clicked(gtx) {
 		ui.chooseFile()
@@ -936,6 +950,8 @@ func (ui *FileUI) layoutEmptyState(gtx layout.Context) layout.Dimensions {
 				return layout.Inset{Bottom: 16}.Layout(gtx, txt.Layout)
 			}),
 			layout.Rigid(gui.Button{Theme: ui.Theme, Clickable: &ui.EmptyOpen, Text: "Open binary\u2026", Primary: true}.Layout),
+			layout.Rigid(layout.Spacer{Height: 8}.Layout),
+			layout.Rigid(gui.Button{Theme: ui.Theme, Clickable: &ui.EmptyExamples, Text: "Assembly examples"}.Layout),
 		)
 	})
 }

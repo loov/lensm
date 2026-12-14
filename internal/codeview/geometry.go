@@ -217,6 +217,10 @@ func (ui Style) columns(gtx layout.Context) codeColumns {
 		source:        source,
 	}
 	minimumCommentWidth := lineHeight * 4
+	if ui.Comments == nil && ui.CommentEditor == nil {
+		// Read-only examples have no comment column.
+		minimumCommentWidth = gtx.Constraints.Max.X + 1
+	}
 	c.goCol = splitColumn(int(asm.Min)+pad/2, int(asm.Max), pad, minimumCommentWidth, 62)
 	c.nativeCol = splitColumn(int(native.Min), int(native.Max), pad, minimumCommentWidth, 62)
 	sourceRight := int(source.Max)
