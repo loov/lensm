@@ -314,7 +314,7 @@ func (ui *FileUI) startMCP() {
 	if ui.MCP != nil {
 		return
 	}
-	server, err := mcp.StartAppServer()
+	server, err := mcp.StartAppServer(ui.invalidate)
 	if err != nil {
 		ui.LoadError = fmt.Errorf("unable to start MCP server: %w", err)
 		ui.invalidateMain()

@@ -3,6 +3,7 @@ package codeview
 import (
 	"image"
 	"strconv"
+	"strings"
 
 	"gioui.org/io/key"
 	"gioui.org/layout"
@@ -38,6 +39,7 @@ type CommentEditor struct {
 	widget.Editor
 	key     string
 	initial string
+	stored  string
 }
 
 // Reset unbinds the editor, so the next row it is drawn on loads its
@@ -103,12 +105,14 @@ func (ui Style) layoutInlineCommentEditor(gtx layout.Context, coord comments.Coo
 
 	e := ui.CommentEditor
 	row := commentEditKey(coord)
-	binding := row != e.key
+	stored := ui.Comments.Get(coord)
+	binding := row != e.key || stored != e.stored
 	if binding {
 		// Undo and redo belong to just this row.
 		e.Editor = widget.Editor{SingleLine: true}
 		e.key = row
-		e.SetText(ui.Comments.Get(coord))
+		e.stored = stored
+		e.SetText(stored)
 		e.initial = e.Text()
 	}
 
@@ -136,6 +140,8 @@ func (ui Style) layoutInlineCommentEditor(gtx layout.Context, coord comments.Coo
 		// SetText itself sends a change event, even without user input.
 		if text := e.Text(); !binding || text != e.initial {
 			ui.SetComment(coord, text)
+			// The store trims spaces. Keep them in the editor while typing.
+			e.stored = strings.TrimSpace(text)
 		}
 	}
 

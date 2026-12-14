@@ -242,6 +242,25 @@ func TestCommentUndoStopsAtSavedText(t *testing.T) {
 	if got := store.Get(c); got != "newsaved" {
 		t.Fatalf("redo after editing: %q", got)
 	}
+
+	// Clearing the panel and setting a comment over HTTP both change
+	// the store without moving the selection.
+	if err := store.SetBuffered(c, ""); err != nil {
+		t.Fatal(err)
+	}
+	draw()
+	if got := style.CommentEditor.Text(); got != "" {
+		t.Fatalf("after clear: %q", got)
+	}
+	if err := store.Set(c, "other"); err != nil {
+		t.Fatal(err)
+	}
+	draw()
+	style.CommentEditor.Insert("new")
+	draw()
+	if got := store.Get(c); got != "newother" {
+		t.Fatalf("after external update: %q", got)
+	}
 }
 
 func TestThumbMoveHelpUsesNativeOperandOrder(t *testing.T) {

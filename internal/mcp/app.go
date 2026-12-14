@@ -17,6 +17,7 @@ import (
 )
 
 type AppServer struct {
+	invalidate chan<- struct{}
 	httpServer *http.Server
 	url        string
 
@@ -28,7 +29,7 @@ type AppServer struct {
 	active *sync.WaitGroup
 }
 
-func StartAppServer() (*AppServer, error) {
+func StartAppServer(invalidate chan<- struct{}) (*AppServer, error) {
 	listener, err := net.Listen("tcp", "127.0.0.1:7077")
 	if err != nil {
 		listener, err = net.Listen("tcp", "127.0.0.1:0")
@@ -38,8 +39,9 @@ func StartAppServer() (*AppServer, error) {
 	}
 
 	server := &AppServer{
-		url:    "http://" + listener.Addr().String() + "/mcp",
-		active: &sync.WaitGroup{},
+		invalidate: invalidate,
+		url:        "http://" + listener.Addr().String() + "/mcp",
+		active:     &sync.WaitGroup{},
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", server.handleHTTP)
@@ -197,7 +199,7 @@ func (server *AppServer) handleHTTPPost(w http.ResponseWriter, req *http.Request
 func (server *AppServer) handleHTTPMessage(msg rpcMessage) (rpcMessage, bool) {
 	session, release := server.acquireSession()
 	defer release()
-	return (&mcpServer{session: session}).handle(msg)
+	return (&mcpServer{session: session, invalidate: server.invalidate}).handle(msg)
 }
 
 // acquireSession snapshots the current session and keeps it open until

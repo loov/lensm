@@ -63,8 +63,9 @@ type mcpTextContent struct {
 }
 
 type mcpServer struct {
-	session *Session
-	out     *bufio.Writer
+	invalidate chan<- struct{}
+	session    *Session
+	out        *bufio.Writer
 }
 
 func RunCommand(args []string) int {
@@ -374,6 +375,10 @@ func (server *mcpServer) toolSetComment(args json.RawMessage) (any, error) {
 	}
 	if err := server.session.Comments.Set(coord, *req.Text); err != nil {
 		return nil, err
+	}
+	select {
+	case server.invalidate <- struct{}{}:
+	default:
 	}
 	coord = server.session.Comments.Normalize(coord)
 	return map[string]any{
