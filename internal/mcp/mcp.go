@@ -334,13 +334,16 @@ func (server *mcpServer) toolSetComment(args json.RawMessage) (any, error) {
 		File string          `json:"file"`
 		Line int             `json:"line"`
 		PC   json.RawMessage `json:"pc"`
-		Text string          `json:"text"`
+		Text *string         `json:"text"`
 	}
 	if err := decodeArgs(args, &req); err != nil {
 		return nil, err
 	}
 	if req.Name == "" {
 		return nil, errors.New("name is required")
+	}
+	if req.Text == nil {
+		return nil, errors.New("text is required")
 	}
 	if server.session.Comments.Path() == "" {
 		return nil, errors.New("comments sidecar is unavailable; the comment would not be persisted")
@@ -382,13 +385,13 @@ func (server *mcpServer) toolSetComment(args json.RawMessage) (any, error) {
 		return nil, fmt.Errorf("unsupported view %q", req.View)
 	}
 
-	if err := server.session.Comments.Set(coord, req.Text); err != nil {
+	if err := server.session.Comments.Set(coord, *req.Text); err != nil {
 		return nil, err
 	}
 	coord = server.session.Comments.Normalize(coord)
 	return map[string]any{
 		"comment": coord,
-		"deleted": strings.TrimSpace(req.Text) == "",
+		"deleted": strings.TrimSpace(*req.Text) == "",
 		"path":    server.session.Comments.Path(),
 	}, nil
 }

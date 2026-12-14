@@ -250,6 +250,14 @@ func TestMCPSetComment(t *testing.T) {
 	if r := call(`{"name":"f","view":"native_asm","pc":"0x14","text":"returns"}`); r.IsError {
 		t.Fatal(r.Content[0].Text)
 	}
+	for _, args := range []string{
+		`{"name":"f","view":"native_asm","pc":"0x14"}`,
+		`{"name":"f","view":"native_asm","pc":"0x14","text":null}`,
+	} {
+		if !call(args).IsError {
+			t.Errorf("accepted missing text in %s", args)
+		}
+	}
 	if got := store.ForAsm("f", comments.ViewNativeAsm, 0x14); got != "returns" {
 		t.Fatalf("stored comment = %q", got)
 	}
