@@ -20,6 +20,10 @@ func TestWasmStatements(t *testing.T) {
 		module string
 		want   []string
 	}{{
+		name:   "nested unary minus",
+		module: `(func $f (param f32) (result f32) local.get 0 f32.neg f32.neg)`,
+		want:   []string{"return -(-p0)"},
+	}, {
 		name: "precedence",
 		module: `(func $f (param i32 i32) (result i32)
 			local.get 0 local.get 1 local.get 0 i32.sub i32.sub

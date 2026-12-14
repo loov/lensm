@@ -11,81 +11,6 @@ import (
 	"loov.dev/lensm/internal/disasm"
 )
 
-// How tightly an expression binds, as in Go.
-const (
-	precCond = 1 // c ? a : b
-	precCmp  = 3 // == != < <= > >=
-	precAdd  = 4 // + - | ^
-	precMul  = 5 // * / % << >> &
-	precAtom = 9 // anything that needs no parentheses
-)
-
-// expr is an expression on the wasm value stack.
-type expr struct {
-	text string
-	prec int
-	// not is the comparison's negation, for eqz to use.
-	not string
-	// bitwise marks a shift or a bitwise operator, which Go and C bind
-	// differently against arithmetic and comparisons, so it gets
-	// parentheses inside those either way.
-	bitwise bool
-	// narrow is the 32-bit value an extension widened, which wrapping
-	// gives back.
-	narrow string
-	// konst is set for a constant, val.
-	konst bool
-	val   int64
-	// sp marks an address on Go's stack, spOff bytes from where SP was
-	// when the function started; spGlobal marks the SP global itself.
-	sp       bool
-	spOff    int64
-	spGlobal bool
-	// row is the instruction that completed it, -1 for a temporary,
-	// and reads what its value depends on, so a statement that changes
-	// that first can give the value a name on its own row.
-	row   int
-	reads reads
-}
-
-// reads is what an expression's value depends on.
-type reads struct {
-	locals, globals    []uint32
-	memory, call, trap bool
-}
-
-func (r *reads) add(o reads) {
-	r.locals = append(r.locals, o.locals...)
-	r.globals = append(r.globals, o.globals...)
-	r.memory = r.memory || o.memory
-	r.call = r.call || o.call
-	r.trap = r.trap || o.trap
-}
-
-// What a statement about to run changes, for settle.
-func readsLocal(n uint32) func(reads) bool {
-	return func(r reads) bool { return slices.Contains(r.locals, n) }
-}
-
-func readsGlobal(n uint32) func(reads) bool {
-	return func(r reads) bool { return mustEvaluate(r) || slices.Contains(r.globals, n) }
-}
-
-// A call or trap matters even when its result goes unused.
-func mustEvaluate(r reads) bool { return r.call || r.trap }
-
-func readsCall(r reads) bool   { return r.call }
-func readsMemory(r reads) bool { return r.memory || mustEvaluate(r) }
-func readsAny(r reads) bool    { return readsMemory(r) || len(r.globals) > 0 }
-
-// wrap puts e in parentheses when it binds looser than prec.
-func wrap(e expr, prec int) string {
-	if e.prec < prec || e.bitwise && prec >= precCmp && prec <= precMul {
-		return "(" + e.text + ")"
-	}
-	return e.text
-}
-
 // wasmStatements spells the instructions of the function at index idx
 // in the module, the imports counted, as statements: each instruction
 // that completes one gets its text, such as "l2 = l2 + i32[p0 + l1]",
@@ -125,7 +50,7 @@ func wasmStatements(info *wasmInfo, idx int, insts []disasm.Inst, targeted map[i
 	w.cases, w.switches, w.selectors = wasmSwitches(info.m, body, insts)
 	w.frames = []wasmBlock{{results: len(w.ftype.Results)}}
 	for i := range body {
-		w.row, w.operandReads, w.selfReads = i, reads{}, reads{}
+		w.begin(i)
 		w.keepStack()
 		text := w.step(i)
 		// A value grown too long to read gets a name on its own row.
@@ -158,15 +83,9 @@ type stmtWriter struct {
 	switches  map[int]bool
 	selectors map[int]*wasmSelector
 
-	stack  []expr
+	wasmStack
 	frames []wasmBlock
 	sp     goSP
-
-	// row is the instruction being spelled. operandReads gathers what
-	// its operands read and selfReads what it reads itself, which
-	// pushExpr gives the value it pushes.
-	row                     int
-	operandReads, selfReads reads
 
 	temps, labels int
 	reserved      map[string]bool
@@ -236,35 +155,6 @@ func (w *stmtWriter) globalName(i uint32) string {
 	}
 	return fmt.Sprint("g", i)
 }
-
-func (w *stmtWriter) pop() expr {
-	if len(w.stack) == 0 {
-		return expr{text: "?", prec: precAtom}
-	}
-	e := w.stack[len(w.stack)-1]
-	w.stack = w.stack[:len(w.stack)-1]
-	w.operandReads.add(e.reads)
-	return e
-}
-
-// popN pops n values, in the order they were pushed.
-func (w *stmtWriter) popN(n int) []string {
-	args := make([]string, n)
-	for i := n - 1; i >= 0; i-- {
-		args[i] = w.pop().text
-	}
-	return args
-}
-
-// pushExpr pushes the row's value, which reads what the row's
-// operands and the row itself read.
-func (w *stmtWriter) pushExpr(e expr) {
-	e.row, e.reads = w.row, w.operandReads
-	e.reads.add(w.selfReads)
-	w.stack = append(w.stack, e)
-}
-
-func (w *stmtWriter) push(text string, prec int) { w.pushExpr(expr{text: text, prec: prec}) }
 
 func (w *stmtWriter) temp() string {
 	if w.temps == 0 {
@@ -381,15 +271,6 @@ func (w *stmtWriter) target(depth uint32) string {
 	return "break " + b.label
 }
 
-// peek spells the top n values, in the order they were pushed.
-func (w *stmtWriter) peek(n int) []string {
-	var texts []string
-	for _, e := range w.stack[len(w.stack)-n:] {
-		texts = append(texts, e.text)
-	}
-	return texts
-}
-
 // carry spells the values a branch to a block that gives them takes:
 // the top of the stack, which br_if leaves there when not taken.
 func (w *stmtWriter) carry(depth uint32) string {
@@ -406,7 +287,8 @@ func (w *stmtWriter) carry(depth uint32) string {
 // step spells row i, empty when it completes no statement.
 func (w *stmtWriter) step(i int) string {
 	in := &w.body[i]
-	op, arg, _ := strings.Cut(w.insts[i].Text, " ")
+	op := w.insts[i].Mnemonic
+	_, arg, _ := strings.Cut(w.insts[i].Text, " ")
 	typ, short, _ := strings.Cut(op, ".")
 	switch {
 	case isWasmOpener(op):
@@ -442,7 +324,7 @@ func (w *stmtWriter) step(i int) string {
 		// Both alternatives have already run, including anything that can trap.
 		w.settle(mustEvaluate)
 		c, b, a := w.pop(), w.pop(), w.pop()
-		w.push(wrap(c, precCmp)+" ? "+wrap(a, precCond+1)+" : "+wrap(b, precCond+1), precCond)
+		w.pushExpr(selectExpr(c, a, b))
 		return ""
 	case op == "local.get":
 		w.selfReads.locals = []uint32{in.LocalIndex}
@@ -601,9 +483,9 @@ func (w *stmtWriter) gotoCase(i int, op string, in *wasmir.Instruction) (string,
 	}
 	b := w.frames[len(w.frames)-1-int(in.BranchDepth)]
 	set := &w.body[i-1]
-	value, isConst := strings.CutPrefix(w.insts[i-2].Text, "i32.const ")
-	n, err := strconv.Atoi(value)
-	if !b.loop || b.loopParams != 0 || b.selector == nil || set.Kind != wasmir.InstrLocalSet || set.LocalIndex != b.selector.local || !isConst || err != nil {
+	value := &w.body[i-2]
+	n := int(value.I32Const)
+	if !b.loop || b.loopParams != 0 || b.selector == nil || set.Kind != wasmir.InstrLocalSet || set.LocalIndex != b.selector.local || value.Kind != wasmir.InstrI32Const {
 		return "", false
 	}
 	// Keep the write if a temporary was named on its row.
@@ -694,19 +576,11 @@ func (w *stmtWriter) value(op, arg, typ, short string, in *wasmir.Instruction) s
 		case "div_s", "div_u", "rem_s", "rem_u":
 			w.selfReads.trap = true
 		}
-		w.binary(typ, short)
-	case short == "eqz":
-		a := w.pop()
-		if a.not != "" {
-			w.pushExpr(expr{text: a.not, prec: precCmp, not: a.text})
-			break
-		}
-		w.pushExpr(expr{text: wrap(a, precAtom) + " == 0", prec: precCmp, not: wrap(a, precAtom) + " != 0"})
-	case short == "neg":
-		w.push("-"+wrap(w.pop(), precAtom), precAtom)
-	case isUnary(short):
+		b, a := w.pop(), w.pop()
+		w.pushExpr(binaryExpr(typ, short, a, b))
+	case short == "eqz" || short == "neg" || isUnary(short):
 		w.selfReads.trap = strings.HasPrefix(short, "trunc_f")
-		w.unary(typ, short)
+		w.pushExpr(unaryExpr(typ, short, w.pop()))
 	default:
 		// An instruction this doesn't know the operands of: show it
 		// and start the block over with an unknown stack.
@@ -714,57 +588,6 @@ func (w *stmtWriter) value(op, arg, typ, short string, in *wasmir.Instruction) s
 		return w.insts[w.row].Text
 	}
 	return ""
-}
-
-func (w *stmtWriter) binary(typ, short string) {
-	o := binaryOps[short]
-	b, a := w.pop(), w.pop()
-	if o.fn {
-		w.push(short+"("+a.text+", "+b.text+")", precAtom)
-		return
-	}
-	e := expr{
-		text:    wrap(a, o.prec) + " " + o.text + " " + wrap(b, o.prec+1),
-		prec:    o.prec,
-		bitwise: strings.HasPrefix(short, "sh") || short == "and" || short == "or" || short == "xor",
-	}
-	// An address on Go's stack stays one past an offset.
-	switch {
-	case short == "add" && a.sp && b.konst:
-		e.sp, e.spOff = true, a.spOff+b.val
-	case short == "add" && b.sp && a.konst:
-		e.sp, e.spOff = true, b.spOff+a.val
-	case short == "sub" && a.sp && b.konst:
-		e.sp, e.spOff = true, a.spOff-b.val
-	}
-	// A float comparison is false either way for NaN, so only an
-	// integer one turns around.
-	if not, ok := negations[o.text]; ok && typ[0] == 'i' {
-		e.not = wrap(a, o.prec) + " " + not + " " + wrap(b, o.prec+1)
-	}
-	w.pushExpr(e)
-}
-
-func (w *stmtWriter) unary(typ, short string) {
-	a := w.pop()
-	widen := strings.HasPrefix(short, "extend_i32")
-	switch {
-	case a.not != "" && widen:
-		// A comparison is 0 or 1 at any width.
-		w.pushExpr(expr{text: a.text, prec: a.prec, not: a.not})
-		return
-	case short == "wrap_i64" && a.narrow != "":
-		w.pushExpr(expr{text: a.narrow, prec: precAtom, sp: a.sp, spOff: a.spOff})
-		return
-	}
-	e := expr{text: convert(typ, short) + "(" + a.text + ")", prec: precAtom}
-	if short == "wrap_i64" || widen {
-		e.sp, e.spOff = a.sp, a.spOff
-	}
-	if widen {
-		e.narrow = wrap(a, precAtom)
-	}
-	w.pushExpr(e)
 }
 
 // goSP follows Go's SP, which Go's wasm port keeps in local 1, to name
@@ -844,101 +667,6 @@ const (
 	maxExpr = 200
 )
 
-// negations are the comparisons' opposites.
-var negations = map[string]string{
-	"==": "!=", "!=": "==",
-	"<": ">=", ">=": "<", ">": "<=", "<=": ">",
-	"<u": ">=u", ">=u": "<u", ">u": "<=u", "<=u": ">u",
-}
-
-type binaryOp struct {
-	text string
-	prec int
-	fn   bool // spelled as a call: min(a, b)
-}
-
-// binaryOps are the operators of the instructions taking two values,
-// by the name after the type. Unsigned operators end in u.
-var binaryOps = map[string]binaryOp{
-	"add": {"+", precAdd, false}, "sub": {"-", precAdd, false}, "mul": {"*", precMul, false},
-	"div": {"/", precMul, false}, "div_s": {"/", precMul, false}, "div_u": {"/u", precMul, false},
-	"rem_s": {"%", precMul, false}, "rem_u": {"%u", precMul, false},
-	"and": {"&", precMul, false}, "or": {"|", precAdd, false}, "xor": {"^", precAdd, false},
-	"shl": {"<<", precMul, false}, "shr_s": {">>", precMul, false}, "shr_u": {">>u", precMul, false},
-	"rotl": {"", precAtom, true}, "rotr": {"", precAtom, true},
-	"eq": {"==", precCmp, false}, "ne": {"!=", precCmp, false},
-	"lt": {"<", precCmp, false}, "lt_s": {"<", precCmp, false}, "lt_u": {"<u", precCmp, false},
-	"gt": {">", precCmp, false}, "gt_s": {">", precCmp, false}, "gt_u": {">u", precCmp, false},
-	"le": {"<=", precCmp, false}, "le_s": {"<=", precCmp, false}, "le_u": {"<=u", precCmp, false},
-	"ge": {">=", precCmp, false}, "ge_s": {">=", precCmp, false}, "ge_u": {">=u", precCmp, false},
-	"min": {"", precAtom, true}, "max": {"", precAtom, true}, "copysign": {"", precAtom, true},
-}
-
-// isUnary reports whether the instruction takes one value and gives
-// one: arithmetic such as clz and sqrt, and the conversions.
-func isUnary(short string) bool {
-	switch short {
-	case "clz", "ctz", "popcnt", "abs", "sqrt", "ceil", "floor", "trunc", "nearest",
-		"extend8_s", "extend16_s", "extend32_s", "demote_f64", "promote_f32":
-		return true
-	}
-	for _, prefix := range []string{"wrap_", "extend_", "trunc_", "convert_", "reinterpret_"} {
-		if strings.HasPrefix(short, prefix) {
-			return true
-		}
-	}
-	return false
-}
-
-// convert spells a one value instruction as a function: a conversion as
-// the type it gives, u for unsigned, and anything else by its name.
-func convert(typ, short string) string {
-	switch {
-	case strings.HasPrefix(short, "reinterpret_"), strings.HasPrefix(short, "extend") && !strings.HasPrefix(short, "extend_"):
-		return short
-	case strings.HasPrefix(short, "wrap_"), strings.HasPrefix(short, "extend_"),
-		strings.HasPrefix(short, "trunc_"), strings.HasPrefix(short, "convert_"),
-		short == "demote_f64", short == "promote_f32":
-		if strings.HasSuffix(short, "_u") {
-			if typ[0] == 'i' {
-				return "u" + typ[1:]
-			}
-			return typ + "u"
-		}
-		return typ
-	}
-	return short
-}
-
-// memType is the type of memory a load or store reads or writes:
-// i32[a] for i32.load, u8[a] for i32.load8_u, i16[a] for i64.store16.
-func memType(typ, short string) string {
-	bits := strings.TrimLeft(short, "loadstore")
-	if bits == "" {
-		return typ
-	}
-	size, sign, _ := strings.Cut(bits, "_")
-	if sign == "u" {
-		return "u" + size
-	}
-	return "i" + size
-}
-
-// address spells a memory address, base plus the instruction's offset.
-func address(base expr, offset uint64) string {
-	switch {
-	case offset == 0:
-		return base.text
-	case base.text == "0":
-		return strconv.FormatUint(offset, 10)
-	}
-	text := base.text
-	if base.prec < precAdd || base.bitwise {
-		text = "(" + text + ")"
-	}
-	return text + " + " + strconv.FormatUint(offset, 10)
-}
-
 func typeOf(m *wasmir.Module, i uint32) wasmir.TypeDef {
 	if int(i) < len(m.Types) {
 		return m.Types[i]
@@ -982,8 +710,8 @@ func wasmSwitches(m *wasmir.Module, body []wasmir.Instruction, insts []disasm.In
 		// Between the blocks and the br_table only the value is
 		// computed, with nothing a statement would show.
 		k := j - 1
-		opener := func(k int) bool { return isWasmOpener(wasmOp(insts[k].Text)) }
-		for k >= 0 && !opener(k) && pure(insts[k].Text) {
+		opener := func(k int) bool { return isWasmOpener(insts[k].Mnemonic) }
+		for k >= 0 && !opener(k) && pure(insts[k].Mnemonic) {
 			k--
 		}
 		if k < 0 || !opener(k) {
@@ -1030,8 +758,8 @@ func wasmSwitches(m *wasmir.Module, body []wasmir.Instruction, insts []disasm.In
 
 // pure reports whether an instruction only computes a value from
 // others, so it shows no statement of its own.
-func pure(text string) bool {
-	typ, short, _ := strings.Cut(wasmOp(text), ".")
+func pure(op string) bool {
+	typ, short, _ := strings.Cut(op, ".")
 	switch typ {
 	case "local", "global":
 		return short == "get"

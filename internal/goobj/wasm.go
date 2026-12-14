@@ -39,7 +39,7 @@ func disassembleWasm(file *File, fn *Func, opts disasm.Options) (*disasm.Code, e
 		case in.Op == "else" && len(steps) > 0:
 			level -= steps[len(steps)-1]
 		}
-		inst := disasm.Inst{PC: uint64(i), Text: in.Text, Indent: min(level, maxIndent)}
+		inst := disasm.Inst{PC: uint64(i), Text: in.Text, Mnemonic: in.Op, Indent: min(level, maxIndent)}
 		switch {
 		case isWasmOpener(in.Op):
 			step := 1
@@ -156,10 +156,4 @@ func isWasmOpener(op string) bool {
 		return true
 	}
 	return false
-}
-
-// wasmOp is the instruction in a row's text.
-func wasmOp(text string) string {
-	op, _, _ := strings.Cut(text, " ")
-	return op
 }
