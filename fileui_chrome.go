@@ -436,8 +436,12 @@ func (ui *FileUI) layoutStatus(gtx layout.Context) layout.Dimensions {
 	th := ui.Theme
 	var left, right []layout.Widget
 	if code := ui.activeCode(); code != nil && code.Code != nil {
-		jumps := 0
+		instructions, jumps := 0, 0
 		for _, ix := range code.Code.Insts {
+			if ix.Text == "" {
+				continue
+			}
+			instructions++
 			if ix.RefOffset != 0 {
 				jumps++
 			}
@@ -445,7 +449,7 @@ func (ui *FileUI) layoutStatus(gtx layout.Context) layout.Dimensions {
 		if code.Code.Arch != "" {
 			left = append(left, th.StatusText(code.Code.Arch))
 		}
-		left = append(left, th.StatusText(plural(len(code.Code.Insts), "instruction")+" · "+plural(jumps, "jump")))
+		left = append(left, th.StatusText(plural(instructions, "instruction")+" · "+plural(jumps, "jump")))
 		if pos := selectedPosition(code); pos != "" {
 			right = append(right, th.StatusText(pos))
 		}
