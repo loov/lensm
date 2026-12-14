@@ -2,7 +2,6 @@ package goobj
 
 import (
 	"fmt"
-	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -81,19 +80,6 @@ func wrap(e expr, prec int) string {
 		return "(" + e.text + ")"
 	}
 	return e.text
-}
-
-// wasmModule reads the module once, on first use. It is nil for a
-// component or a module that can't be read, and the statements are
-// then left out.
-func (file *File) wasmModule() *wasmInfo {
-	if !file.wasmTried {
-		file.wasmTried = true
-		if data, err := os.ReadFile(file.path); err == nil {
-			file.wasm = loadWasmInfo(data)
-		}
-	}
-	return file.wasm
 }
 
 // wasmStatements spells the instructions of the function at index idx

@@ -233,3 +233,35 @@ func wasmStatementsOf(t *testing.T, module string) []string {
 	}
 	return got
 }
+
+func TestWasmStatementsUseOpenedBuild(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, arg string) string {
+		t.Helper()
+		data, err := watgo.CompileWATToWASM([]byte("(module (func $f (param i32 i32) (result i32) local.get " + arg + "))"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	path := write("m", "0")
+	file, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	if err := os.Rename(write("next", "1"), path); err != nil {
+		t.Fatal(err)
+	}
+	code, err := disasm.FindFunc(file, "f").Load(disasm.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in := code.Insts[0]; in.Text != "local.get 0" || in.NativeText != "return p0" {
+		t.Fatalf("got %q beside %q", in.Text, in.NativeText)
+	}
+}

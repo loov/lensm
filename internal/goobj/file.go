@@ -5,6 +5,8 @@ package goobj
 
 import (
 	"fmt"
+	"io"
+	"os"
 	"path"
 	"regexp"
 	"runtime/debug"
@@ -36,11 +38,7 @@ type File struct {
 	// without a package to the name with one.
 	qualified map[string]string
 
-	path string
-	// wasm is what the wasm statements need from the module, read
-	// once wasmTried is set.
-	wasm      *wasmInfo
-	wasmTried bool
+	wasm *wasmInfo
 }
 
 type notePos struct {
@@ -126,13 +124,13 @@ func (file *File) Close() error {
 
 // Load opens the binary at path. objfile detects the format.
 func Load(path string) (*File, error) {
-	bin, err := open(path)
+	bin, wasm, err := open(path)
 	if err != nil {
 		return nil, err
 	}
 
 	file := &File{
-		path:  path,
+		wasm:  wasm,
 		bin:   bin,
 		cache: make(map[cacheKey]cacheEntry),
 		files: make(source.Files),
@@ -198,14 +196,34 @@ func (file *File) qualify(name string) string {
 
 // open parses path, turning a fault from the file shrinking mid-parse
 // into an error, see File.disassemble.
-func open(path string) (bin *objfile.Binary, err error) {
+func open(path string) (bin *objfile.Binary, wasm *wasmInfo, err error) {
 	defer debug.SetPanicOnFault(debug.SetPanicOnFault(true))
 	defer func() {
 		if r := recover(); r != nil {
 			bin, err = nil, fmt.Errorf("reading %s: %v", path, r)
 		}
 	}()
-	return objfile.Open(path)
+	// Both wasm decoders must see the same build, even if a rebuild
+	// replaces the file before the first function opens.
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer f.Close()
+	var magic [4]byte
+	if _, err := f.ReadAt(magic[:], 0); err == nil && string(magic[:]) == "\x00asm" {
+		data, err := io.ReadAll(f)
+		if err != nil {
+			return nil, nil, err
+		}
+		bin, err = objfile.Parse(data)
+		if err != nil {
+			return nil, nil, fmt.Errorf("%q: %w", path, err)
+		}
+		return bin, loadWasmInfo(data), nil
+	}
+	bin, err = objfile.Open(path)
+	return bin, nil, err
 }
 
 func (fn *Func) Load(opts disasm.Options) (*disasm.Code, error) {

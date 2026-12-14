@@ -63,7 +63,7 @@ func disassembleWasm(file *File, fn *Func, opts disasm.Options) (*disasm.Code, e
 		code.Insts = append(code.Insts, inst)
 	}
 	targeted := wasmBranches(code.Insts)
-	if info := file.wasmModule(); info != nil {
+	if info := file.wasm; info != nil {
 		var goArgs map[int64]string
 		if info.goWasm {
 			goArgs = goArgNames(code.File, fn.Name())
