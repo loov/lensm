@@ -33,8 +33,12 @@ func TestOpenAddressWithSameFunctionName(t *testing.T) {
 	funcs := []disasm.Func{sameNameFunc(16), sameNameFunc(32)}
 	ui := &FileUI{File: disasm.Share(navigationTestFile{funcs}), Funcs: gui.NewFilterList[disasm.Func](), ActiveTab: -1}
 	ui.Funcs.SetItems(funcs)
-	ui.openTab(ui.findPC(16), false)
+	first := ui.openTab(ui.findPC(16), false)
 	tab := ui.openTab(ui.findPC(32), false)
+	// A call can open the namesake while the original is still drawing.
+	if first.Code.Code == nil || first.Code.Insts[0].PC != 16 {
+		t.Fatal("opening the target replaced the listing during layout")
+	}
 	if got := tab.Code.Insts[0].PC; got != 32 {
 		t.Fatalf("opened address 32, showing %d", got)
 	}

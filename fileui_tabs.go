@@ -187,6 +187,9 @@ func (ui *FileUI) findCodeTab(name string, fn disasm.Func) *CodeTab {
 		if tab.Name == name {
 			// Wrappers and generic instantiations can share a name.
 			if tab.Func != fn {
+				// A call from this tab can still be drawing its old code.
+				tab = &CodeTab{Preview: tab.Preview}
+				ui.CodeTabs[i] = tab
 				ui.loadTabCode(tab, fn)
 			}
 			ui.ActiveTab = i
