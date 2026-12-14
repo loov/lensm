@@ -69,7 +69,7 @@ func DefaultPath(binaryPath string) string {
 	if binaryPath == "" {
 		return ""
 	}
-	return binaryPath + ".lensm-comments.json"
+	return CleanPath(binaryPath) + ".lensm-comments.json"
 }
 
 // Open loads the sidecar at path for binaryPath; an empty path means the

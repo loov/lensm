@@ -322,3 +322,13 @@ func TestSetBufferedWritesOnFlush(t *testing.T) {
 		t.Fatal("deleted comment still on disk")
 	}
 }
+
+func TestDefaultPathSurvivesPackageReopen(t *testing.T) {
+	t.Chdir(t.TempDir())
+	want := CleanPath(".") + ".lensm-comments.json"
+	for _, dir := range []string{".", "./", CleanPath(".")} {
+		if got := DefaultPath(dir); got != want {
+			t.Errorf("DefaultPath(%q) = %q, want %q", dir, got, want)
+		}
+	}
+}
