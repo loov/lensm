@@ -155,8 +155,9 @@ type FileUI struct {
 	Profile     *pprof.Profile
 	ProfileFlat []int64
 
-	Comments *comments.Store
-	MCP      *mcp.AppServer
+	Comments        *comments.Store
+	unsavedComments map[string]*comments.Store
+	MCP             *mcp.AppServer
 
 	window *app.Window
 	// menuQueue holds the menu bar items chosen since the last frame;
@@ -751,10 +752,12 @@ func (ui *FileUI) flushPending() {
 			ui.sessionDirty = false
 		}
 	}
-	if err := ui.Comments.Flush(); err != nil {
-		ui.saveError = "comments not saved: " + err.Error()
-		fmt.Fprintf(os.Stderr, "unable to save comments: %v\n", err)
+	for path, store := range ui.unsavedComments {
+		if ui.flushComments(store) {
+			delete(ui.unsavedComments, path)
+		}
 	}
+	ui.flushComments(ui.Comments)
 }
 
 func (ui *FileUI) invalidateMain() {

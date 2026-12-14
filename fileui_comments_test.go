@@ -2,6 +2,8 @@ package main
 
 import (
 	"image"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -13,6 +15,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget/material"
 
+	"loov.dev/lensm/internal/comments"
 	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
 )
@@ -46,5 +49,34 @@ func TestCommentShortcutsStayInEditor(t *testing.T) {
 	frame(false)
 	if ui.Shortcuts.Open {
 		t.Error("shortcuts sheet opened while typing ?")
+	}
+}
+
+func TestFailedCommentSaveSurvivesReloadAndSwitch(t *testing.T) {
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
+	ui := FileUI{}
+	ui.loadCommentsForPath(a)
+	path := ui.Comments.Path()
+	c := comments.Coord{View: comments.ViewGoAsm, Function: "f", PC: 1}
+	if err := ui.Comments.SetBuffered(c, "keep"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, bin := range []string{a, b, a, b} {
+		ui.loadCommentsForPath(bin)
+		if (ui.Comments.Get(c) == "keep") != (bin == a) {
+			t.Fatalf("wrong comments for %q", bin)
+		}
+	}
+	if err := os.WriteFile(path, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ui.flushPending()
+	saved, err := comments.Open(path, a)
+	if err != nil || saved.Get(c) != "keep" || len(ui.unsavedComments) != 0 {
+		t.Fatalf("retry saved %q, err %v", saved.Get(c), err)
 	}
 }

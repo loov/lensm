@@ -12,15 +12,35 @@ import (
 	"loov.dev/lensm/internal/gui"
 )
 
-func (ui *FileUI) loadCommentsForPath(exePath string) {
-	// Write out anything buffered for the previous binary first.
-	if err := ui.Comments.Flush(); err != nil {
-		ui.saveError = "comments for the previous binary not saved: " + err.Error()
+func (ui *FileUI) flushComments(store *comments.Store) bool {
+	if err := store.Flush(); err != nil {
+		ui.saveError = "comments not saved: " + err.Error()
 		fmt.Fprintln(os.Stderr, ui.saveError)
+		return false
+	}
+	return true
+}
+
+func (ui *FileUI) loadCommentsForPath(exePath string) {
+	// Keep failed writes for the next flush, even across a file switch.
+	if !ui.flushComments(ui.Comments) {
+		if ui.unsavedComments == nil {
+			ui.unsavedComments = make(map[string]*comments.Store)
+		}
+		ui.unsavedComments[ui.Comments.Path()] = ui.Comments
+	}
+	path := ui.Config.CommentsPath
+	if path == "" {
+		path = comments.DefaultPath(exePath)
+	}
+	if pending := ui.unsavedComments[path]; pending != nil {
+		ui.Comments = pending
+		delete(ui.unsavedComments, path)
+		return
 	}
 	// On error the store still works in memory and refuses to overwrite
 	// the unreadable file; say so, since edits won't reach disk.
-	store, err := comments.Open(ui.Config.CommentsPath, exePath)
+	store, err := comments.Open(path, exePath)
 	if err != nil {
 		ui.saveError = "comments not loaded, edits won't be saved: " + err.Error()
 		fmt.Fprintln(os.Stderr, ui.saveError)
