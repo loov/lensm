@@ -83,6 +83,15 @@ bring its source line beside it, or a source line to bring its
 instructions; when a line compiled into several runs, each right-click
 steps to the next.
 
+## Instruction costs
+
+In Settings, open **x86 CPU** and choose a reference processor. Hover
+over an instruction or select assembly lines to see costs for that CPU.
+Lensm remembers the choice and defaults to Intel Alder Lake P-core
+(ADL-P). The [uops.info measurements](https://uops.info/table.html)
+cover different instruction forms on each processor. Changing the
+reference CPU leaves profile samples unchanged.
+
 ## Profiles
 
 Open a pprof profile with Open Profile in the menu or `-profile`, and

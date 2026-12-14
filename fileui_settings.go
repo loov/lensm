@@ -13,6 +13,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
+	"loov.dev/lensm/internal/asmref"
 	"loov.dev/lensm/internal/gui"
 	"loov.dev/lensm/internal/mcp"
 	"loov.dev/lensm/internal/syntax"
@@ -24,6 +25,7 @@ type settingsDialog struct {
 	open     bool
 	snapshot AppSettings
 
+	CPU                                      gui.SelectList
 	Nav                                      gui.NavList
 	Theme, Syntax, CallGraph, Flame, FlameUp gui.Select
 	// SyncScroll is the same switch as the status bar's, a widget of
@@ -37,7 +39,7 @@ type settingsDialog struct {
 }
 
 // settingsPages are the categories of the settings dialog.
-var settingsPages = []string{"Appearance", "Code view", "MCP server"}
+var settingsPages = []string{"Appearance", "Code view", "MCP server", "x86 CPU"}
 
 // openSettings shows the settings dialog. Changes apply as they are
 // made; Cancel puts back what was there when it opened.
@@ -47,6 +49,8 @@ func (ui *FileUI) openSettings() {
 	}
 	ui.SettingsDialog.open = true
 	ui.SettingsDialog.snapshot = ui.Settings
+	ui.SettingsDialog.CPU = gui.NewVerticalSelectList()
+	ui.SettingsDialog.CPU.Selected = -1
 	ui.SettingsDialog.TextSize.SetText(strconv.Itoa(ui.Settings.TextSize))
 }
 
@@ -89,6 +93,8 @@ func (ui *FileUI) layoutSettings(gtx layout.Context) layout.Dimensions {
 				rows = ui.appearancePage()
 			case 1:
 				rows = ui.codeViewPage()
+			case 3:
+				rows = ui.cpuPage()
 			default:
 				rows = ui.mcpPage()
 			}
@@ -167,6 +173,49 @@ func (ui *FileUI) codeViewPage() []layout.Widget {
 		gui.FormHint(th, "Scrolls the assembly and the source together."),
 		gui.FormHeading(th, "Columns"),
 		gui.FormHint(th, "Pick the Go asm, Native and Source columns from the toolbar."),
+	}
+}
+
+// Short names match uops.info and the performance labels in the listing.
+var cpuNames = map[string]string{
+	"ADL-E": "Intel Alder Lake E-core", "ADL-P": "Intel Alder Lake P-core",
+	"AMT": "Intel Airmont", "ARL-E": "Intel Arrow Lake E-core", "ARL-P": "Intel Arrow Lake P-core",
+	"BDW": "Intel Broadwell", "BNL": "Intel Bonnell", "CFL": "Intel Coffee Lake",
+	"CLX": "Intel Cascade Lake", "CNL": "Intel Cannon Lake", "CON": "Intel Conroe",
+	"EMR": "Intel Emerald Rapids", "GLM": "Intel Goldmont", "GLP": "Intel Goldmont Plus",
+	"HSW": "Intel Haswell", "ICL": "Intel Ice Lake", "IVB": "Intel Ivy Bridge",
+	"KBL": "Intel Kaby Lake", "MTL-E": "Intel Meteor Lake E-core", "MTL-P": "Intel Meteor Lake P-core",
+	"NHM": "Intel Nehalem", "RKL": "Intel Rocket Lake", "SKL": "Intel Skylake",
+	"SKX": "Intel Skylake-X", "SNB": "Intel Sandy Bridge", "TGL": "Intel Tiger Lake",
+	"TRM": "Intel Tremont", "WOL": "Intel Wolfdale", "WSM": "Intel Westmere",
+	"ZEN+": "AMD Zen+", "ZEN2": "AMD Zen 2", "ZEN3": "AMD Zen 3", "ZEN4": "AMD Zen 4", "ZEN5": "AMD Zen 5",
+}
+
+func (ui *FileUI) cpuPage() []layout.Widget {
+	th := ui.Theme
+	list := &ui.SettingsDialog.CPU
+	cpus := asmref.CPUs()
+	if list.Selected == -1 {
+		list.Selected = slices.Index(cpus, ui.Settings.CPU)
+		list.Position.First = max(0, list.Selected-3)
+	}
+	return []layout.Widget{
+		th.Muted("Choose the uops.info measurements used for x86 instruction costs. This does not change the loaded binary or its profile.", 0.95).Layout,
+		layout.Spacer{Height: 12}.Layout,
+		func(gtx layout.Context) layout.Dimensions {
+			row := gui.NameListItem(th, list, func(i int) string {
+				id := cpus[i]
+				if name := cpuNames[id]; name != "" {
+					return name + " (" + id + ")"
+				}
+				return id
+			})
+			dims := list.Layout(th, gtx, len(cpus), row)
+			if i := list.Selected; i >= 0 && cpus[i] != ui.Settings.CPU {
+				ui.applySetting(func(s *AppSettings) { s.CPU = cpus[i] })
+			}
+			return dims
+		},
 	}
 }
 

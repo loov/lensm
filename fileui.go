@@ -837,7 +837,8 @@ func (ui *FileUI) layoutMain(gtx layout.Context, colors gui.UIColors) layout.Dim
 							code.Notes, marks = 0, 0
 						}
 						return codeview.Style{
-							UI: code,
+							UI:  code,
+							CPU: ui.Settings.CPU,
 
 							Open:       &ui.openCall,
 							OnInteract: ui.keepActiveTab,

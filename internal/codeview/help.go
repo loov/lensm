@@ -39,18 +39,18 @@ func (ui Style) layoutHelp(gtx layout.Context, c codeColumns, hover codeHover) {
 		return
 	}
 	nativeHovered := ui.ShowNative && c.native.Contains(hover.position.X)
-	help, ok := instructionHelp(ui.Code.Arch, inst, nativeHovered)
+	help, ok := instructionHelp(ui.CPU, ui.Code.Arch, inst, nativeHovered)
 	if ok {
 		ui.layoutAssemblyHelp(gtx, help, ui.UI.hl.perf[hover.asmIndex], hover.position)
 	}
 }
 
-func instructionHelp(arch string, inst disasm.Inst, native bool) (asmhelp.Help, bool) {
+func instructionHelp(cpu, arch string, inst disasm.Inst, native bool) (asmhelp.Help, bool) {
 	// Thumb, AVR and Xtensa put the native syntax in both columns.
 	if native || inst.Text == inst.NativeText {
-		return asmhelp.ForNative(arch, inst.Mnemonic, inst.NativeText)
+		return asmhelp.ForNativeCPU(cpu, arch, inst.Mnemonic, inst.NativeText)
 	}
-	return asmhelp.ForInstruction(arch, inst.Mnemonic, inst.Text)
+	return asmhelp.ForInstructionCPU(cpu, arch, inst.Mnemonic, inst.Text)
 }
 
 func (ui Style) layoutAssemblyHelp(gtx layout.Context, help asmhelp.Help, perf instPerf, position f32.Point) {

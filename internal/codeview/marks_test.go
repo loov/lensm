@@ -102,7 +102,7 @@ func TestBoundsCheckCountsOnce(t *testing.T) {
 		{Text: "CALL runtime.panicBounds(SB)", File: "a.go", Line: 1, Call: "runtime.panicBounds", Marks: disasm.MarkBoundsCheck},
 	}}
 	var hl highlightCache
-	hl.update(code, syntax.Palette{})
+	hl.update(code, syntax.Palette{}, "")
 	line := hl.lineMarks[sourcePos{"a.go", 1}]
 	if line == nil || line.marks != disasm.MarkBoundsCheck || line.counts[2] != 1 {
 		t.Errorf("line marks = %+v, want one bounds check", line)

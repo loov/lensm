@@ -6,7 +6,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 
+	"loov.dev/lensm/internal/asmhelp"
+	"loov.dev/lensm/internal/asmref"
 	"loov.dev/lensm/internal/atomicfile"
 	"loov.dev/lensm/internal/comments"
 	"loov.dev/lensm/internal/disasm"
@@ -14,6 +17,7 @@ import (
 )
 
 type AppSettings struct {
+	CPU           string `json:"cpu"`
 	SyntaxStyle   string `json:"syntax_style"`
 	Dark          bool   `json:"dark,omitempty"`
 	ShowGoAsm     bool   `json:"show_go_asm"`
@@ -109,6 +113,7 @@ func (settings AppSettings) withSession(s Session) AppSettings {
 
 func DefaultAppSettings() AppSettings {
 	return AppSettings{
+		CPU:           asmhelp.DefaultCPU,
 		SyntaxStyle:   syntax.StyleXcode,
 		ShowGoAsm:     true,
 		ShowNativeAsm: true,
@@ -154,6 +159,9 @@ func LoadAppSettings(path string) (AppSettings, error) {
 // the file and the in-memory settings never disagree.
 func (settings AppSettings) normalized() AppSettings {
 	defaults := DefaultAppSettings()
+	if settings.CPU != defaults.CPU && !slices.Contains(asmref.CPUs(), settings.CPU) {
+		settings.CPU = defaults.CPU
+	}
 	settings.SyntaxStyle = syntax.NormalizeStyle(settings.SyntaxStyle)
 	if settings.TextSize <= 0 {
 		settings.TextSize = defaults.TextSize

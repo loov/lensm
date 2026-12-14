@@ -389,9 +389,20 @@ func TestCommentInputMethod(t *testing.T) {
 func TestThumbMoveHelpUsesNativeOperandOrder(t *testing.T) {
 	inst := disasm.Inst{Text: "mov r1, r2", NativeText: "mov r1, r2", Mnemonic: "mov"}
 	for _, native := range []bool{false, true} {
-		h, ok := instructionHelp("arm", inst, native)
+		h, ok := instructionHelp("", "arm", inst, native)
 		if !ok || h.Explanation != "r1 := r2" {
 			t.Errorf("native %v: got %q", native, h.Explanation)
+		}
+	}
+}
+
+func TestChangeCPUInOpenTab(t *testing.T) {
+	code := &disasm.Code{Arch: "amd64", Insts: []disasm.Inst{{Mnemonic: "ADD", NativeText: "add %rax,%rbx"}}}
+	var hl highlightCache
+	for _, cpu := range []string{"ADL-P", "SKL", "ZEN4", "ADL-P"} {
+		hl.update(code, syntax.Palette{}, cpu)
+		if p := hl.perf[0]; !p.ok || p.Arch != cpu {
+			t.Errorf("selected %s, got %+v", cpu, p)
 		}
 	}
 }

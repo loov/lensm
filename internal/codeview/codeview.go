@@ -80,6 +80,7 @@ func (ui *UI) SelectedText() string {
 type highlightCache struct {
 	code   *disasm.Code
 	syntax syntax.Palette
+	cpu    string
 
 	asm        [][]syntax.Span
 	nativeText []string
@@ -132,7 +133,18 @@ type instPerf struct {
 	ok bool
 }
 
-func (hl *highlightCache) update(code *disasm.Code, palette syntax.Palette) {
+func (hl *highlightCache) update(code *disasm.Code, palette syntax.Palette, cpu string) {
+	if hl.code != code || hl.cpu != cpu {
+		hl.cpu = cpu
+		hl.perf = make([]instPerf, len(code.Insts))
+		for i := range code.Insts {
+			ix := &code.Insts[i]
+			if !code.Statements && ix.NativeText != "" {
+				p, ok := asmhelp.PerfForCPU(cpu, code.Arch, ix.Mnemonic, ix.NativeText)
+				hl.perf[i] = instPerf{p, ok}
+			}
+		}
+	}
 	if hl.code == code && hl.syntax == palette {
 		return
 	}
@@ -142,7 +154,6 @@ func (hl *highlightCache) update(code *disasm.Code, palette syntax.Palette) {
 	hl.asm = make([][]syntax.Span, len(code.Insts))
 	hl.nativeText = make([]string, len(code.Insts))
 	hl.native = make([][]syntax.Span, len(code.Insts))
-	hl.perf = make([]instPerf, len(code.Insts))
 	for i := range code.Insts {
 		ix := &code.Insts[i]
 		hl.asm[i] = syntax.HighlightAsm(ix.Text, ix.Call, palette)
@@ -153,10 +164,6 @@ func (hl *highlightCache) update(code *disasm.Code, palette syntax.Palette) {
 		}
 		hl.nativeText[i] = strings.ToUpper(ix.NativeText)
 		hl.native[i] = syntax.HighlightAsm(hl.nativeText[i], "", palette)
-		if ix.NativeText != "" {
-			p, ok := asmhelp.PerfForNative(code.Arch, ix.Mnemonic, ix.NativeText)
-			hl.perf[i] = instPerf{p, ok}
-		}
 	}
 
 	hl.widest = [3]widestRow{}
@@ -300,6 +307,9 @@ func (ui *UI) applyReveal(gtx layout.Context, lineHeight int) {
 type Style struct {
 	*UI
 
+	// CPU selects the reference measurements for x86 instructions.
+	CPU string
+
 	// Open receives a call target for the window to follow after layout.
 	Open     *disasm.FuncRef
 	CopyText func(gtx layout.Context, text string)
@@ -347,7 +357,7 @@ func (ui Style) Layout(gtx layout.Context) layout.Dimensions {
 	} else if ui.hl.code != ui.Code && ui.SelectedView == ViewSource {
 		ui.SelectedFile = ui.includeSourceLine(ui.SelectedFile, ui.SelectedLine)
 	}
-	ui.UI.hl.update(ui.Code, ui.Syntax)
+	ui.UI.hl.update(ui.Code, ui.Syntax, ui.CPU)
 
 	paint.FillShape(gtx.Ops, ui.Theme.Colors.Background, clip.Rect{Max: gtx.Constraints.Max}.Op())
 	defer clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops).Pop()

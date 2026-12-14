@@ -121,3 +121,18 @@ func TestDocumentSwitch(t *testing.T) {
 		t.Fatal("new document kept state from the old file")
 	}
 }
+
+func TestCPUSetting(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	for cpu, want := range map[string]string{"": "ADL-P", "unavailable": "ADL-P", "ZEN4": "ZEN4"} {
+		settings := DefaultAppSettings()
+		settings.CPU = cpu
+		if err := SaveAppSettings(path, settings); err != nil {
+			t.Fatal(err)
+		}
+		got, err := LoadAppSettings(path)
+		if err != nil || got.CPU != want {
+			t.Fatalf("saved %q, got %q with error %v, want %q", cpu, got.CPU, err, want)
+		}
+	}
+}
