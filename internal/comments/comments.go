@@ -139,17 +139,23 @@ func (store *Store) Get(coord Coord) string {
 }
 
 func (store *Store) Set(coord Coord, text string) error {
-	return store.set(coord, text, true)
+	return store.set(coord, text, true, nil)
 }
 
 // SetBuffered updates the comment in memory and defers the disk write
 // until Flush, so typing in an editor doesn't rewrite the sidecar on
 // every keystroke.
 func (store *Store) SetBuffered(coord Coord, text string) error {
-	return store.set(coord, text, false)
+	return store.set(coord, text, false, nil)
 }
 
-func (store *Store) set(coord Coord, text string, persist bool) error {
+// ReplaceBuffered commits an editor draft only if another writer has
+// not replaced the text since the editor read it.
+func (store *Store) ReplaceBuffered(coord Coord, old, text string) error {
+	return store.set(coord, text, false, &old)
+}
+
+func (store *Store) set(coord Coord, text string, persist bool, old *string) error {
 	if store == nil {
 		return errors.New("comment store is not initialized")
 	}
@@ -162,6 +168,9 @@ func (store *Store) set(coord Coord, text string, persist bool) error {
 	defer store.mu.Unlock()
 	key := store.key(coord)
 	existing, exists := store.records[key]
+	if old != nil && *old != existing.Text {
+		return errors.New("comment changed while editing")
+	}
 	if text == "" {
 		// Even when the record isn't in memory it may exist on disk,
 		// written by another process sharing the sidecar; fall through so

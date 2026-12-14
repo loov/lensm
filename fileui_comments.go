@@ -48,10 +48,8 @@ func (ui *FileUI) loadCommentsForPath(exePath string) {
 	ui.Comments = store
 }
 
-// setBufferedComment records the comment in memory and schedules the
-// disk write, so typing doesn't rewrite the sidecar per keystroke.
-func (ui *FileUI) setBufferedComment(coord comments.Coord, text string) {
-	if err := ui.Comments.SetBuffered(coord, text); err != nil {
+func (ui *FileUI) commentChanged(err error) {
+	if err != nil {
 		ui.saveError = "comment not saved: " + err.Error()
 		fmt.Fprintln(os.Stderr, err)
 		return
@@ -77,7 +75,7 @@ func (ui *FileUI) layoutCommentsPanel(gtx layout.Context) layout.Dimensions {
 	for ui.ClearComments.Clicked(gtx) {
 		if ui.clearCommentsArmed {
 			for _, rec := range records {
-				ui.setBufferedComment(rec.Coord, "")
+				ui.commentChanged(ui.Comments.SetBuffered(rec.Coord, ""))
 			}
 			records = nil
 		}

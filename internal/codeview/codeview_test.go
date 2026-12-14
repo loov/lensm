@@ -174,7 +174,12 @@ func TestSelectingCommentDoesNotEdit(t *testing.T) {
 	style := Style{
 		Theme: gui.NewTheme(base, false), TextHeight: 12,
 		Comments: store, CommentEditor: new(CommentEditor),
-		SetComment: func(_ comments.Coord, s string) { edits = append(edits, s) },
+		OnComment: func(err error) {
+			if err != nil {
+				t.Fatal(err)
+			}
+			edits = append(edits, store.Get(c))
+		},
 	}
 	var router input.Router
 	draw := func() {
@@ -206,8 +211,8 @@ func TestCommentUndoStopsAtSavedText(t *testing.T) {
 	style := Style{
 		Theme: gui.NewTheme(base, false), TextHeight: 12,
 		Comments: store, CommentEditor: new(CommentEditor),
-		SetComment: func(cc comments.Coord, s string) {
-			if err := store.SetBuffered(cc, s); err != nil {
+		OnComment: func(err error) {
+			if err != nil {
 				t.Fatal(err)
 			}
 		},

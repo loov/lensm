@@ -36,9 +36,14 @@ func (ui Style) sourceCoord(file string, line int) comments.Coord {
 // reloads its text.
 type CommentEditor struct {
 	widget.Editor
+	*commentSession
+	reset bool
+}
+
+// The row, undo history and destination store live and die together.
+type commentSession struct {
 	coord   comments.Coord
 	store   *comments.Store
-	reset   bool
 	stored  string
 	history []commentEdit
 	at      int
@@ -81,7 +86,7 @@ func (ui Style) layoutRowComment(gtx layout.Context, coord comments.Coord, prefi
 }
 
 func (ui Style) layoutInlineCommentEditor(gtx layout.Context, coord comments.Coord, prefix string, top, left, width, lineHeight int) {
-	if ui.CommentEditor == nil || ui.SetComment == nil {
+	if ui.CommentEditor == nil || ui.OnComment == nil {
 		comment := ui.Comments.Get(coord)
 		if comment == "" {
 			return
@@ -99,17 +104,17 @@ func (ui Style) layoutInlineCommentEditor(gtx layout.Context, coord comments.Coo
 
 	e := ui.CommentEditor
 	stored := ui.Comments.Get(coord)
-	if e.reset || e.coord != coord || e.store != ui.Comments || stored != e.stored {
-		e.CommitInput(gtx, ui.Comments, ui.SetComment)
+	if e.commentSession == nil || e.reset || e.coord != coord || e.store != ui.Comments || stored != e.stored {
+		e.CommitInput(gtx, ui.Comments, ui.OnComment)
 		if e.reset && gtx.Focused(&e.Editor) {
 			gtx.Execute(key.FocusCmd{Tag: ui.UI})
 		}
 		stored = ui.Comments.Get(coord)
-		*e = CommentEditor{coord: coord, store: ui.Comments, stored: stored}
-		e.history = []commentEdit{{text: stored}}
+		e.commentSession = &commentSession{coord: coord, store: ui.Comments, stored: stored, history: []commentEdit{{text: stored}}}
+		e.reset = false
 		e.restore(gtx)
 	}
-	e.update(gtx, ui.Comments, ui.SetComment)
+	e.update(gtx, ui.Comments, ui.OnComment)
 
 	prefixWidth := lineHeight
 	sourceLine{
@@ -134,9 +139,9 @@ func (ui Style) layoutInlineCommentEditor(gtx layout.Context, coord comments.Coo
 
 // CommitInput applies queued edits to the row that owned focus when
 // they arrived, before a shortcut can switch tabs or close the row.
-func (e *CommentEditor) CommitInput(gtx layout.Context, store *comments.Store, set func(comments.Coord, string)) {
-	if e.store != nil && gtx.Focused(&e.Editor) {
-		e.update(gtx, store, set)
+func (e *CommentEditor) CommitInput(gtx layout.Context, store *comments.Store, notify func(error)) {
+	if e.commentSession != nil && e.store != nil && gtx.Focused(&e.Editor) {
+		e.update(gtx, store, notify)
 	}
 }
 
@@ -150,7 +155,7 @@ func (e *CommentEditor) restore(gtx layout.Context) {
 	e.Update(gtx) // consume the change event from SetText
 }
 
-func (e *CommentEditor) update(gtx layout.Context, store *comments.Store, set func(comments.Coord, string)) {
+func (e *CommentEditor) update(gtx layout.Context, store *comments.Store, notify func(error)) {
 	var shortcuts []key.Modifiers
 	for {
 		ev, ok := gtx.Event(key.Filter{Focus: &e.Editor, Name: "Z", Required: key.ModShortcut, Optional: key.ModShift})
@@ -190,9 +195,14 @@ func (e *CommentEditor) update(gtx layout.Context, store *comments.Store, set fu
 		e.restore(gtx)
 		changed = true
 	}
-	if changed && e.store == store && e.stored == store.Get(e.coord) {
+	if changed && e.store == store {
 		text := e.history[e.at].text
-		set(e.coord, text)
+		err := e.store.ReplaceBuffered(e.coord, e.stored, text)
+		notify(err)
+		if err != nil {
+			e.reset = true
+			return
+		}
 		// The store trims spaces. Keep them in the editor while typing.
 		e.stored = strings.TrimSpace(text)
 	}

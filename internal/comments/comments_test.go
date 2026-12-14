@@ -368,3 +368,17 @@ func TestDefaultPathSurvivesPackageReopen(t *testing.T) {
 		}
 	}
 }
+
+func TestBufferedEditRejectsStaleDraft(t *testing.T) {
+	store := NewMemory("bin")
+	c := Coord{View: ViewGoAsm, Function: "f", PC: 1}
+	if err := store.ReplaceBuffered(c, "", "draft"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Set(c, "remote"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ReplaceBuffered(c, "draft", ""); err == nil || store.Get(c) != "remote" {
+		t.Fatalf("stale deletion: %v, text %q", err, store.Get(c))
+	}
+}

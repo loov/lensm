@@ -307,12 +307,10 @@ type Style struct {
 	// preview tab open once the user acts on it.
 	OnInteract func()
 
-	// Comments backs inline comment display and editing. Reads go through
-	// the store directly; SetComment records an edit (buffered write plus
-	// flush scheduling), and CommentEditor is the single shared inline
-	// editor.
+	// The editor buffers writes in its own store. OnComment reports
+	// the result so the window can schedule a flush or display an error.
 	Comments      *comments.Store
-	SetComment    func(comments.Coord, string)
+	OnComment     func(error)
 	CommentEditor *CommentEditor
 	Theme         *gui.Theme
 	Syntax        syntax.Palette
