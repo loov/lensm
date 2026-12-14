@@ -65,6 +65,11 @@ func TestWasmStatements(t *testing.T) {
 		(func $f (param i32) (result i32) call $g i32.const 7 local.get 0 select)`,
 		want: []string{"t1 = g()", "return p0 ? t1 : 7"},
 	}, {
+		name: "select evaluates a division before choosing its result",
+		module: `(func $f (param i32) (result i32)
+			i32.const 5 local.get 0 i32.div_s i32.const 7 local.get 0 select)`,
+		want: []string{"t1 = 5 / p0", "return p0 ? t1 : 7"},
+	}, {
 		name: "select",
 		module: `(func $f (param i32 i32) (result i32)
 			local.get 0 local.get 1 local.get 0 i32.eqz select)`,

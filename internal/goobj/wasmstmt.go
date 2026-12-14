@@ -50,8 +50,8 @@ type expr struct {
 
 // reads is what an expression's value depends on.
 type reads struct {
-	locals, globals []uint32
-	memory, call    bool
+	locals, globals    []uint32
+	memory, call, trap bool
 }
 
 func (r *reads) add(o reads) {
@@ -59,6 +59,7 @@ func (r *reads) add(o reads) {
 	r.globals = append(r.globals, o.globals...)
 	r.memory = r.memory || o.memory
 	r.call = r.call || o.call
+	r.trap = r.trap || o.trap
 }
 
 // What a statement about to run changes, for settle.
@@ -398,8 +399,8 @@ func (w *stmtWriter) step(i int) string {
 		}
 		return ""
 	case op == "select":
-		// Both alternatives have already run, including calls and loads.
-		w.settle(readsMemory)
+		// Both alternatives have already run, including anything that can trap.
+		w.settle(func(r reads) bool { return readsMemory(r) || r.trap })
 		c, b, a := w.pop(), w.pop(), w.pop()
 		w.push(wrap(c, precCmp)+" ? "+wrap(a, precCond+1)+" : "+wrap(b, precCond+1), precCond)
 		return ""
@@ -632,6 +633,10 @@ func (w *stmtWriter) value(op, arg, typ, short string, in *wasmir.Instruction) s
 		w.settle(readsMemory)
 		return strings.ReplaceAll(op, ".", "_") + "(" + strings.Join(args, ", ") + ")"
 	case binaryOps[short] != (binaryOp{}):
+		switch short {
+		case "div_s", "div_u", "rem_s", "rem_u":
+			w.selfReads.trap = true
+		}
 		w.binary(typ, short)
 	case short == "eqz":
 		a := w.pop()
@@ -643,6 +648,7 @@ func (w *stmtWriter) value(op, arg, typ, short string, in *wasmir.Instruction) s
 	case short == "neg":
 		w.push("-"+wrap(w.pop(), precAtom), precAtom)
 	case isUnary(short):
+		w.selfReads.trap = strings.HasPrefix(short, "trunc_f")
 		w.unary(typ, short)
 	default:
 		// An instruction this doesn't know the operands of: show it
