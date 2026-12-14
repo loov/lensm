@@ -300,7 +300,8 @@ func (ui *UI) applyReveal(gtx layout.Context, lineHeight int) {
 type Style struct {
 	*UI
 
-	TryOpen  func(gtx layout.Context, funcname string)
+	// Open receives a call target for the window to follow after layout.
+	Open     *disasm.FuncRef
 	CopyText func(gtx layout.Context, text string)
 	// OnInteract fires on a primary press in the content, used to keep a
 	// preview tab open once the user acts on it.

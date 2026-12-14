@@ -47,7 +47,9 @@ type Inst struct {
 	// Text by it.
 	Indent int
 
-	// RefPC is a reference to another program counter, e.g. a call.
+	// TargetPC is the decoded address operand, including external targets.
+	TargetPC uint64
+	// RefPC is a branch target drawn inside this listing.
 	RefPC uint64
 	// RefOffset is a reference to a relative jump.
 	RefOffset int
@@ -73,6 +75,8 @@ type Inst struct {
 	// instruction runs, the top first.
 	Stack []string
 }
+
+func (ix Inst) CallTarget() FuncRef { return FuncRef{Name: ix.Call, Entry: ix.TargetPC} }
 
 // CountedMarks are the marks of ix that count towards totals. A bounds
 // check marks its branches and its failure call, but counts once, at

@@ -275,7 +275,7 @@ func (ui Style) resolveHover(gtx layout.Context, c codeColumns, mouseClicked boo
 	if 0 <= highlightAsmIndex && highlightAsmIndex < len(ui.Code.Insts) {
 		activateClicked := mouseClicked && ui.SelectedAsm == highlightAsmIndex
 		ix := &ui.Code.Insts[highlightAsmIndex]
-		callTargetHovered := ui.TryOpen != nil &&
+		callTargetHovered := ui.Open != nil &&
 			ix.Call != "" &&
 			c.asm.Contains(mousePosition.X) &&
 			mousePosition.X <= float32(c.goCol.textLeft+c.goCol.codeWidth) &&
@@ -287,7 +287,7 @@ func (ui Style) resolveHover(gtx layout.Context, c codeColumns, mouseClicked boo
 				ui.SelectedView = ViewGoAsm
 				ui.SelectedFile = ""
 				ui.SelectedLine = 0
-				ui.TryOpen(gtx, ix.Call)
+				*ui.Open = ix.CallTarget()
 			}
 		} else if mouseClicked && ix.Text != "" {
 			// Spacer rows (empty synthetic instructions) have no inline

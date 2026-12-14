@@ -125,8 +125,8 @@ func (ui Style) navigate(gtx layout.Context, c codeColumns, name key.Name, mods 
 		}
 		ix := ui.Code.Insts[current]
 		switch {
-		case ix.Call != "" && ui.TryOpen != nil:
-			ui.TryOpen(gtx, ix.Call)
+		case ix.Call != "" && ui.Open != nil:
+			*ui.Open = ix.CallTarget()
 		case ix.RefOffset != 0:
 			ui.jumpBack = append(ui.jumpBack, current)
 			nav.sel(current+ix.RefOffset, true)

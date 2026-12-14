@@ -21,6 +21,7 @@ func TestNavigate(t *testing.T) {
 	insts[3].Text = "" // a spacer
 	insts[4].RefOffset = 100
 	insts[5].Call = "main.f"
+	insts[5].TargetPC = 0x1234
 	insts[5].Text = "CALL main.f"
 	state := &UI{Code: &disasm.Code{Insts: insts}, SelectedAsm: -1}
 	gtx := layout.Context{
@@ -29,9 +30,9 @@ func TestNavigate(t *testing.T) {
 		Now:         time.Now(),
 		Constraints: layout.Exact(image.Pt(1200, 600)),
 	}
-	opened := ""
+	var opened disasm.FuncRef
 	style := Style{UI: state, ShowGo: true, TextHeight: 12,
-		TryOpen: func(_ layout.Context, name string) { opened = name }}
+		Open: &opened}
 	c := style.columns(gtx)
 	press := func(name key.Name, want int) {
 		t.Helper()
@@ -54,8 +55,8 @@ func TestNavigate(t *testing.T) {
 
 	press(key.NameDownArrow, 5)
 	press(key.NameRightArrow, 5)
-	if opened != "main.f" {
-		t.Errorf("→ on a call opened %q, want main.f", opened)
+	if opened != (disasm.FuncRef{Name: "main.f", Entry: 0x1234}) {
+		t.Errorf("→ on a call requested %+v, want main.f at 0x1234", opened)
 	}
 
 	press(key.NameEnd, 199)

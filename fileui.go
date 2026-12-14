@@ -116,6 +116,7 @@ type FileUI struct {
 	// SettingsDialog is the state of the settings dialog.
 	SettingsDialog settingsDialog
 	Comment        codeview.CommentEditor
+	openCall       disasm.FuncRef
 	Find           findBar
 	Shortcuts      shortcutSheet
 	Compare        compareView
@@ -592,6 +593,14 @@ func (ui *FileUI) Layout(gtx layout.Context) {
 		ui.layoutSettings(gtx)
 	}
 	ui.layoutShortcuts(gtx)
+	// A call can replace the tab that issued it. Finish its frame first.
+	if ref := ui.openCall; ref.Name != "" {
+		ui.openCall = disasm.FuncRef{}
+		if fn := disasm.Resolve(ui.File, ref); fn != nil {
+			ui.openTab(fn, true)
+			gtx.Execute(op.InvalidateCmd{})
+		}
+	}
 }
 
 func (ui *FileUI) handleActions(gtx layout.Context) {
@@ -914,7 +923,7 @@ func (ui *FileUI) layoutMain(gtx layout.Context, colors gui.UIColors) layout.Dim
 						return codeview.Style{
 							UI: code,
 
-							TryOpen:    ui.tryOpen,
+							Open:       &ui.openCall,
 							OnInteract: ui.keepActiveTab,
 							CopyText: func(gtx layout.Context, text string) {
 								ui.writeClipboardText(gtx, text, "Copied selection")
@@ -1081,14 +1090,4 @@ func (ui *FileUI) writeClipboardText(gtx layout.Context, text, status string) {
 	})
 	ui.copyStatus = status
 	ui.copyStatusAt = gtx.Now
-}
-
-func (ui *FileUI) tryOpen(gtx layout.Context, call string) {
-	fn := ui.findFunc(call)
-	if fn == nil {
-		return
-	}
-
-	ui.openTab(fn, true)
-	gtx.Execute(op.InvalidateCmd{})
 }

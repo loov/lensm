@@ -75,6 +75,7 @@ func disassemble(bin *objfile.Binary, sym *Func, opts disasm.Options) (*disasm.C
 			File:       file,
 			Line:       line,
 			Call:       call,
+			TargetPC:   in.Ref,
 			RefPC:      refPC,
 			Marks:      marks,
 		})
