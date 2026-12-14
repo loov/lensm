@@ -89,7 +89,9 @@ Open a pprof profile with Open Profile in the menu or `-profile`, and
 each instruction and source line shows its share of the samples. The
 buttons on the right edge show the whole profile as a call graph or a
 flame graph. Compare Profile With loads a second profile and shows the
-change, red where time grew and green where it shrank.
+change, red where time grew and green where it shrank. When comparing
+profiles, flame graph widths count samples from both profiles so that
+calls that disappeared still show up.
 
 In the graphs, drag or scroll to pan and hold `Cmd` and scroll to zoom.
 In the flame graph, click a frame to zoom to it, double-click or

@@ -87,7 +87,7 @@ func (f *flameGraph) find(prof *pprof.Profile, query string) []*pprof.TreeNode {
 		}
 	}
 	walk(root)
-	slices.SortStableFunc(f.matches, func(a, b *pprof.TreeNode) int { return cmp.Compare(b.Value, a.Value) })
+	slices.SortStableFunc(f.matches, func(a, b *pprof.TreeNode) int { return cmp.Compare(flameWeight(b), flameWeight(a)) })
 	return f.matches
 }
 
@@ -140,6 +140,14 @@ type flameBox struct {
 	node *pprof.TreeNode
 }
 
+// Size frames by the sum of both profiles so removed calls still
+// have width and siblings fit their parent. Without a base, Delta
+// equals Value.
+func flameWeight(n *pprof.TreeNode) float64 {
+	base := n.Value - n.Delta
+	return float64(n.Value) + float64(base)
+}
+
 // layoutFrames places the frames of the zoomed tree in size: the
 // zoomed frame's callers each full width, then its subtree. It returns
 // them and the height of them all, scrolled or not.
@@ -170,10 +178,10 @@ func (f *flameGraph) layoutFrames(gtx layout.Context, size image.Point) ([]flame
 		y += row
 	}
 	v0, v1 := f.view()
-	scale := float64(size.X) / float64(max(zoomed.Value, 1)) / (v1 - v0)
+	scale := float64(size.X) / max(flameWeight(zoomed), 1) / (v1 - v0)
 	var place func(n *pprof.TreeNode, x0 float64, y int)
 	place = func(n *pprof.TreeNode, x0 float64, y int) {
-		w := float64(n.Value) * scale
+		w := flameWeight(n) * scale
 		if w < 1 || x0 > float64(size.X) || x0+w < 0 {
 			return
 		}
@@ -181,10 +189,10 @@ func (f *flameGraph) layoutFrames(gtx layout.Context, size image.Point) ([]flame
 		x := x0
 		for _, c := range n.Children {
 			place(c, x, y+row)
-			x += float64(c.Value) * scale
+			x += flameWeight(c) * scale
 		}
 	}
-	place(zoomed, -v0*float64(zoomed.Value)*scale, y)
+	place(zoomed, -v0*flameWeight(zoomed)*scale, y)
 	height := 0
 	for i, b := range boxes {
 		height = max(height, b.rect.Max.Y+1+int(f.offset))
@@ -337,8 +345,12 @@ func (f *flameGraph) layout(gtx layout.Context, th *gui.Theme, prof *pprof.Profi
 		if prof.Diff {
 			tip = append(tip, "change "+prof.Signed(n.Delta, prof.Format(n.Delta)))
 		}
-		if n.Parent != nil && n.Parent.Value > 0 {
-			tip = append(tip, pprof.PercentText(100*float64(n.Value)/float64(n.Parent.Value))+" of "+n.Parent.Name)
+		if n.Parent != nil && flameWeight(n.Parent) > 0 {
+			share := pprof.PercentText(100*flameWeight(n)/flameWeight(n.Parent)) + " of " + n.Parent.Name
+			if prof.Diff {
+				share += " (both profiles)"
+			}
+			tip = append(tip, share)
 		}
 		gui.PointerTip(gtx, th, f.pan.Pointer, tip)
 	}

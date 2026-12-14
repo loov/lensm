@@ -20,6 +20,35 @@ import (
 	"loov.dev/lensm/internal/pprof"
 )
 
+func TestFlameCompareShowsRemovedFrames(t *testing.T) {
+	p := &pprof.Profile{Total: 10, Stacks: []pprof.Stack{{Value: 10, Funcs: []string{"now", "main"}}}}
+	base := &pprof.Profile{Total: 10, Stacks: []pprof.Stack{{Value: 10, Funcs: []string{"was", "main"}}}}
+	diff, err := p.Minus(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f flameGraph
+	if got := len(f.find(diff, "was")); got != 1 {
+		t.Fatalf("search matches = %d", got)
+	}
+	width := func() int {
+		boxes, _ := f.layoutFrames(layout.Context{}, image.Pt(400, 300))
+		for _, box := range boxes {
+			if box.node.Name == "was" && box.node.Value == 0 && box.node.Delta == -10 {
+				return box.rect.Dx()
+			}
+		}
+		return 0
+	}
+	if got := width(); got != 199 {
+		t.Fatalf("width of removed frame = %d", got)
+	}
+	f.next()
+	if got := width(); got != 399 {
+		t.Fatalf("width after zoom = %d", got)
+	}
+}
+
 // TestFlameClickZooms clicks a frame, which zooms to it, then the
 // frame above it, which zooms back out.
 func TestFlameClickZooms(t *testing.T) {
