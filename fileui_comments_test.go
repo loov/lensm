@@ -80,3 +80,60 @@ func TestFailedCommentSaveSurvivesReloadAndSwitch(t *testing.T) {
 		t.Fatalf("retry saved %q, err %v", saved.Get(c), err)
 	}
 }
+
+type commentTestFunc string
+
+func (f commentTestFunc) Name() string { return string(f) }
+func (f commentTestFunc) Load(disasm.Options) (*disasm.Code, error) {
+	return &disasm.Code{Name: f.Name(), Insts: []disasm.Inst{{PC: 1, Text: "RET"}}}, nil
+}
+func TestCommentDeleteBeforeTabSwitch(t *testing.T) {
+	base := material.NewTheme()
+	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	base.TextSize = 12
+	ui := NewFileUI(&gui.Windows{}, base)
+	ui.Settings = DefaultAppSettings()
+	ui.settingsPath = ""
+	ui.Config.Path = t.TempDir() + "/bin"
+	ui.ShowGoAsm.Value = true
+	ui.SetFile(navigationTestFile{[]disasm.Func{commentTestFunc("a"), commentTestFunc("b")}})
+	ui.openTab(commentTestFunc("b"), false)
+	ui.activateTab(0)
+	for _, tab := range ui.CodeTabs {
+		tab.Code.SelectedAsm = 0
+		tab.Code.SelectedView = comments.ViewGoAsm
+	}
+	if err := ui.Comments.SetAsm("a", comments.ViewGoAsm, 1, "saved"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ui.Comments.SetAsm("b", comments.ViewGoAsm, 1, "other"); err != nil {
+		t.Fatal(err)
+	}
+	var r input.Router
+	draw := func(focus bool) {
+		gtx := layout.Context{Ops: new(op.Ops), Source: r.Source(), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Now: time.Now(), Constraints: layout.Exact(image.Pt(1400, 800))}
+		ui.Layout(gtx)
+		if focus {
+			gtx.Execute(key.FocusCmd{Tag: &ui.Comment.Editor})
+		}
+		r.Frame(gtx.Ops)
+	}
+	draw(false)
+	draw(true)
+	draw(false)
+	s := r.Source()
+	if !s.Focused(&ui.Comment.Editor) || ui.Comment.Text() != "saved" {
+		t.Fatal("setup failed", ui.Comment.Text())
+	}
+	r.Queue(key.EditEvent{Range: key.Range{Start: 0, End: 5}, Text: ""}, key.Event{Name: key.NameTab, Modifiers: key.ModCtrl, State: key.Press})
+	draw(false)
+	draw(false)
+	if ui.activeTab().Name != "b" {
+		t.Fatal("did not switch tabs")
+	}
+	a := ui.Comments.ForAsm("a", comments.ViewGoAsm, 1)
+	b := ui.Comments.ForAsm("b", comments.ViewGoAsm, 1)
+	if a != "" || b != "other" {
+		t.Errorf("want empty and other, got %q and %q", a, b)
+	}
+}

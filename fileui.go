@@ -600,6 +600,7 @@ func (ui *FileUI) Layout(gtx layout.Context) {
 }
 
 func (ui *FileUI) handleActions(gtx layout.Context) {
+	ui.Comment.CommitInput(gtx, ui.Comments, ui.setBufferedComment)
 	// widget.Editor claims Option+arrow word-jumps on macOS, and this
 	// unfocused poll runs before any editor's Update, so it would steal
 	// them from a focused editor. Only listen for Alt+arrows while no

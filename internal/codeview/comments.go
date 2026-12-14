@@ -2,7 +2,6 @@ package codeview
 
 import (
 	"image"
-	"strconv"
 	"strings"
 
 	"gioui.org/io/key"
@@ -37,7 +36,9 @@ func (ui Style) sourceCoord(file string, line int) comments.Coord {
 // reloads its text.
 type CommentEditor struct {
 	widget.Editor
-	key     string
+	coord   comments.Coord
+	store   *comments.Store
+	reset   bool
 	initial string // original text, including line breaks
 	display string // initial text as shown by the single-line editor
 	stored  string
@@ -45,21 +46,8 @@ type CommentEditor struct {
 
 // Reset unbinds the editor, so the next row it is drawn on loads its
 // comment even if it is the same row in another function's code.
-func (e *CommentEditor) Reset() { e.key = "" }
+func (e *CommentEditor) Reset() { e.reset = true }
 
-// commentEditKey identifies which comment the shared inline editor is
-// bound to, so moving to a different line reloads the editor text.
-func commentEditKey(coord comments.Coord) string {
-	if coord.View == comments.ViewSource {
-		return string(coord.View) + ":" + coord.Function + ":" + coord.File + ":" + strconv.Itoa(coord.Line)
-	}
-	return string(coord.View) + ":" + coord.Function + ":" + comments.FormatPC(coord.PC)
-}
-
-// layoutInlineCommentEditor draws the comment for coord, either as an
-// editable field (when the line is selected and editing is wired up) or
-// read-only. prefix is the leading marker: ";" for assembly, "//" for
-// source.
 // layoutRowComment draws the comment region of one row: the inline editor
 // when the row is selected, otherwise the stored comment if there is one.
 // It returns the width left for the row's text: the narrower codeWidth
@@ -105,48 +93,19 @@ func (ui Style) layoutInlineCommentEditor(gtx layout.Context, coord comments.Coo
 	}
 
 	e := ui.CommentEditor
-	row := commentEditKey(coord)
 	stored := ui.Comments.Get(coord)
-	binding := row != e.key || stored != e.stored
-	if binding {
-		// Undo and redo belong to just this row.
-		e.Editor = widget.Editor{SingleLine: true}
-		e.key = row
-		e.stored = stored
+	if e.reset || e.coord != coord || e.store != ui.Comments || stored != e.stored {
+		e.CommitInput(gtx, ui.Comments, ui.SetComment)
+		if e.reset && gtx.Focused(&e.Editor) {
+			gtx.Execute(key.FocusCmd{Tag: ui.UI})
+		}
+		stored = ui.Comments.Get(coord)
+		*e = CommentEditor{Editor: widget.Editor{SingleLine: true}, coord: coord, store: ui.Comments, stored: stored}
 		e.SetText(stored)
 		e.initial, e.display = stored, e.Text()
-	}
-
-	changed := false
-	for {
-		// Gio records SetText as an edit. Stop undo at the loaded text
-		// while leaving redo and ordinary edits to the editor.
-		if e.display != "" && e.Text() == e.display {
-			for {
-				if _, ok := gtx.Event(key.Filter{Focus: &e.Editor, Name: "Z", Required: key.ModShortcut}); !ok {
-					break
-				}
-			}
-		}
-		ev, ok := e.Update(gtx)
-		if !ok {
-			break
-		}
-		switch ev.(type) {
-		case widget.ChangeEvent, widget.SubmitEvent:
-			changed = true
-		}
-	}
-	if changed {
-		// SetText itself sends a change event, even without user input.
-		if text := e.Text(); !binding || text != e.display {
-			if text == e.display {
-				text = e.initial
-			}
-			ui.SetComment(coord, text)
-			// The store trims spaces. Keep them in the editor while typing.
-			e.stored = strings.TrimSpace(text)
-		}
+		e.update(gtx, ui.Comments, ui.SetComment, true)
+	} else {
+		e.update(gtx, ui.Comments, ui.SetComment, false)
 	}
 
 	prefixWidth := lineHeight
@@ -168,4 +127,47 @@ func (ui Style) layoutInlineCommentEditor(gtx layout.Context, coord comments.Coo
 	editor.Color = ui.Theme.Colors.Text
 	editor.Layout(gtx)
 	stack.Pop()
+}
+
+// CommitInput applies queued edits to the row that owned focus when
+// they arrived, before a shortcut can switch tabs or close the row.
+func (e *CommentEditor) CommitInput(gtx layout.Context, store *comments.Store, set func(comments.Coord, string)) {
+	if e.store != nil && gtx.Focused(&e.Editor) {
+		e.update(gtx, store, set, false)
+	}
+}
+
+func (e *CommentEditor) update(gtx layout.Context, store *comments.Store, set func(comments.Coord, string), binding bool) {
+	changed := false
+	for {
+		// Gio records SetText as an edit. Stop undo at the loaded text
+		// while leaving redo and ordinary edits to the editor.
+		if e.display != "" && e.Text() == e.display {
+			for {
+				if _, ok := gtx.Event(key.Filter{Focus: &e.Editor, Name: "Z", Required: key.ModShortcut}); !ok {
+					break
+				}
+			}
+		}
+		ev, ok := e.Update(gtx)
+		if !ok {
+			break
+		}
+		switch ev.(type) {
+		case widget.ChangeEvent, widget.SubmitEvent:
+			changed = true
+		}
+	}
+	if changed && e.store == store && e.stored == store.Get(e.coord) {
+		// SetText itself sends a change event, even without user input.
+		if text := e.Text(); !binding || text != e.display {
+			if text == e.display {
+				text = e.initial
+			}
+			set(e.coord, text)
+			// The store trims spaces. Keep them in the editor while typing.
+			e.stored = strings.TrimSpace(text)
+		}
+	}
+
 }
