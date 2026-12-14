@@ -1,7 +1,16 @@
 package main
 
 import (
+	"image"
 	"testing"
+	"time"
+
+	"gioui.org/io/input"
+	"gioui.org/io/key"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/text"
+	"gioui.org/unit"
 
 	"gioui.org/widget/material"
 
@@ -286,5 +295,34 @@ func TestPreviewAcrossWatchReload(t *testing.T) {
 	ui.navigateBack()
 	if got := ui.activeTab().Name; got != "a" {
 		t.Fatalf("watch reload pinned an intermediate preview: %q", got)
+	}
+}
+
+func TestSidebarMoveAndEnter(t *testing.T) {
+	base := material.NewTheme()
+	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	ui := NewFileUI(&gui.Windows{}, base)
+	ui.settingsPath = ""
+	ui.Settings = DefaultAppSettings()
+	ui.ShowGoAsm.Value = true
+	ui.SetFile(navigationTestFile{[]disasm.Func{navigationTestFunc("a"), navigationTestFunc("b"), navigationTestFunc("c")}})
+	defer ui.File.Close()
+	ui.previewTab(ui.File.Funcs()[1])
+	var router input.Router
+	draw := func(focus bool) {
+		gtx := layout.Context{Ops: new(op.Ops), Source: router.Source(), Now: time.Now(), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Constraints: layout.Exact(image.Pt(1200, 700))}
+		ui.Layout(gtx)
+		if focus {
+			gtx.Execute(key.FocusCmd{Tag: &ui.Funcs.List})
+		}
+		router.Frame(gtx.Ops)
+	}
+	draw(true)
+	draw(false)
+	router.Queue(key.Event{Name: key.NameDownArrow, State: key.Press}, key.Event{Name: key.NameReturn, State: key.Press})
+	draw(false)
+	draw(false)
+	if tab := ui.activeTab(); tab.Name != "c" || tab.Preview || len(ui.CodeTabs) != 2 {
+		t.Fatalf("after Down+Enter showing %s, preview=%v, tabs=%d", tab.Name, tab.Preview, len(ui.CodeTabs))
 	}
 }

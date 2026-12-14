@@ -120,7 +120,8 @@ func (ui *FilterList[T]) updateFiltered() {
 func (ui *FilterList[T]) Layout(th *Theme, gtx layout.Context) layout.Dimensions {
 	paint.FillShape(gtx.Ops, th.Colors.Sidebar, clip.Rect{Max: gtx.Constraints.Min}.Op())
 
-	ui.SelectIndex(ui.List.Selected)
+	// The list consumes movement and Enter during its layout.
+	defer func() { ui.SelectIndex(ui.List.Selected) }()
 
 	changed := false
 	for {

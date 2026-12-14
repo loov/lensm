@@ -512,6 +512,18 @@ func (ui *FileUI) Layout(gtx layout.Context) {
 		ui.layoutSettings(gtx)
 	}
 	ui.layoutShortcuts(gtx)
+	// Apply the final list selection before Enter pins the preview.
+	activated := ui.Funcs.List.Activated()
+	if fn := ui.Funcs.SelectedItem; fn != nil {
+		if tab := ui.activeTab(); tab == nil || tab.Func != fn {
+			ui.previewTab(fn)
+			gtx.Execute(op.InvalidateCmd{})
+		}
+		if activated {
+			ui.keepActiveTab()
+			gtx.Execute(op.InvalidateCmd{})
+		}
+	}
 	// A call can replace the tab that issued it. Finish its frame first.
 	if ref := ui.openCall; ref.Name != "" {
 		ui.openCall = disasm.FuncRef{}
@@ -603,12 +615,6 @@ func (ui *FileUI) handleActions(gtx layout.Context) {
 				}
 				ui.activateTab((ui.ActiveTab + step) % n)
 			}
-		}
-	}
-	// Enter in the function list keeps the previewed function open.
-	if ui.Funcs.List.Activated() {
-		if tab := ui.activeTab(); tab != nil && tab.Preview {
-			ui.selectTab(ui.ActiveTab)
 		}
 	}
 	for ui.EmptyOpen.Clicked(gtx) {
@@ -777,14 +783,6 @@ func (ui *FileUI) graphBelow() bool {
 // layoutMain draws the sidebar and the code, with the call graph, when
 // shown, right of the code.
 func (ui *FileUI) layoutMain(gtx layout.Context, colors gui.UIColors) layout.Dimensions {
-	active := ui.activeTab()
-	if active == nil || (!active.Code.Loaded() && !active.loading) || active.Func != ui.Funcs.SelectedItem {
-		selected := ui.Funcs.SelectedItem
-		if selected != nil {
-			ui.previewTab(selected)
-		}
-	}
-
 	content := ui.withGraph(func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
