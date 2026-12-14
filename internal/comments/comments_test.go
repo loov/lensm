@@ -65,6 +65,42 @@ func TestCommentStoreDeletesEmptyComment(t *testing.T) {
 	}
 }
 
+func TestSetPersistsCachedTextAfterExternalEdit(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "comments.json")
+	open := func() *Store {
+		t.Helper()
+		s, err := Open(path, "bin")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	c := Coord{Function: "f", View: ViewGoAsm, PC: 16}
+	a := open()
+	if err := a.Set(c, "old"); err != nil {
+		t.Fatal(err)
+	}
+	b := open()
+	if err := a.Set(c, "new"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Set(c, "old"); err != nil {
+		t.Fatal(err)
+	}
+	if got := open().Get(c); got != "old" {
+		t.Fatalf("last write lost, got %q", got)
+	}
+	if err := b.SetBuffered(c, "pending"); err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Set(c, "pending"); err != nil {
+		t.Fatal(err)
+	}
+	if got := open().Get(c); got != "pending" {
+		t.Fatalf("buffered value not saved, got %q", got)
+	}
+}
+
 func TestCommentStoreSkipsUnchangedCommentWrite(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "comments.json")
 	store, err := Open(path, "/tmp/app")

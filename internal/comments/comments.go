@@ -153,7 +153,17 @@ func (store *Store) set(coord Coord, text string, persist bool) error {
 	} else {
 		coord = store.Normalize(coord)
 		if exists && existing.Text == text {
-			return nil
+			if !persist || store.path == "" {
+				return nil
+			}
+			// A buffered edit or another writer can leave the file out of sync.
+			disk, err := Open(store.path, store.binary)
+			if err != nil {
+				return err
+			}
+			if !store.dirty && disk.Get(coord) == text {
+				return nil
+			}
 		}
 		store.records[key] = Record{
 			Coord:     coord,
