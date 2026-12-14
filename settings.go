@@ -77,11 +77,12 @@ type Session struct {
 // TabSession is one open tab and the row selected in it, shown again
 // when the tab reopens.
 type TabSession struct {
-	Func string        `json:"func"`
-	View comments.View `json:"view,omitempty"`
-	File string        `json:"file,omitempty"`
-	Line int           `json:"line,omitempty"`
-	PC   uint64        `json:"pc,omitempty"`
+	Func  string        `json:"func"`
+	Entry uint64        `json:"entry,omitempty"`
+	View  comments.View `json:"view,omitempty"`
+	File  string        `json:"file,omitempty"`
+	Line  int           `json:"line,omitempty"`
+	PC    uint64        `json:"pc,omitempty"`
 }
 
 // session returns the session kept for path.

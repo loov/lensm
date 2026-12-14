@@ -10,9 +10,14 @@ import (
 
 const navigationHistoryLimit = 256
 
+type functionVisit struct {
+	name  string
+	entry uint64
+}
+
 // NavigationHistory tracks function visits independently from open tabs.
 type NavigationHistory struct {
-	entries []string
+	entries []functionVisit
 	index   int
 	// preview marks the current entry as a preview visit, which the next
 	// preview visit replaces.
@@ -26,30 +31,30 @@ func (h *NavigationHistory) Reset() {
 }
 
 // Visit records a visit to name.
-func (h *NavigationHistory) Visit(name string) { h.visit(name, false) }
+func (h *NavigationHistory) Visit(name string) { h.visit(functionVisit{name: name}, false) }
 
 // VisitPreview records a preview visit. Consecutive previews, such as
 // arrowing through the function list, share one entry, so Back skips
 // over everything passed on the way.
-func (h *NavigationHistory) VisitPreview(name string) { h.visit(name, true) }
+func (h *NavigationHistory) VisitPreview(name string) { h.visit(functionVisit{name: name}, true) }
 
-func (h *NavigationHistory) visit(name string, preview bool) {
-	if name == "" {
+func (h *NavigationHistory) visit(v functionVisit, preview bool) {
+	if v.name == "" {
 		return
 	}
-	if h.index >= 0 && h.index < len(h.entries) && h.entries[h.index] == name {
+	if h.index >= 0 && h.index < len(h.entries) && h.entries[h.index] == v {
 		h.preview = h.preview && preview
 		return
 	}
 	if preview && h.preview && h.index == len(h.entries)-1 {
-		h.entries[h.index] = name
+		h.entries[h.index] = v
 		return
 	}
 	h.preview = preview
 	if h.index+1 < len(h.entries) {
 		h.entries = h.entries[:h.index+1]
 	}
-	h.entries = append(h.entries, name)
+	h.entries = append(h.entries, v)
 	if len(h.entries) > navigationHistoryLimit {
 		drop := len(h.entries) - navigationHistoryLimit
 		h.entries = h.entries[drop:]
@@ -70,7 +75,7 @@ func (h *NavigationHistory) Back() (string, bool) {
 		return "", false
 	}
 	h.index--
-	return h.entries[h.index], true
+	return h.Current(), true
 }
 
 func (h *NavigationHistory) Forward() (string, bool) {
@@ -78,12 +83,12 @@ func (h *NavigationHistory) Forward() (string, bool) {
 		return "", false
 	}
 	h.index++
-	return h.entries[h.index], true
+	return h.Current(), true
 }
 
 // Entries returns the visits, oldest first, and the index of the
 // current one.
-func (h *NavigationHistory) Entries() ([]string, int) {
+func (h *NavigationHistory) Entries() ([]functionVisit, int) {
 	return h.entries, h.index
 }
 
@@ -93,25 +98,21 @@ func (h *NavigationHistory) Go(i int) (string, bool) {
 		return "", false
 	}
 	h.index = i
-	return h.entries[i], true
+	return h.Current(), true
 }
 
 func (h *NavigationHistory) Current() string {
 	if h.index < 0 || h.index >= len(h.entries) {
 		return ""
 	}
-	return h.entries[h.index]
+	return h.entries[h.index].name
 }
 
 func (ui *FileUI) recordNavigation(name string, preview bool) {
 	if ui.navigatingHistory {
 		return
 	}
-	if preview {
-		ui.Navigation.VisitPreview(name)
-	} else {
-		ui.Navigation.Visit(name)
-	}
+	ui.Navigation.visit(functionVisit{name: name, entry: funcEntry(ui.activeTab().Func)}, preview)
 }
 
 func (ui *FileUI) navigateBack() {
@@ -133,7 +134,7 @@ func (ui *FileUI) navigateForward() {
 }
 
 func (ui *FileUI) navigateHistoryEntry(name string) bool {
-	fn := ui.findFunc(name)
+	fn := ui.findFuncEntry(name, ui.Navigation.entries[ui.Navigation.index].entry)
 	if fn == nil {
 		return false
 	}
@@ -161,7 +162,7 @@ func (ui *FileUI) layoutHistoryPanel(gtx layout.Context) layout.Dimensions {
 			return gui.PanelNote(ui.Theme, "Functions you visit show up here.")(gtx)
 		}
 		return ui.HistoryList.Layout(gtx, ui.Theme, len(entries), at(current), func(i int) (string, string) {
-			pkg, name := gui.SplitPackage(entries[at(i)])
+			pkg, name := gui.SplitPackage(entries[at(i)].name)
 			return name, strings.TrimSuffix(pkg, ".")
 		})
 	})

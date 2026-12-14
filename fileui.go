@@ -421,7 +421,7 @@ func (ui *FileUI) SetFile(file disasm.File) {
 	defer func() {
 		ui.navigatingHistory = false
 		if tab := ui.activeTab(); tab != nil {
-			ui.Navigation.Visit(tab.Name)
+			ui.recordNavigation(tab.Name, false)
 		}
 	}()
 	// Keep history across watch-mode reloads of the same binary; open
@@ -446,9 +446,11 @@ func (ui *FileUI) SetFile(file disasm.File) {
 	ui.loadedPath = path
 	// A reload keeps each tab where it was, matched by function name.
 	previous := map[string]*CodeTab{}
+	entries := map[string]uint64{}
 	if reload {
 		for _, tab := range ui.CodeTabs {
 			previous[tab.Name] = tab
+			entries[tab.Name] = funcEntry(tab.Func)
 		}
 	}
 
@@ -471,6 +473,7 @@ func (ui *FileUI) SetFile(file disasm.File) {
 		openNames = openNames[:0]
 		for _, tab := range session.Tabs {
 			openNames = append(openNames, tab.Func)
+			entries[tab.Func] = tab.Entry
 			if tab.View != "" {
 				rows[tab.Func] = comments.Coord{View: tab.View, File: tab.File, Line: tab.Line, PC: tab.PC}
 			}
@@ -494,7 +497,7 @@ func (ui *FileUI) SetFile(file disasm.File) {
 		ui.Funcs.Select(activeName)
 	}
 	for _, name := range openNames {
-		fn := ui.findFunc(name)
+		fn := ui.findFuncEntry(name, entries[name])
 		if fn == nil {
 			continue
 		}
@@ -535,6 +538,25 @@ func (ui *FileUI) findFunc(name string) disasm.Func {
 		return nil
 	}
 	return disasm.FindFunc(ui.File, name)
+}
+
+func funcEntry(fn disasm.Func) uint64 {
+	if r, ok := fn.(disasm.Ranged); ok {
+		addr, _ := r.Range()
+		return addr
+	}
+	return 0
+}
+
+// Use the original entry to distinguish namesakes, falling back to
+// the name if a rebuild moved the function.
+func (ui *FileUI) findFuncEntry(name string, entry uint64) disasm.Func {
+	if entry != 0 {
+		if fn := ui.findPC(entry); fn != nil && fn.Name() == name && funcEntry(fn) == entry {
+			return fn
+		}
+	}
+	return ui.findFunc(name)
 }
 
 func (ui *FileUI) findPC(pc uint64) disasm.Func {
@@ -1045,6 +1067,7 @@ func (ui *FileUI) saveSessionState() {
 			saved = oldRows[tab.Name]
 		}
 		saved.Func = tab.Name
+		saved.Entry = funcEntry(tab.Func)
 		session.Tabs = append(session.Tabs, saved)
 	}
 	if tab := ui.activeTab(); tab != nil && !tab.Preview {

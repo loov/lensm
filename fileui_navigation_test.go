@@ -44,6 +44,36 @@ func TestOpenAddressWithSameFunctionName(t *testing.T) {
 	}
 }
 
+func TestNamesakeHistoryAndReload(t *testing.T) {
+	file := navigationTestFile{[]disasm.Func{sameNameFunc(16), sameNameFunc(32), navigationTestFunc("other")}}
+	ui := &FileUI{Funcs: gui.NewFilterList[disasm.Func](), ActiveTab: -1}
+	ui.Config.Path = t.TempDir() + "/bin"
+	ui.SetFile(file)
+	check := func(want uint64) {
+		t.Helper()
+		if got := ui.activeTab().Code.Insts[0].PC; got != want {
+			t.Fatalf("showing %d, want %d", got, want)
+		}
+	}
+	ui.openTab(ui.findPC(16), false)
+	ui.openTab(ui.findPC(32), false)
+	ui.openTab(ui.findFunc("other"), false)
+	ui.navigateBack()
+	check(32)
+	ui.navigateBack()
+	check(16)
+	ui.navigateForward()
+	check(32)
+	ui.SetFile(file)
+	check(32)
+	original := ui.Config.Path
+	ui.Config.Path += ".new"
+	ui.SetFile(file)
+	ui.Config.Path = original
+	ui.SetFile(file)
+	check(32)
+}
+
 func TestFileUINavigationBackAndForward(t *testing.T) {
 	functions := []disasm.Func{
 		navigationTestFunc("main.A"),
