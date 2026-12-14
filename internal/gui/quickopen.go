@@ -153,7 +153,7 @@ func (q *QuickOpen[T]) search() {
 			q.Results = append(q.Results, item)
 		}
 	}
-	for _, m := range matches[:min(len(matches), quickOpenLimit)] {
+	for _, m := range matches[:min(len(matches), quickOpenLimit-len(q.Results))] {
 		q.Results = append(q.Results, m.item)
 	}
 	q.Selected = 0

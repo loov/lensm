@@ -9,6 +9,19 @@ type named string
 
 func (n named) Name() string { return string(n) }
 
+func TestQuickOpenCountsAddressAgainstResultLimit(t *testing.T) {
+	q := QuickOpen[named]{Lookup: func(string) (named, bool) { return "target", true }}
+	q.Editor.SetText("0x1")
+	items := make([]named, quickOpenLimit)
+	for i := range items {
+		items[i] = "f0x1"
+	}
+	q.SetItems(items)
+	if len(q.Results) != quickOpenLimit || q.Results[0] != "target" {
+		t.Fatalf("results = %v", q.Results)
+	}
+}
+
 func TestFilterList(t *testing.T) {
 	list := &FilterList[named]{}
 	list.SetItems([]named{"main.main", "runtime.Main", "fmt.Println"})
