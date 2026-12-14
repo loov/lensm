@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"maps"
 	"os"
 	"strings"
 	"sync/atomic"
@@ -49,7 +50,7 @@ func newLoader(loadFile func(string) (disasm.File, error), watch bool) *loader {
 func (l *loader) Results() <-chan fileLoadResult { return l.results }
 
 // SetWatch turns watching on or off. Turning it on reloads a binary
-// that changed while it was off, since the last load's mod time stays.
+// that changed while it was off, since the last load's timestamps stay.
 func (l *loader) SetWatch(on bool) { l.watch.Store(on) }
 
 func (l *loader) Close() { close(l.stop) }
@@ -78,8 +79,7 @@ func (l *loader) finish(result fileLoadResult) {
 }
 
 func (l *loader) run() {
-	var lastModTime time.Time
-	var pendingModTime time.Time
+	var last, pending map[string]time.Time
 	var pendingSince time.Time
 	var path string
 	var generation uint64
@@ -91,17 +91,18 @@ func (l *loader) run() {
 			return
 		}
 
-		modTime, err := modTime(path)
+		times, err := modTimes(path)
 		if err != nil {
 			l.finish(fileLoadResult{generation: generation, err: err})
 			return
 		}
-		if !force && modTime.Equal(lastModTime) {
+		if !force && maps.Equal(times, last) {
+			pending = nil
 			return
 		}
 		if !force {
-			if !modTime.Equal(pendingModTime) {
-				pendingModTime = modTime
+			if !maps.Equal(times, pending) {
+				pending = times
 				pendingSince = now
 				return
 			}
@@ -109,8 +110,8 @@ func (l *loader) run() {
 				return
 			}
 		}
-		lastModTime = modTime
-		pendingModTime = time.Time{}
+		last = times
+		pending = nil
 
 		file, err := l.loadFile(path)
 		l.finish(fileLoadResult{generation: generation, file: file, err: err})
@@ -121,8 +122,8 @@ func (l *loader) run() {
 		case req := <-l.requests:
 			path = strings.TrimSpace(req.path)
 			generation = req.generation
-			lastModTime = time.Time{}
-			pendingModTime = time.Time{}
+			last = nil
+			pending = nil
 			load(true, time.Now())
 		case now := <-tick.C:
 			if l.watch.Load() {
@@ -134,17 +135,16 @@ func (l *loader) run() {
 	}
 }
 
-// modTime is when path last changed, for a package directory when
-// any file of its module did.
-func modTime(path string) (time.Time, error) {
+// modTimes tracks the binary or the files of a package's module.
+func modTimes(path string) (map[string]time.Time, error) {
 	if gobuild.IsPackage(path) {
-		return gobuild.ModTime(path)
+		return gobuild.ModTimes(path)
 	}
 	stat, err := os.Stat(path)
 	if err != nil {
-		return time.Time{}, err
+		return nil, err
 	}
-	return stat.ModTime(), nil
+	return map[string]time.Time{path: stat.ModTime()}, nil
 }
 
 // loadFile opens path, building it first when it is a package

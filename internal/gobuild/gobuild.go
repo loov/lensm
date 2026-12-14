@@ -180,17 +180,16 @@ func uriPath(uri string) string {
 	return filepath.FromSlash(path)
 }
 
-// ModTime is the newest modification time of the Go files, go.mod and
-// go.sum in the module that contains dir, for watch mode to rebuild on.
-// It walks the whole module on every call; other workspace modules are
-// not watched.
-func ModTime(dir string) (time.Time, error) {
+// ModTimes lists the watched files of the module containing dir.
+// Include the paths so renaming or deleting an older file also rebuilds.
+// Other workspace modules are not watched.
+func ModTimes(dir string) (map[string]time.Time, error) {
 	dir, err := filepath.Abs(dir)
 	if err != nil {
-		return time.Time{}, err
+		return nil, err
 	}
 	root := moduleRoot(dir)
-	var newest time.Time
+	times := make(map[string]time.Time)
 	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -210,12 +209,10 @@ func ModTime(dir string) (time.Time, error) {
 		if err != nil {
 			return err
 		}
-		if info.ModTime().After(newest) {
-			newest = info.ModTime()
-		}
+		times[path] = info.ModTime()
 		return nil
 	})
-	return newest, err
+	return times, err
 }
 
 func moduleRoot(dir string) string {

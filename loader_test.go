@@ -115,6 +115,7 @@ func TestLoaderWatchPackage(t *testing.T) {
 		"go.mod":            "module example.com/app\n",
 		"cmd/app/main.go":   "package main\n",
 		"lib/lib.go":        "package lib\n",
+		"lib/old.go":        "package lib\n",
 		".hidden/hidden.go": "package hidden\n",
 	} {
 		path = filepath.Join(root, path)
@@ -151,5 +152,14 @@ func TestLoaderWatchPackage(t *testing.T) {
 	case <-l.Results():
 	case <-time.After(5 * time.Second):
 		t.Fatal("no reload after a change in another package of the module")
+	}
+
+	if err := os.Remove(filepath.Join(root, "lib/old.go")); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-l.Results():
+	case <-time.After(5 * time.Second):
+		t.Fatal("no reload after deleting an older file")
 	}
 }
