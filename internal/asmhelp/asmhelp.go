@@ -33,6 +33,10 @@ type asmInstructionRule struct {
 // asmInstructionRules is intentionally data-driven: add a prefix and, when
 // useful, a small operand rewrite to extend the built-in reference.
 var asmInstructionRules = []asmInstructionRule{
+	{Prefixes: []string{"ADDSS", "ADDSD"}, Description: "Add scalar floating-point values in the low lane.", Explain: explainBinary("+")},
+	{Prefixes: []string{"SUBSS", "SUBSD"}, Description: "Subtract scalar floating-point values in the low lane.", Explain: explainBinary("-")},
+	{Prefixes: []string{"MULSS", "MULSD"}, Description: "Multiply scalar floating-point values in the low lane.", Explain: explainBinary("*")},
+	{Prefixes: []string{"DIVSS", "DIVSD"}, Description: "Divide scalar floating-point values in the low lane.", Explain: explainBinary("/")},
 	{Prefixes: []string{"MOVZX", "MOVSX", "MOVSXD"}, Description: "Move a value while extending it to a wider size.", Explain: explainMove},
 	{Prefixes: []string{"MOV"}, Description: "Move or copy data between registers and memory.", Explain: explainMove},
 	{Prefixes: []string{"LEA"}, Description: "Load an effective address without reading memory.", Explain: explainLEA},

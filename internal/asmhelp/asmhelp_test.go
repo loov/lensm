@@ -12,6 +12,7 @@ func TestAssemblyInstructionExplanations(t *testing.T) {
 		want        string
 	}{
 		{"arm64", "MOV (R2), R1", "R1 := memory[R2]"},
+		{"amd64", "MULSD 0(DI)(CX*8), X0", "X0 := X0 * memory[DI + CX * 8]"},
 		{"amd64", "ADDQ $1, R1", "R1 := R1 + 1"},
 		{"amd64", "LEAQ 0(R1)(R2*4), R3", "R3 := R1 + R2 * 4"},
 		{"arm64", "FMADDS F0, F2, F1, F2", "F2 := F0 * F1 + F2"},
@@ -364,6 +365,7 @@ func TestAssemblyInstructionReferenceCoverage(t *testing.T) {
 func TestNativeInstructionFamiliesHaveConcreteExplanations(t *testing.T) {
 	instructions := []string{
 		"movq %rax, %rbx", "movzbl (%rax), %ebx", "leaq 8(%rax), %rbx",
+		"addss %xmm0, %xmm1", "subsd %xmm0, %xmm1", "divss %xmm0, %xmm1",
 		"addq $1, %rax", "sub x0, x1, x2", "madd x0, x1, x2, x3",
 		"msub x0, x1, x2, x3", "udiv x0, x1, x2", "and x0, x1, x2",
 		"orr x0, x1, x2", "eor x0, x1, x2", "lsl x0, x1, #3",
