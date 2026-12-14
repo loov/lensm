@@ -19,9 +19,9 @@ import (
 func TestSessionPerBinary(t *testing.T) {
 	functions := []disasm.Func{navigationTestFunc("main.A"), navigationTestFunc("main.B"), navigationTestFunc("main.C")}
 	ui := &FileUI{
-		Theme:     gui.NewTheme(material.NewTheme(), false),
-		Funcs:     gui.NewFilterList[disasm.Func](),
-		ActiveTab: -1,
+		Theme:      gui.NewTheme(material.NewTheme(), false),
+		Funcs:      gui.NewFilterList[disasm.Func](),
+		Navigation: Navigation{ActiveTab: -1},
 	}
 	ui.Navigation.Reset()
 

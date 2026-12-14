@@ -65,9 +65,8 @@ type FileUI struct {
 	Funcs *gui.FilterList[disasm.Func]
 
 	// Active code view.
-	CodeTabs  []*CodeTab
-	ActiveTab int
-	Tabs      gui.Tabs
+	Navigation
+	Tabs gui.Tabs
 
 	// split divides the function list from the code view.
 	split gui.Split
@@ -176,22 +175,20 @@ type FileUI struct {
 	indexResults  chan indexResult
 	// summary is the order of the summary panel, by summaryKey, for
 	// the index summaryFor.
-	summary           []int
-	summaryKey        int
-	summaryFor        *disasm.Index
-	summaryProfile    []int64
-	summarySortedBy   int
-	exited            chan struct{}
-	flushTimer        *time.Timer
-	sessionDirty      bool
-	copyStatus        string
-	copyStatusAt      time.Time
-	saveError         string
-	pickerOpen        bool
-	loadGeneration    uint64
-	loadedPath        string
-	Navigation        NavigationHistory
-	navigatingHistory bool
+	summary         []int
+	summaryKey      int
+	summaryFor      *disasm.Index
+	summaryProfile  []int64
+	summarySortedBy int
+	exited          chan struct{}
+	flushTimer      *time.Timer
+	sessionDirty    bool
+	copyStatus      string
+	copyStatusAt    time.Time
+	saveError       string
+	pickerOpen      bool
+	loadGeneration  uint64
+	loadedPath      string
 }
 
 // What a file pick is for.
@@ -417,13 +414,6 @@ func (ui *FileUI) Run(w *app.Window) error {
 }
 
 func (ui *FileUI) SetFile(file disasm.File) {
-	ui.navigatingHistory = true
-	defer func() {
-		ui.navigatingHistory = false
-		if tab := ui.activeTab(); tab != nil {
-			ui.recordNavigation(tab.Name, false)
-		}
-	}()
 	// Keep history across watch-mode reloads of the same binary; open
 	// tabs are preserved there too. Entries whose functions vanished are
 	// skipped during navigation.
@@ -501,7 +491,9 @@ func (ui *FileUI) SetFile(file disasm.File) {
 		if fn == nil {
 			continue
 		}
-		tab := ui.appendCodeTab(fn)
+		tab := &CodeTab{}
+		ui.loadTabCode(tab, fn)
+		ui.CodeTabs = append(ui.CodeTabs, tab)
 		if old, ok := previous[name]; ok {
 			tab.Code.KeepView(&old.Code)
 			tab.Preview = old.Preview
@@ -510,7 +502,6 @@ func (ui *FileUI) SetFile(file disasm.File) {
 		}
 		if name == activeName {
 			ui.ActiveTab = len(ui.CodeTabs) - 1
-			ui.Funcs.SelectItem(tab.Func)
 		}
 	}
 
@@ -524,8 +515,9 @@ func (ui *FileUI) SetFile(file disasm.File) {
 	}
 	if ui.ActiveTab < 0 || ui.ActiveTab >= len(ui.CodeTabs) {
 		ui.ActiveTab = 0
-		ui.Funcs.SelectItem(ui.activeTab().Func)
 	}
+	ui.Navigation.activate(ui.ActiveTab, activateExisting)
+	ui.syncNavigation()
 	ui.afterFileLoaded()
 }
 

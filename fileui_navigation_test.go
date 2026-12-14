@@ -31,7 +31,7 @@ func (fn sameNameFunc) Load(disasm.Options) (*disasm.Code, error) {
 
 func TestOpenAddressWithSameFunctionName(t *testing.T) {
 	funcs := []disasm.Func{sameNameFunc(16), sameNameFunc(32)}
-	ui := &FileUI{File: disasm.Share(navigationTestFile{funcs}), Funcs: gui.NewFilterList[disasm.Func](), ActiveTab: -1}
+	ui := &FileUI{File: disasm.Share(navigationTestFile{funcs}), Funcs: gui.NewFilterList[disasm.Func](), Navigation: Navigation{ActiveTab: -1}}
 	ui.Funcs.SetItems(funcs)
 	first := ui.openTab(ui.findPC(16), false)
 	tab := ui.openTab(ui.findPC(32), false)
@@ -51,7 +51,7 @@ func TestOpenAddressWithSameFunctionName(t *testing.T) {
 
 func TestNamesakeHistoryAndReload(t *testing.T) {
 	file := navigationTestFile{[]disasm.Func{sameNameFunc(16), sameNameFunc(32), navigationTestFunc("other")}}
-	ui := &FileUI{Funcs: gui.NewFilterList[disasm.Func](), ActiveTab: -1}
+	ui := &FileUI{Funcs: gui.NewFilterList[disasm.Func](), Navigation: Navigation{ActiveTab: -1}}
 	ui.Config.Path = t.TempDir() + "/bin"
 	ui.SetFile(file)
 	check := func(want uint64) {
@@ -87,10 +87,10 @@ func TestFileUINavigationBackAndForward(t *testing.T) {
 	}
 	theme := gui.NewTheme(material.NewTheme(), false)
 	ui := &FileUI{
-		Theme:     theme,
-		File:      disasm.Share(navigationTestFile{funcs: functions}),
-		Funcs:     gui.NewFilterList[disasm.Func](),
-		ActiveTab: -1,
+		Theme:      theme,
+		File:       disasm.Share(navigationTestFile{funcs: functions}),
+		Funcs:      gui.NewFilterList[disasm.Func](),
+		Navigation: Navigation{ActiveTab: -1},
 	}
 	ui.Navigation.Reset()
 	ui.Funcs.SetItems(functions)
@@ -120,10 +120,10 @@ func TestFileUIPreviewTab(t *testing.T) {
 	}
 	theme := gui.NewTheme(material.NewTheme(), false)
 	ui := &FileUI{
-		Theme:     theme,
-		File:      disasm.Share(navigationTestFile{funcs: functions}),
-		Funcs:     gui.NewFilterList[disasm.Func](),
-		ActiveTab: -1,
+		Theme:      theme,
+		File:       disasm.Share(navigationTestFile{funcs: functions}),
+		Funcs:      gui.NewFilterList[disasm.Func](),
+		Navigation: Navigation{ActiveTab: -1},
 	}
 	ui.Navigation.Reset()
 	ui.Funcs.SetItems(functions)
@@ -165,9 +165,9 @@ func TestFileUIReloadKeepsView(t *testing.T) {
 	functions := []disasm.Func{navigationTestFunc("main.A"), navigationTestFunc("main.B")}
 	theme := gui.NewTheme(material.NewTheme(), false)
 	ui := &FileUI{
-		Theme:     theme,
-		Funcs:     gui.NewFilterList[disasm.Func](),
-		ActiveTab: -1,
+		Theme:      theme,
+		Funcs:      gui.NewFilterList[disasm.Func](),
+		Navigation: Navigation{ActiveTab: -1},
 	}
 	ui.Navigation.Reset()
 	ui.SetFile(navigationTestFile{funcs: functions})
@@ -193,5 +193,19 @@ func TestTabLayoutLeavesCachedInstructionsAlone(t *testing.T) {
 	tab.Code.LayoutJumps(10)
 	if cached.MaxJump != 0 || cached.Insts[0].RefStack != 0 {
 		t.Fatal("tab changed jump layout in the shared code")
+	}
+}
+
+func TestKeepPreviewThenBack(t *testing.T) {
+	funcs := []disasm.Func{navigationTestFunc("a"), navigationTestFunc("b"), navigationTestFunc("c")}
+	ui := &FileUI{Funcs: gui.NewFilterList[disasm.Func]()}
+	ui.SetFile(navigationTestFile{funcs})
+	defer ui.File.Close()
+	ui.previewTab(funcs[1])
+	ui.keepActiveTab()
+	ui.previewTab(funcs[2])
+	ui.navigateBack()
+	if got := ui.activeTab().Name; got != "b" {
+		t.Fatalf("back skipped kept preview, showing %q", got)
 	}
 }

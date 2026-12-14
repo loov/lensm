@@ -25,7 +25,7 @@ type CodeTab struct {
 	Close   widget.Clickable
 }
 
-func (ui *FileUI) activeTab() *CodeTab {
+func (ui *Navigation) activeTab() *CodeTab {
 	if ui.ActiveTab < 0 || ui.ActiveTab >= len(ui.CodeTabs) {
 		return nil
 	}
@@ -96,161 +96,146 @@ func (ui *FileUI) setTabCode(res codeResult) {
 	}
 }
 
-func (ui *FileUI) appendCodeTab(fn disasm.Func) *CodeTab {
-	if fn == nil {
-		return nil
+// Navigation owns tab membership, selection and the history cursor.
+// Moving through history reuses the preview slot without recording a visit.
+type Navigation struct {
+	CodeTabs  []*CodeTab
+	ActiveTab int
+	NavigationHistory
+}
+
+type openMode int
+
+const (
+	openPinned openMode = iota
+	openNext
+	openPreview
+	openHistory
+	activateExisting
+)
+
+func (n *Navigation) show(fn disasm.Func, mode openMode) {
+	preview := mode == openPreview || mode == openHistory
+	slot := -1
+	for i, t := range n.CodeTabs {
+		if t.Name == fn.Name() {
+			// Keep the tab slot, but never recycle a view with a load in flight.
+			if t.Func != fn {
+				n.CodeTabs[i] = &CodeTab{Name: fn.Name(), Func: fn, Preview: t.Preview}
+			}
+			n.activate(i, mode)
+			return
+		}
+		if preview && t.Preview {
+			slot = i
+		}
 	}
-	tab := &CodeTab{}
-	ui.loadTabCode(tab, fn)
-	ui.CodeTabs = append(ui.CodeTabs, tab)
+	tab := &CodeTab{Name: fn.Name(), Func: fn, Preview: preview}
+	if slot >= 0 {
+		n.CodeTabs[slot] = tab
+	} else {
+		slot = len(n.CodeTabs)
+		if mode == openNext && n.activeTab() != nil {
+			slot = n.ActiveTab + 1
+		}
+		n.CodeTabs = slices.Insert(n.CodeTabs, slot, tab)
+	}
+	n.activate(slot, mode)
+}
+
+func (n *Navigation) activate(i int, mode openMode) {
+	n.ActiveTab = i
+	t := n.activeTab()
+	if t == nil {
+		return
+	}
+	if mode == openPinned || mode == openNext {
+		t.Preview = false
+	}
+	if mode != openHistory {
+		n.visit(disasm.Ref(t.Func), mode == openPreview && t.Preview)
+	}
+}
+
+func (n *Navigation) closeTab(i int) {
+	n.CodeTabs = slices.Delete(n.CodeTabs, i, i+1)
+	active := n.ActiveTab
+	if active > i {
+		active--
+	}
+	n.activate(min(active, len(n.CodeTabs)-1), activateExisting)
+}
+
+// syncNavigation publishes a completed transition to the window.
+func (ui *FileUI) syncNavigation() *CodeTab {
+	tab := ui.activeTab()
+	var fn disasm.Func
+	if tab != nil {
+		fn = tab.Func
+		if !tab.loading && tab.Code.Code == nil && tab.LoadError == nil {
+			ui.loadTabCode(tab, fn)
+		}
+	}
+	ui.Funcs.SelectItem(fn)
+	ui.Comment.Reset()
+	ui.saveSessionState()
 	return tab
 }
 
-// previewIndex returns the index of the single preview tab, or -1.
-func (ui *FileUI) previewIndex() int {
-	for i, tab := range ui.CodeTabs {
-		if tab.Preview {
-			return i
-		}
-	}
-	return -1
-}
-
-// previewTab shows fn in a single reusable preview tab. Browsing the function
-// list (keyboard up/down or clicking a name) replaces the preview in place
-// instead of piling up permanent tabs. Clicking the tab keeps it open, see
-// selectTab, which clears Preview.
 func (ui *FileUI) previewTab(fn disasm.Func) *CodeTab {
 	if fn == nil {
 		return nil
 	}
-	name := fn.Name()
-	tab := ui.findCodeTab(name, fn)
-	if tab == nil {
-		if slot := ui.previewIndex(); slot >= 0 {
-			tab = ui.CodeTabs[slot]
-			ui.loadTabCode(tab, fn)
-			ui.ActiveTab = slot
-		} else {
-			tab = ui.appendCodeTab(fn)
-			if tab == nil {
-				return nil
-			}
-			ui.ActiveTab = len(ui.CodeTabs) - 1
-		}
-		tab.Preview = true
-	}
-	ui.Funcs.SelectItem(fn)
-	ui.Comment.Reset()
-	ui.recordNavigation(name, true)
-	ui.saveSessionState()
-	return tab
+	ui.Navigation.show(fn, openPreview)
+	return ui.syncNavigation()
 }
 
-// openTab opens fn in a tab and activates it. When next is true a newly
-// created tab is inserted right after the active tab instead of appended
-// at the end; an already-open tab is activated in place regardless.
 func (ui *FileUI) openTab(fn disasm.Func, next bool) *CodeTab {
 	if fn == nil {
 		return nil
 	}
-	name := fn.Name()
-	tab := ui.findCodeTab(name, fn)
-	if tab == nil {
-		tab = ui.appendCodeTab(fn)
-		if tab == nil {
-			return nil
-		}
-		index := len(ui.CodeTabs) - 1
-		if next && 0 <= ui.ActiveTab && ui.ActiveTab < index {
-			at := ui.ActiveTab + 1
-			if at < index {
-				copy(ui.CodeTabs[at+1:], ui.CodeTabs[at:index])
-				ui.CodeTabs[at] = tab
-				index = at
-			}
-		}
-		ui.ActiveTab = index
+	mode := openPinned
+	if next {
+		mode = openNext
 	}
-	tab.Preview = false
-	ui.Funcs.SelectItem(fn)
-	ui.Comment.Reset()
-	ui.recordNavigation(name, false)
-	ui.saveSessionState()
-	return tab
+	ui.Navigation.show(fn, mode)
+	return ui.syncNavigation()
 }
 
-// findCodeTab returns the open tab for name, refreshing its Func and
-// making it active, or nil if no tab is open for it.
-func (ui *FileUI) findCodeTab(name string, fn disasm.Func) *CodeTab {
-	for i, tab := range ui.CodeTabs {
-		if tab.Name == name {
-			// Wrappers and generic instantiations can share a name.
-			if tab.Func != fn {
-				// A call from this tab can still be drawing its old code.
-				tab = &CodeTab{Preview: tab.Preview}
-				ui.CodeTabs[i] = tab
-				ui.loadTabCode(tab, fn)
-			}
-			ui.ActiveTab = i
-			return tab
-		}
-	}
-	return nil
-}
-
-// keepActiveTab promotes the active preview tab to a permanent one, called
-// when the user acts on the tab's content.
 func (ui *FileUI) keepActiveTab() {
 	if tab := ui.activeTab(); tab != nil && tab.Preview {
-		tab.Preview = false
+		ui.Navigation.activate(ui.ActiveTab, openPinned)
 		ui.saveSessionState()
 	}
 }
 
-// selectTab activates the tab at index and keeps it open.
-func (ui *FileUI) selectTab(index int) {
-	if index < 0 || index >= len(ui.CodeTabs) {
+func (ui *FileUI) selectTab(i int) {
+	if i < 0 || i >= len(ui.CodeTabs) {
 		return
 	}
-	ui.CodeTabs[index].Preview = false
-	ui.activateTab(index)
+	ui.Navigation.activate(i, openPinned)
+	ui.syncNavigation()
 }
 
-// activateTab activates the tab at index, leaving a preview a preview.
-func (ui *FileUI) activateTab(index int) {
-	if index < 0 || index >= len(ui.CodeTabs) {
+func (ui *FileUI) activateTab(i int) {
+	if i < 0 || i >= len(ui.CodeTabs) {
 		return
 	}
-	ui.ActiveTab = index
-	ui.Comment.Reset()
-	ui.Funcs.SelectItem(ui.CodeTabs[index].Func)
-	ui.recordNavigation(ui.CodeTabs[index].Name, false)
-	ui.saveSessionState()
+	ui.Navigation.activate(i, activateExisting)
+	ui.syncNavigation()
 }
 
-func (ui *FileUI) closeTab(index int) {
-	if index < 0 || index >= len(ui.CodeTabs) {
+func (ui *FileUI) closeTab(i int) {
+	if i < 0 || i >= len(ui.CodeTabs) {
 		return
 	}
-	ui.CodeTabs = append(ui.CodeTabs[:index], ui.CodeTabs[index+1:]...)
-	switch {
-	case len(ui.CodeTabs) == 0:
-		ui.ActiveTab = -1
-		ui.Comment.Reset()
-		ui.Funcs.SelectItem(nil)
-	case ui.ActiveTab > index:
-		ui.ActiveTab--
-	case ui.ActiveTab == index && ui.ActiveTab >= len(ui.CodeTabs):
-		ui.ActiveTab = len(ui.CodeTabs) - 1
-	}
-	if tab := ui.activeTab(); tab != nil {
-		ui.Funcs.SelectItem(tab.Func)
-		ui.recordNavigation(tab.Name, false)
+	previous := ui.activeTab()
+	ui.Navigation.closeTab(i)
+	if ui.activeTab() != previous {
+		ui.syncNavigation()
 	} else {
-		ui.Comment.Reset()
+		ui.saveSessionState()
 	}
-	ui.saveSessionState()
 }
 
 func (ui *FileUI) layoutCodeTabs(gtx layout.Context) layout.Dimensions {

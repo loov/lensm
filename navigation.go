@@ -104,44 +104,38 @@ func (h *NavigationHistory) Current() string {
 	return h.entries[h.index].Name
 }
 
-func (ui *FileUI) recordNavigation(name string, preview bool) {
-	if ui.navigatingHistory {
-		return
+// Keep the cursor on the visible entry if the destination disappeared.
+func (n *Navigation) goTo(file disasm.File, i int) bool {
+	if i < 0 || i >= len(n.entries) {
+		return false
 	}
-	ui.Navigation.visit(disasm.Ref(ui.activeTab().Func), preview)
-}
-
-func (ui *FileUI) navigateBack() {
-	for ui.Navigation.CanBack() {
-		name, _ := ui.Navigation.Back()
-		if ui.navigateHistoryEntry(name) {
-			return
-		}
-	}
-}
-
-func (ui *FileUI) navigateForward() {
-	for ui.Navigation.CanForward() {
-		name, _ := ui.Navigation.Forward()
-		if ui.navigateHistoryEntry(name) {
-			return
-		}
-	}
-}
-
-func (ui *FileUI) navigateHistoryEntry(name string) bool {
-	fn := disasm.Resolve(ui.File, ui.Navigation.entries[ui.Navigation.index])
+	fn := disasm.Resolve(file, n.entries[i])
 	if fn == nil {
 		return false
 	}
-	// previewTab activates an open tab as it is, and shows a closed one
-	// in the preview slot, so going back doesn't pin or add tabs.
-	ui.navigatingHistory = true
-	ui.previewTab(fn)
-	ui.navigatingHistory = false
-	ui.copyStatus = ""
-	ui.invalidateMain()
+	n.index = i
+	n.entries[i] = disasm.Ref(fn)
+	n.preview = false
+	n.show(fn, openHistory)
 	return true
+}
+
+func (ui *FileUI) navigateBack()    { ui.navigateHistory(ui.Navigation.index-1, -1) }
+func (ui *FileUI) navigateForward() { ui.navigateHistory(ui.Navigation.index+1, 1) }
+
+func (ui *FileUI) navigateHistory(i, step int) {
+	for i >= 0 && i < len(ui.Navigation.entries) {
+		if ui.Navigation.goTo(ui.File, i) {
+			ui.syncNavigation()
+			ui.copyStatus = ""
+			ui.invalidateMain()
+			return
+		}
+		if step == 0 {
+			return
+		}
+		i += step
+	}
 }
 
 func (ui *FileUI) layoutHistoryPanel(gtx layout.Context) layout.Dimensions {
@@ -149,9 +143,7 @@ func (ui *FileUI) layoutHistoryPanel(gtx layout.Context) layout.Dimensions {
 	// Newest first.
 	at := func(i int) int { return len(entries) - 1 - i }
 	if i, ok := ui.HistoryList.Clicked(gtx); ok && i < len(entries) {
-		if name, ok := ui.Navigation.Go(at(i)); ok {
-			ui.navigateHistoryEntry(name)
-		}
+		ui.navigateHistory(at(i), 0)
 	}
 	return gui.PanelFrame{Theme: ui.Theme, Title: "HISTORY"}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		if len(entries) == 0 {
