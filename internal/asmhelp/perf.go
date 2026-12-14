@@ -2,11 +2,13 @@ package asmhelp
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
 
 	"loov.dev/lensm/internal/asmref"
+	"loov.dev/lensm/internal/disasm"
 )
 
 // Perf is the uops.info measurement for one instruction on the reference
@@ -38,19 +40,90 @@ func PerfForNative(arch, canonical, nativeText string) (Perf, bool) {
 // PerfForCPU matches the instruction to a measurement on cpu. An empty
 // CPU selects DefaultCPU. Missing measurements stay missing.
 func PerfForCPU(cpu, arch, canonical, nativeText string) (Perf, bool) {
-	cpu = cmp.Or(cpu, DefaultCPU)
 	if !isX86(arch) {
 		return Perf{}, false
 	}
 	mnemonic, rawOperands := splitAssemblyInstruction(nativeText)
+	if mnemonic == "LOCK" {
+		_, rest, _ := strings.Cut(strings.TrimSpace(nativeText), " ")
+		mnemonic, rawOperands = splitAssemblyInstruction(rest)
+		canonical, mnemonic = "LOCK "+canonical, "LOCK "+mnemonic
+	}
 	// AT&T orders operands source-first; the forms are Intel-ordered
 	// (destination-first), so match positionally against the reversal.
 	operands := make([]operandClass, 0, len(rawOperands))
 	for _, rawOperand := range slices.Backward(rawOperands) {
 		operands = append(operands, classifyNativeOperand(rawOperand))
 	}
-	widthHint := gnuSuffixWidth(mnemonic)
+	return matchPerf(cpu, arch, canonical, mnemonic, operands, gnuSuffixWidth(mnemonic), "")
+}
 
+// Measure uses the same decoded operands as the inspector. Fall back to
+// GNU syntax for instructions whose effects we don't model yet.
+func Measure(cpu, arch string, ix disasm.Inst) (Perf, bool) {
+	if !isX86(arch) || ix.Effects == nil {
+		return PerfForCPU(cpu, arch, ix.Mnemonic, ix.NativeText)
+	}
+	var operands []operandClass
+	width := 0
+	for _, a := range ix.Effects.Operands {
+		op := operandClass{width: a.Bits}
+		switch a.Kind {
+		case disasm.OperandRegister:
+			op.kind, op.name = 'R', strings.ToLower(a.Text)
+			if a.Bits >= 128 {
+				op.kind = 'V'
+				op.name = map[int]string{128: "xmm", 256: "ymm", 512: "zmm"}[a.Bits]
+			}
+		case disasm.OperandMemory, disasm.OperandOffset:
+			op.kind, op.name, width = 'M', string(a.Kind), a.Bits
+		case disasm.OperandRelative:
+			op.kind = 'L'
+		case disasm.OperandImmediate:
+			op.kind = 'I'
+			op.value, _ = strconv.ParseInt(a.Text, 0, 64)
+		}
+		operands = append(operands, op)
+	}
+	mnemonic, _, _ := strings.Cut(ix.NativeText, " ")
+	canonical := ix.Mnemonic
+	enc := ix.Effects.X86
+	if enc.Locked {
+		canonical, mnemonic = "LOCK "+canonical, ""
+	}
+	form := ""
+	if canonical == "LEA" && len(operands) == 2 && enc.Opcode != 0 {
+		form = leaForm(enc)
+		operands = operands[:1]
+	} else if len(operands) == 2 && operands[0].kind == 'R' && operands[1].kind == 'R' {
+		form = fmt.Sprintf("%s_%02X", canonical, enc.Opcode>>24)
+	} else if canonical == "MOVSD_XMM" || canonical == "MOVSS" {
+		form = fmt.Sprintf("%s_%04X", canonical, enc.Opcode>>16)
+	}
+	return matchPerf(cpu, arch, canonical, strings.ToUpper(mnemonic), operands, width, form)
+}
+
+func leaForm(enc disasm.X86Encoding) string {
+	name := "LEA"
+	if enc.PCRelative {
+		name += "_R"
+	} else if enc.Base {
+		name += "_B"
+	}
+	if enc.Index {
+		name += "_I"
+		if enc.Scale > 1 {
+			name += "S"
+		}
+	}
+	if enc.DispBits != 0 {
+		name += "_D" + strconv.Itoa(enc.DispBits)
+	}
+	return name
+}
+
+func matchPerf(cpu, arch, canonical, mnemonic string, operands []operandClass, widthHint int, form string) (Perf, bool) {
+	cpu = cmp.Or(cpu, DefaultCPU)
 	best := Perf{}
 	bestScore := 0
 	// The table merges ARM and x86 under one key, and an ARM entry without
@@ -63,6 +136,10 @@ func PerfForCPU(cpu, arch, canonical, nativeText string) (Perf, bool) {
 		}
 		for _, v := range ref.Variants {
 			// A CPU missing the best form must not borrow a weaker match.
+			name, _, _ := strings.Cut(v.Form, " ")
+			if form != "" && strings.HasPrefix(name, canonical+"_") && name != form {
+				continue
+			}
 			score := scoreForm(v.Form, operands, widthHint)
 			if score <= 0 || score < bestScore {
 				continue
@@ -116,7 +193,11 @@ func scoreForm(form string, operands []operandClass, widthHint int) int {
 			score -= 2
 			continue
 		}
-		score += scoreOperand(operands[i], tokens[i], widthHint)
+		points := scoreOperand(operands[i], tokens[i], widthHint)
+		if points < 0 {
+			return 0
+		}
+		score += points
 	}
 	return score
 }
@@ -130,7 +211,7 @@ func scoreOperand(op operandClass, token string, widthHint int) int {
 		}
 		return mismatch
 	case token == "I8", token == "I16", token == "I32", token == "I64":
-		if op.kind == 'I' {
+		if op.kind == 'I' && (op.width == 0 || token == "I"+strconv.Itoa(op.width)) {
 			return 2
 		}
 		return mismatch
@@ -147,6 +228,10 @@ func scoreOperand(op operandClass, token string, widthHint int) int {
 		width := 0
 		switch token {
 		case "R8h", "R8l", "R8":
+			high := op.name == "ah" || op.name == "bh" || op.name == "ch" || op.name == "dh"
+			if token != "R8" && (token == "R8h") != high {
+				return mismatch
+			}
 			width = 8
 		case "R16":
 			width = 16
@@ -176,6 +261,9 @@ func scoreOperand(op operandClass, token string, widthHint int) int {
 		return mismatch
 	case token == "Rel8", token == "Rel32":
 		if op.kind == 'L' {
+			if op.width != 0 && token != "Rel"+strconv.Itoa(op.width) {
+				return mismatch
+			}
 			return 2
 		}
 		return mismatch
@@ -195,8 +283,22 @@ func scoreOperand(op operandClass, token string, widthHint int) int {
 		if op.kind != 'M' {
 			return mismatch
 		}
+		// The accumulator also has an absolute-address encoding. A
+		// regular store of RAX through a base register cannot use it.
+		if strings.HasPrefix(token, "Moffs") {
+			if op.name != "moffs" {
+				return mismatch
+			}
+			return 4
+		}
+		if op.name == "moffs" {
+			return mismatch
+		}
 		// The GNU mnemonic suffix (addq -> 64) disambiguates M8..M64 forms.
-		if w, err := strconv.Atoi(strings.TrimPrefix(token, "M")); err == nil && w == widthHint {
+		if w, err := strconv.Atoi(strings.TrimPrefix(token, "M")); err == nil && widthHint != 0 {
+			if w != widthHint {
+				return mismatch
+			}
 			return 4
 		}
 		return 3

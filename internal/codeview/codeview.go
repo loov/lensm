@@ -140,7 +140,7 @@ func (hl *highlightCache) update(code *disasm.Code, palette syntax.Palette, cpu 
 		for i := range code.Insts {
 			ix := &code.Insts[i]
 			if !code.Statements && ix.NativeText != "" {
-				p, ok := asmhelp.PerfForCPU(cpu, code.Arch, ix.Mnemonic, ix.NativeText)
+				p, ok := asmhelp.Measure(cpu, code.Arch, *ix)
 				hl.perf[i] = instPerf{p, ok}
 			}
 		}

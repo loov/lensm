@@ -1,6 +1,36 @@
 package asmhelp
 
-import "testing"
+import (
+	"testing"
+
+	"loov.dev/lensm/internal/disasm"
+)
+
+func TestMeasure(t *testing.T) {
+	for _, tc := range []struct{ bytes, op, form string }{
+		{"\xc5\xf0\x58\xc2", "VADDPS", "VADDPS (XMM, XMM, XMM)"},
+		{"\xf0\x48\x01\x03", "ADD", "ADD_LOCK (M64, R64)"},
+		{"\x48\x83\xc0\x01", "ADD", "ADD (R64, I8)"},
+		{"\x48\x05\x01\x00\x00\x00", "ADD", "ADD (RAX, I32)"},
+		{"\x00\xd8", "ADD", "ADD_00 (R8l, R8l)"},
+		{"\x02\xe3", "ADD", "ADD_02 (R8h, R8l)"},
+		{"\x48\x8d\x03", "LEA", "LEA_B (R64)"},
+		{"\x48\x8d\x44\x4b\x01", "LEA", "LEA_B_IS_D8 (R64)"},
+		{"\x48\x8d\x4c\x24\x00", "LEA", "LEA_B_D8 (R64)"},
+		{"\x48\x8d\x05\x00\x00\x00\x00", "LEA", "LEA_R_D32 (R64)"},
+		{"\x48\x01\x03", "ADD", "ADD (M64, R64)"},
+		{"\x48\x03\x03", "ADD", "ADD (R64, M64)"},
+		{"\xf2\x0f\x58\xd0", "ADDSD", "ADDSD (XMM, XMM)"},
+		{"\x48\x89\x44\x24\x10", "MOV", "MOV (M64, R64)"},
+		{"\x48\xa3\x10\x00\x00\x00\x00\x00\x00\x00", "MOV", "MOV (Moffs64, RAX)"},
+		{"\xe9\x01\x00\x00\x00", "JMP", "JMP (Rel32)"},
+	} {
+		ix := disasm.Inst{Mnemonic: tc.op, Effects: disasm.DecodeEffects("amd64", []byte(tc.bytes))}
+		if p, ok := Measure("", "amd64", ix); !ok || p.Form != tc.form {
+			t.Errorf("%x matched %q, want %q", tc.bytes, p.Form, tc.form)
+		}
+	}
+}
 
 func TestPerfForNative(t *testing.T) {
 	// ADD reg,reg and ADD reg,mem differ several-fold; the operand matcher
