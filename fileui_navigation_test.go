@@ -274,3 +274,17 @@ func TestLateTabLoadAfterClose(t *testing.T) {
 		t.Fatal("installed a result for a closed tab")
 	}
 }
+
+func TestPreviewAcrossWatchReload(t *testing.T) {
+	funcs := []disasm.Func{navigationTestFunc("a"), navigationTestFunc("b"), navigationTestFunc("c")}
+	ui := FileUI{Funcs: gui.NewFilterList[disasm.Func]()}
+	ui.SetFile(navigationTestFile{funcs})
+	ui.previewTab(funcs[1])
+	ui.SetFile(navigationTestFile{funcs})
+	defer ui.File.Close()
+	ui.previewTab(funcs[2])
+	ui.navigateBack()
+	if got := ui.activeTab().Name; got != "a" {
+		t.Fatalf("watch reload pinned an intermediate preview: %q", got)
+	}
+}

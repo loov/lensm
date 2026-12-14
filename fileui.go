@@ -412,108 +412,31 @@ func (ui *FileUI) finishLoad(result fileLoadResult) {
 }
 
 func (ui *FileUI) SetFile(file disasm.File) {
-	// Keep history across watch-mode reloads of the same binary; open
-	// tabs are preserved there too. Entries whose functions vanished are
-	// skipped during navigation.
 	path := comments.CleanPath(ui.Config.Path)
-	reload := ui.File != nil && path == ui.loadedPath
+	reload := ui.File != nil && ui.loadedPath == path
+	session, _ := ui.Settings.session(path)
 	if !reload {
-		ui.Navigation.Reset()
-		// Keep the rows selected in the binary being left.
 		ui.saveSessionState()
-	}
-	if !reload {
-		// Each binary has its own profile. The first binary keeps one
-		// given on the command line.
-		session, _ := ui.Settings.session(path)
+		// The first binary keeps a profile given on the command line.
 		if ui.File != nil || ui.Config.ProfilePath == "" {
 			ui.Config.ProfilePath, ui.Config.ProfileSample = session.Profile, session.ProfileSample
 			ui.Config.BaseProfilePath = session.BaseProfile
 		}
 	}
-	// A reload keeps each tab where it was, matched by function name.
-	previous := map[string]*CodeTab{}
-	entries := map[string]uint64{}
-	if reload {
-		for _, tab := range ui.CodeTabs {
-			previous[tab.Name] = tab
-			entries[tab.Name] = disasm.Ref(tab.Func).Entry
-		}
-	}
 
-	openNames := make([]string, 0, len(ui.CodeTabs))
-	for _, tab := range ui.CodeTabs {
-		openNames = append(openNames, tab.Name)
-	}
-	activeName := disasm.Ref(ui.Funcs.SelectedItem).Name
-	if tab := ui.activeTab(); tab != nil {
-		activeName = tab.Name
-	}
-	// A binary opened before gets its own tabs back, each at the row
-	// that was selected.
-	rows := map[string]comments.Coord{}
-	if session, ok := ui.Settings.session(path); ok && !reload && len(session.Tabs) > 0 {
-		openNames = openNames[:0]
-		for _, tab := range session.Tabs {
-			openNames = append(openNames, tab.Func)
-			entries[tab.Func] = tab.Entry
-			if tab.View != "" {
-				rows[tab.Func] = comments.Coord{View: tab.View, File: tab.File, Line: tab.Line, PC: tab.PC}
-			}
-		}
-		activeName = session.Active
-		if activeName == "" {
-			activeName = openNames[0]
-		}
-	}
-
+	previous := ui.File
 	ui.loadCommentsForPath(path)
-	previousFile := ui.File
 	ui.Document = Document{loadedPath: path, File: disasm.Share(file), Comments: ui.Comments}
-	if previousFile != nil {
-		_ = previousFile.Close()
-	}
 	ui.LoadError = nil
-	ui.CodeTabs = nil
-	ui.ActiveTab = -1
-	ui.Comment.Reset()
 	ui.Funcs.SetItems(file.Funcs())
 	ui.QuickOpen.SetItems(file.Funcs())
-
-	if activeName != "" {
-		ui.Funcs.SelectItem(ui.findFunc(activeName))
+	ui.Navigation.restore(ui.File, session, reload, ui.Funcs.SelectedItem)
+	if previous != nil {
+		_ = previous.Close()
 	}
-	for _, name := range openNames {
-		fn := disasm.Resolve(ui.File, disasm.FuncRef{Name: name, Entry: entries[name]})
-		if fn == nil {
-			continue
-		}
-		tab := &CodeTab{}
-		ui.CodeTabs = append(ui.CodeTabs, tab)
-		ui.loadTabCode(tab, fn)
-		if old, ok := previous[name]; ok {
-			tab.Code.KeepView(&old.Code)
-			tab.Preview = old.Preview
-		} else if row, ok := rows[name]; ok {
-			tab.Code.Reveal(row)
-		}
-		if name == activeName {
-			ui.ActiveTab = len(ui.CodeTabs) - 1
-		}
+	for _, tab := range ui.CodeTabs {
+		ui.loadTabCode(tab)
 	}
-
-	if len(ui.CodeTabs) == 0 {
-		if ui.Funcs.SelectedItem == nil && len(ui.Funcs.Filtered) > 0 {
-			ui.Funcs.SelectIndex(0)
-		}
-		ui.openTab(ui.Funcs.SelectedItem, false)
-		ui.afterFileLoaded()
-		return
-	}
-	if ui.ActiveTab < 0 || ui.ActiveTab >= len(ui.CodeTabs) {
-		ui.ActiveTab = 0
-	}
-	ui.Navigation.activate(ui.ActiveTab, activateExisting)
 	ui.syncNavigation()
 	ui.afterFileLoaded()
 }

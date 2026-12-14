@@ -1,15 +1,137 @@
 package main
 
 import (
+	"slices"
 	"strings"
 
 	"gioui.org/layout"
 
+	"loov.dev/lensm/internal/comments"
 	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
 )
 
 const navigationHistoryLimit = 256
+
+// Navigation owns tab membership, selection and the history cursor.
+// Moving through history reuses the preview slot without recording a visit.
+type Navigation struct {
+	CodeTabs  []*CodeTab
+	ActiveTab int
+	NavigationHistory
+}
+
+type openMode int
+
+const (
+	openPinned openMode = iota
+	openNext
+	openPreview
+	openHistory
+	activateExisting
+)
+
+func (n *Navigation) show(fn disasm.Func, mode openMode) {
+	preview := mode == openPreview || mode == openHistory
+	slot := -1
+	for i, t := range n.CodeTabs {
+		if t.Name == fn.Name() {
+			// Keep the tab slot, but never recycle a view with a load in flight.
+			if t.Func != fn {
+				n.CodeTabs[i] = newCodeTab(fn, t.Preview)
+			}
+			n.activate(i, mode)
+			return
+		}
+		if preview && t.Preview {
+			slot = i
+		}
+	}
+	tab := newCodeTab(fn, preview)
+	if slot >= 0 {
+		n.CodeTabs[slot] = tab
+	} else {
+		slot = len(n.CodeTabs)
+		if mode == openNext && n.activeTab() != nil {
+			slot = n.ActiveTab + 1
+		}
+		n.CodeTabs = slices.Insert(n.CodeTabs, slot, tab)
+	}
+	n.activate(slot, mode)
+}
+
+func (n *Navigation) activate(i int, mode openMode) {
+	n.ActiveTab = i
+	t := n.activeTab()
+	if t == nil {
+		return
+	}
+	if mode == openPinned || mode == openNext {
+		t.Preview = false
+	}
+	if mode != openHistory {
+		n.visit(disasm.Ref(t.Func), mode == openPreview && t.Preview)
+	}
+}
+
+func (n *Navigation) closeTab(i int) {
+	n.CodeTabs = slices.Delete(n.CodeTabs, i, i+1)
+	active := n.ActiveTab
+	if active > i {
+		active--
+	}
+	n.activate(min(active, len(n.CodeTabs)-1), activateExisting)
+}
+
+// restore keeps live views on a rebuild. A different binary uses its
+// saved rows, or matches the open tabs by name on the first visit.
+func (n *Navigation) restore(file disasm.File, session Session, reload bool, fallback disasm.Func) {
+	old, active := n.CodeTabs, ""
+	if t := n.activeTab(); t != nil {
+		active = t.Name
+	}
+	n.CodeTabs = nil
+	n.ActiveTab = -1
+	if !reload {
+		n.NavigationHistory.Reset()
+	}
+	add := func(ref disasm.FuncRef, preview bool) *CodeTab {
+		fn := disasm.Resolve(file, ref)
+		if fn == nil {
+			return nil
+		}
+		if n.ActiveTab < 0 || fn.Name() == active {
+			n.ActiveTab = len(n.CodeTabs)
+		}
+		tab := newCodeTab(fn, preview)
+		n.CodeTabs = append(n.CodeTabs, tab)
+		return tab
+	}
+	if !reload && len(session.Tabs) > 0 {
+		active = session.Active
+		for _, saved := range session.Tabs {
+			tab := add(disasm.FuncRef{Name: saved.Func, Entry: saved.Entry}, false)
+			if tab != nil && saved.View != "" {
+				tab.Code.Reveal(comments.Coord{View: saved.View, File: saved.File, Line: saved.Line, PC: saved.PC})
+			}
+		}
+	} else {
+		for _, prev := range old {
+			ref := disasm.FuncRef{Name: prev.Name}
+			if reload {
+				ref = disasm.Ref(prev.Func)
+			}
+			if tab := add(ref, reload && prev.Preview); tab != nil && reload {
+				tab.Code.KeepView(&prev.Code)
+			}
+		}
+	}
+	if t := n.activeTab(); t != nil {
+		n.visit(disasm.Ref(t.Func), t.Preview)
+	} else if fallback != nil {
+		n.show(fallback, openPinned)
+	}
+}
 
 // NavigationHistory tracks function visits independently from open tabs.
 type NavigationHistory struct {

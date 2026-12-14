@@ -48,18 +48,17 @@ type codeResult struct {
 	err  error
 }
 
-// loadTabCode shows fn in tab. A large function takes a good part of a
-// second to disassemble, so with an event loop running the work happens
-// on a goroutine and setTabCode installs the result.
-func (ui *FileUI) loadTabCode(tab *CodeTab, fn disasm.Func) {
-	tab.Name = fn.Name()
-	tab.Func = fn
-	tab.Code = codeview.UI{}
-	tab.LoadError = nil
+func newCodeTab(fn disasm.Func, preview bool) *CodeTab {
+	tab := &CodeTab{Name: fn.Name(), Func: fn, Preview: preview}
 	tab.Code.SelectedAsm = -1
 	tab.Code.SelectedView = codeview.ViewGoAsm
 	tab.Code.ResetScroll()
+	return tab
+}
 
+// loadTabCode starts disassembly without disturbing a restored view.
+func (ui *FileUI) loadTabCode(tab *CodeTab) {
+	fn := tab.Func
 	opts := ui.loadOptions()
 	if ui.codeResults == nil || ui.File == nil {
 		code, err := fn.Load(opts)
@@ -96,76 +95,6 @@ func (ui *FileUI) setTabCode(res codeResult) {
 	}
 }
 
-// Navigation owns tab membership, selection and the history cursor.
-// Moving through history reuses the preview slot without recording a visit.
-type Navigation struct {
-	CodeTabs  []*CodeTab
-	ActiveTab int
-	NavigationHistory
-}
-
-type openMode int
-
-const (
-	openPinned openMode = iota
-	openNext
-	openPreview
-	openHistory
-	activateExisting
-)
-
-func (n *Navigation) show(fn disasm.Func, mode openMode) {
-	preview := mode == openPreview || mode == openHistory
-	slot := -1
-	for i, t := range n.CodeTabs {
-		if t.Name == fn.Name() {
-			// Keep the tab slot, but never recycle a view with a load in flight.
-			if t.Func != fn {
-				n.CodeTabs[i] = &CodeTab{Name: fn.Name(), Func: fn, Preview: t.Preview}
-			}
-			n.activate(i, mode)
-			return
-		}
-		if preview && t.Preview {
-			slot = i
-		}
-	}
-	tab := &CodeTab{Name: fn.Name(), Func: fn, Preview: preview}
-	if slot >= 0 {
-		n.CodeTabs[slot] = tab
-	} else {
-		slot = len(n.CodeTabs)
-		if mode == openNext && n.activeTab() != nil {
-			slot = n.ActiveTab + 1
-		}
-		n.CodeTabs = slices.Insert(n.CodeTabs, slot, tab)
-	}
-	n.activate(slot, mode)
-}
-
-func (n *Navigation) activate(i int, mode openMode) {
-	n.ActiveTab = i
-	t := n.activeTab()
-	if t == nil {
-		return
-	}
-	if mode == openPinned || mode == openNext {
-		t.Preview = false
-	}
-	if mode != openHistory {
-		n.visit(disasm.Ref(t.Func), mode == openPreview && t.Preview)
-	}
-}
-
-func (n *Navigation) closeTab(i int) {
-	n.CodeTabs = slices.Delete(n.CodeTabs, i, i+1)
-	active := n.ActiveTab
-	if active > i {
-		active--
-	}
-	n.activate(min(active, len(n.CodeTabs)-1), activateExisting)
-}
-
 // syncNavigation publishes a completed transition to the window.
 func (ui *FileUI) syncNavigation() *CodeTab {
 	tab := ui.activeTab()
@@ -173,7 +102,7 @@ func (ui *FileUI) syncNavigation() *CodeTab {
 	if tab != nil {
 		fn = tab.Func
 		if !tab.loading && tab.Code.Code == nil && tab.LoadError == nil {
-			ui.loadTabCode(tab, fn)
+			ui.loadTabCode(tab)
 		}
 	}
 	ui.Funcs.SelectItem(fn)

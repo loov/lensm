@@ -2,7 +2,6 @@ package main
 
 import (
 	"image"
-	"loov.dev/lensm/internal/pprof"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -15,6 +14,7 @@ import (
 	"loov.dev/lensm/internal/codeview"
 	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
+	"loov.dev/lensm/internal/pprof"
 )
 
 // TestSessionPerBinary checks that each binary gets its own tabs back,
