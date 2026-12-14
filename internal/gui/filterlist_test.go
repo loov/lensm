@@ -45,3 +45,17 @@ func BenchmarkFilter(b *testing.B) {
 		list.SetFilter("runtime")
 	}
 }
+
+func TestInvalidFilterDropsPreviousFile(t *testing.T) {
+	list := NewFilterList[named]()
+	list.SetItems([]named{"old"})
+	list.SetFilter("[")
+	list.SetItems([]named{"new"})
+	if list.FilterError == "" || len(list.Filtered) != 0 || list.SelectedItem != "" {
+		t.Fatalf("invalid filter kept %q, selected %q", list.Filtered, list.SelectedItem)
+	}
+	list.SetFilter("")
+	if len(list.Filtered) != 1 || list.Filtered[0] != "new" {
+		t.Fatalf("corrected filter returned %q", list.Filtered)
+	}
+}

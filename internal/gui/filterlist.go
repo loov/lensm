@@ -77,6 +77,8 @@ func (ui *FilterList[T]) Select(name string) {
 // SetItems updates the full list.
 func (ui *FilterList[T]) SetItems(all []T) {
 	ui.All = all
+	// An invalid regexp keeps the last results only within the same file.
+	ui.Filtered = nil
 	ui.lower = make([]string, len(all))
 	for i, item := range all {
 		ui.lower[i] = strings.ToLower(item.Name())
