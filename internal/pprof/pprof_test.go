@@ -7,6 +7,8 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/google/pprof/profile"
+
 	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/goobj"
 )
@@ -75,13 +77,10 @@ func main() {
 		t.Fatal(err)
 	}
 	defer file.Close()
-	lookup := func(name string) (uint64, uint64, bool) {
-		fn := disasm.FindFunc(file, name)
-		if fn == nil {
-			return 0, 0, false
-		}
+	lookup := Lookup{}
+	for _, fn := range file.Funcs() {
 		addr, size := fn.(disasm.Ranged).Range()
-		return addr, size, true
+		lookup[fn.Name()] = append(lookup[fn.Name()], Range{addr, size})
 	}
 	nameAt := func(pc uint64) string {
 		if fn := disasm.FindPC(file, pc); fn != nil {
@@ -93,7 +92,7 @@ func main() {
 	if err != nil {
 		t.Fatal(err)
 	}
-	addr, size, _ := lookup("main.spin")
+	addr, size := lookup["main.spin"][0].Addr, lookup["main.spin"][0].Size
 	var in, all int64
 	for pc, v := range p.Flat {
 		all += v
@@ -182,6 +181,26 @@ func main() {
 	for pc := range p.Flat {
 		if addr <= pc && pc < addr+size && !starts[pc] {
 			t.Errorf("sample at %#x is inside an instruction", pc)
+		}
+	}
+}
+
+func TestShiftDuplicateName(t *testing.T) {
+	lookup := Lookup{"f": {{0x100, 16}, {0x200, 16}}}
+	loc := func(pc uint64) *profile.Location {
+		return &profile.Location{Address: pc, Line: []profile.Line{{Function: &profile.Function{Name: "f"}}}}
+	}
+	for _, tc := range []struct {
+		a, b  uint64
+		shift int64
+		ok    bool
+	}{
+		{0x205, 0x208, 0, true},
+		{0x1205, 0x1108, 0x1000, true},
+		{0x105, 0x180, 0, false},
+	} {
+		if got, ok := profileShift([]*profile.Location{loc(tc.a), loc(tc.b)}, lookup); got != tc.shift || ok != tc.ok {
+			t.Errorf("%#x, %#x: shift = %#x, %t, want %#x, %t", tc.a, tc.b, got, ok, tc.shift, tc.ok)
 		}
 	}
 }

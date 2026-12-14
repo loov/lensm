@@ -76,7 +76,10 @@ func Sum(s []Sample, lo, hi uint64) int64 {
 }
 
 // Lookup finds the code of a function in the binary by name.
-type Lookup func(name string) (addr, size uint64, ok bool)
+type Lookup map[string][]Range
+
+// Range describes one function body.
+type Range struct{ Addr, Size uint64 }
 
 // NameAt names the function whose code holds pc, in the binary's own
 // addresses; empty when none does.
@@ -116,34 +119,16 @@ func Load(path, sample string, lookup Lookup, nameAt NameAt) (*Profile, error) {
 		value = len(types) - 1
 	}
 
-	// Each leaf location in a known function bounds the shift: the
-	// address minus the shift lies inside the function.
-	lo, hi := int64(math.MinInt64), int64(math.MaxInt64)
-	known := 0
-	for _, loc := range p.Location {
-		if lookup == nil {
-			break
-		}
-		name := physical(loc)
-		if loc.Address == 0 || name == "" {
-			continue
-		}
-		addr, size, ok := lookup(name)
-		if !ok || size == 0 {
-			continue
-		}
-		known++
-		lo = max(lo, int64(loc.Address)-int64(addr)-int64(size)+1)
-		hi = min(hi, int64(loc.Address)-int64(addr))
-	}
 	prof := &Profile{Flat: map[uint64]int64{}, Type: types[value], Types: types}
 	var shift int64
 	physical := physical
 	if lookup != nil {
-		if known == 0 || lo > hi {
+		var ok bool
+		shift, ok = profileShift(p.Location, lookup)
+		if !ok {
 			return nil, fmt.Errorf("%s was not taken from this binary", path)
 		}
-		shift = pickShift(lo, hi)
+
 		prof.aliases = make(map[string]string)
 		physical = renamer(lookup, nameAt, shift, prof.aliases)
 	}
@@ -204,7 +189,7 @@ func renamer(lookup Lookup, nameAt NameAt, shift int64, aliases map[string]strin
 			return name
 		}
 		name := physical(loc)
-		if _, _, ok := lookup(name); !ok && name != "" && nameAt != nil && loc.Address != 0 {
+		if len(lookup[name]) == 0 && name != "" && nameAt != nil && loc.Address != 0 {
 			pc := uint64(int64(loc.Address) - shift)
 			for _, at := range []uint64{pc, pc - 1} {
 				if n := nameAt(at); n == name || strings.HasSuffix(n, "."+name) {
@@ -310,18 +295,66 @@ func (p *Profile) Minus(base *Profile) (*Profile, error) {
 	return &q, nil
 }
 
-// pickShift picks the shift in [lo, hi]: none when that fits, as for a
-// binary at a fixed address, else one a page apart, as loaders place
-// code at page boundaries.
-func pickShift(lo, hi int64) int64 {
-	if lo <= 0 && 0 <= hi {
-		return 0
+// Each location must land in one of the bodies with its name. Keep
+// disjoint intervals until the other locations resolve the ambiguity.
+func profileShift(locs []*profile.Location, lookup Lookup) (int64, bool) {
+	type interval struct{ lo, hi int64 }
+	possible := []interval{{math.MinInt64, math.MaxInt64}}
+	var next []interval
+	known := false
+	for _, loc := range locs {
+		name := physical(loc)
+		if loc.Address == 0 || name == "" || len(lookup[name]) == 0 {
+			continue
+		}
+		next = next[:0]
+		for _, r := range lookup[name] {
+			if r.Size == 0 {
+				continue
+			}
+			hi := int64(loc.Address) - int64(r.Addr)
+			lo := hi - int64(r.Size) + 1
+			for _, p := range possible {
+				x := interval{max(lo, p.lo), min(hi, p.hi)}
+				if x.lo <= x.hi {
+					next = append(next, x)
+				}
+			}
+		}
+		if len(next) == 0 {
+			return 0, false
+		}
+		known = true
+		possible, next = next, possible
+		if len(possible) > 1 {
+			slices.SortFunc(possible, func(a, b interval) int { return cmp.Compare(a.lo, b.lo) })
+			merged := possible[:1]
+			for _, p := range possible[1:] {
+				last := &merged[len(merged)-1]
+				if p.lo <= last.hi {
+					last.hi = max(last.hi, p.hi)
+				} else {
+					merged = append(merged, p)
+				}
+			}
+			possible = merged
+		}
 	}
+	if !known {
+		return 0, false
+	}
+	// Prefer a fixed address, then a page-aligned load address.
 	const page = 0x1000
-	if s := (lo + page - 1) &^ (page - 1); s <= hi {
-		return s
+	shift := possible[0].lo
+	for _, p := range possible {
+		if p.lo <= 0 && 0 <= p.hi {
+			return 0, true
+		}
+		if s := (p.lo + page - 1) &^ (page - 1); s <= p.hi {
+			shift = s
+		}
 	}
-	return lo
+	return shift, true
 }
 
 // IsRuntime reports whether name is in the Go runtime, which Hide

@@ -32,7 +32,7 @@ func (ui *FileUI) loadProfile() {
 		addr, size uint64
 		i          int
 	}
-	byName := map[string]span{}
+	byName := pprof.Lookup{}
 	var spans []span
 	for i, fn := range funcs {
 		r, ok := fn.(disasm.Ranged)
@@ -44,9 +44,7 @@ func (ui *FileUI) loadProfile() {
 			continue
 		}
 		s := span{addr, size, i}
-		if _, dup := byName[fn.Name()]; !dup {
-			byName[fn.Name()] = s
-		}
+		byName[fn.Name()] = append(byName[fn.Name()], pprof.Range{Addr: addr, Size: size})
 		spans = append(spans, s)
 	}
 	slices.SortFunc(spans, func(a, b span) int { return cmp.Compare(a.addr, b.addr) })
@@ -58,10 +56,7 @@ func (ui *FileUI) loadProfile() {
 		}
 		return -1
 	}
-	prof, err := pprof.Load(ui.Config.ProfilePath, ui.Config.ProfileSample, func(name string) (uint64, uint64, bool) {
-		s, ok := byName[name]
-		return s.addr, s.size, ok
-	}, func(pc uint64) string {
+	prof, err := pprof.Load(ui.Config.ProfilePath, ui.Config.ProfileSample, byName, func(pc uint64) string {
 		if k := spanAt(pc); k >= 0 {
 			return funcs[spans[k].i].Name()
 		}
