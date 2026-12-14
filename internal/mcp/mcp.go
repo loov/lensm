@@ -348,7 +348,12 @@ func (server *mcpServer) toolSetComment(args json.RawMessage) (any, error) {
 	if server.session.Comments.Path() == "" {
 		return nil, errors.New("comments sidecar is unavailable; the comment would not be persisted")
 	}
-	code, err := server.session.LoadCode(req.Name, defaultMCPSourceContext)
+	context := defaultMCPSourceContext
+	if req.View == comments.ViewSource {
+		// Accept every line get_function can return, even with extra context.
+		context = maxMCPSourceContext
+	}
+	code, err := server.session.LoadCode(req.Name, context)
 	if err != nil {
 		return nil, err
 	}

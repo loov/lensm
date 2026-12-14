@@ -166,6 +166,11 @@ func (codeFunc) Load(opts disasm.Options) (*disasm.Code, error) {
 			{From: 1, To: 3, Lines: []string{"func f() {}", "// context"}},
 		}}}
 	}
+	if opts.Context >= 8 {
+		code.Source[0].Blocks = append(code.Source[0].Blocks, disasm.SourceBlock{
+			From: 8, To: 9, Lines: []string{"// wider context"},
+		})
+	}
 	return code, nil
 }
 
@@ -257,6 +262,9 @@ func TestMCPSetComment(t *testing.T) {
 		t.Fatal(r.Content[0].Text)
 	}
 	if r := call(`{"name":"f","view":"source","file":"f.go","line":2,"text":"context"}`); r.IsError {
+		t.Fatal(r.Content)
+	}
+	if r := call(`{"name":"f","view":"source","file":"f.go","line":8,"text":"wide"}`); r.IsError {
 		t.Fatal(r.Content)
 	}
 	if err := store.SetSource("f", "f.go", 9, "wider context"); err != nil {
