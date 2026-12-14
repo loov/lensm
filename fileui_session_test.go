@@ -34,6 +34,9 @@ func TestSessionPerBinary(t *testing.T) {
 	ui.Config.ProfilePath, ui.Config.ProfileSample = "/p/a.pprof", "alloc_space bytes"
 
 	ui.Config.Path = "/bin/b"
+	if got := ui.currentPath(); got != ui.loadedPath {
+		t.Fatalf("advertised %q before loading it", got)
+	}
 	ui.SetFile(navigationTestFile{funcs: functions})
 	ui.openTab(functions[2], false)
 	if ui.Config.ProfilePath != "" {

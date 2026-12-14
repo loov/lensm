@@ -214,10 +214,11 @@ func (ui *FileUI) layoutBrand(gtx layout.Context, open bool) layout.Dimensions {
 
 // layoutPath shows the open binary with its directory dimmed.
 func (ui *FileUI) layoutPath(gtx layout.Context) layout.Dimensions {
-	if ui.Config.Path == "" {
+	path := ui.currentPath()
+	if path == "" {
 		return layout.Dimensions{}
 	}
-	dir, name := filepath.Split(homeRelative(ui.Config.Path))
+	dir, name := filepath.Split(homeRelative(path))
 	return dimmedPrefix(gtx, ui.Theme, dir, name, 0.92)
 }
 

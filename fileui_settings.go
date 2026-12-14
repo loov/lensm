@@ -322,7 +322,7 @@ func (ui *FileUI) startMCP() {
 	}
 	ui.MCP = server
 	if ui.File != nil {
-		ui.MCP.SetFile(ui.Config.Path, ui.File.Acquire(), ui.Comments)
+		ui.MCP.SetFile(ui.currentPath(), ui.File.Acquire(), ui.Comments)
 	}
 	fmt.Fprintf(os.Stderr, "lensm MCP server listening at %s\n", server.URL())
 	ui.invalidateMain()

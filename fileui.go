@@ -1000,12 +1000,21 @@ func (ui *FileUI) requestLoad(path string) {
 	ui.loader.Request(ui.loadGeneration, path)
 }
 
+// currentPath identifies the code on screen while the next file is
+// loading or after that load fails.
+func (ui *FileUI) currentPath() string {
+	if ui.File != nil {
+		return ui.loadedPath
+	}
+	return ui.Config.Path
+}
+
 func (ui *FileUI) afterFileLoaded() {
 	ui.startIndex()
 	ui.loadProfile()
 	ui.saveSessionState()
 	if ui.MCP != nil {
-		ui.MCP.SetFile(ui.Config.Path, ui.File.Acquire(), ui.Comments)
+		ui.MCP.SetFile(ui.currentPath(), ui.File.Acquire(), ui.Comments)
 	}
 }
 
