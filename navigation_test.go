@@ -1,71 +1,49 @@
 package main
 
-import "testing"
+import (
+	"testing"
+
+	"loov.dev/lensm/internal/disasm"
+	"loov.dev/lensm/internal/gui"
+)
 
 func TestNavigationHistory(t *testing.T) {
-	var history NavigationHistory
-	history.Reset()
-	history.Visit("main.A")
-	history.Visit("main.B")
-	history.Visit("main.C")
+	funcs := []disasm.Func{navigationTestFunc("A"), navigationTestFunc("B"), navigationTestFunc("C"), navigationTestFunc("D"), navigationTestFunc("E"), navigationTestFunc("F")}
+	ui := FileUI{Funcs: gui.NewFilterList[disasm.Func]()}
+	ui.SetFile(navigationTestFile{funcs})
+	defer ui.File.Close()
 
-	if got, ok := history.Back(); !ok || got != "main.B" {
-		t.Fatalf("Back() = %q, %v", got, ok)
-	}
-	if got, ok := history.Back(); !ok || got != "main.A" {
-		t.Fatalf("Back() = %q, %v", got, ok)
-	}
-	if _, ok := history.Back(); ok {
-		t.Fatal("Back succeeded at beginning")
-	}
-	if got, ok := history.Forward(); !ok || got != "main.B" {
-		t.Fatalf("Forward() = %q, %v", got, ok)
-	}
-}
-
-func TestNavigationHistoryVisitTruncatesForward(t *testing.T) {
-	var history NavigationHistory
-	history.Reset()
-	history.Visit("A")
-	history.Visit("B")
-	history.Visit("C")
-	_, _ = history.Back()
-	history.Visit("D")
-
-	if history.CanForward() {
-		t.Fatal("forward history was not truncated")
-	}
-	if got, _ := history.Back(); got != "B" {
-		t.Fatalf("Back() = %q, want B", got)
-	}
-}
-
-func TestNavigationHistorySkipsDuplicateVisit(t *testing.T) {
-	var history NavigationHistory
-	history.Reset()
-	history.Visit("A")
-	history.Visit("A")
-	if history.CanBack() {
+	ui.openTab(funcs[0], false)
+	if ui.CanBack() {
 		t.Fatal("duplicate visit created a history entry")
 	}
-}
+	for _, fn := range funcs[1:4] {
+		ui.previewTab(fn)
+	}
+	ui.openTab(funcs[4], false)
+	ui.previewTab(funcs[5])
 
-func TestNavigationHistoryMergesPreviews(t *testing.T) {
-	var history NavigationHistory
-	history.Reset()
-	history.Visit("A")
-	history.VisitPreview("B")
-	history.VisitPreview("C")
-	history.VisitPreview("D")
-	history.Visit("E")
-	history.VisitPreview("F")
-
-	for _, want := range []string{"E", "D", "A"} {
-		if got, _ := history.Back(); got != want {
-			t.Fatalf("Back() = %q, want %q", got, want)
+	check := func(want string) {
+		t.Helper()
+		if ui.Current() != want || ui.activeTab().Name != want || ui.Funcs.SelectedItem.Name() != want {
+			t.Fatalf("history %q, tab %q, sidebar %q, want %q", ui.Current(), ui.activeTab().Name, ui.Funcs.SelectedItem.Name(), want)
 		}
 	}
-	if history.CanBack() {
-		t.Fatal("previews between A and E left extra entries")
+	for _, want := range []string{"E", "D", "A"} {
+		ui.navigateBack()
+		check(want)
 	}
+	if ui.CanBack() {
+		t.Fatal("intermediate previews left extra entries")
+	}
+	ui.navigateBack()
+	check("A")
+	ui.navigateForward()
+	check("D")
+	ui.openTab(funcs[1], false)
+	if ui.CanForward() {
+		t.Fatal("new visit kept forward history")
+	}
+	ui.navigateBack()
+	check("D")
 }

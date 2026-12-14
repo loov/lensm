@@ -26,7 +26,6 @@ func TestSessionPerBinary(t *testing.T) {
 		Funcs:      gui.NewFilterList[disasm.Func](),
 		Navigation: Navigation{ActiveTab: -1},
 	}
-	ui.Navigation.Reset()
 
 	ui.Config.Path = "/bin/a"
 	ui.SetFile(navigationTestFile{funcs: functions})

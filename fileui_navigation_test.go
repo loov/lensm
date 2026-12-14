@@ -101,7 +101,6 @@ func TestFileUINavigationBackAndForward(t *testing.T) {
 		Funcs:      gui.NewFilterList[disasm.Func](),
 		Navigation: Navigation{ActiveTab: -1},
 	}
-	ui.Navigation.Reset()
 	ui.Funcs.SetItems(functions)
 
 	ui.openTab(functions[0], false)
@@ -134,7 +133,6 @@ func TestFileUIPreviewTab(t *testing.T) {
 		Funcs:      gui.NewFilterList[disasm.Func](),
 		Navigation: Navigation{ActiveTab: -1},
 	}
-	ui.Navigation.Reset()
 	ui.Funcs.SetItems(functions)
 
 	// Browsing the list only ever keeps a single preview tab.
@@ -178,7 +176,6 @@ func TestFileUIReloadKeepsView(t *testing.T) {
 		Funcs:      gui.NewFilterList[disasm.Func](),
 		Navigation: Navigation{ActiveTab: -1},
 	}
-	ui.Navigation.Reset()
 	ui.SetFile(navigationTestFile{funcs: functions})
 	ui.openTab(functions[0], false)
 	ui.previewTab(functions[1])
@@ -324,5 +321,17 @@ func TestSidebarMoveAndEnter(t *testing.T) {
 	draw(false)
 	if tab := ui.activeTab(); tab.Name != "c" || tab.Preview || len(ui.CodeTabs) != 2 {
 		t.Fatalf("after Down+Enter showing %s, preview=%v, tabs=%d", tab.Name, tab.Preview, len(ui.CodeTabs))
+	}
+}
+
+func TestReloadMovesEntryWithoutVisit(t *testing.T) {
+	ui := FileUI{Funcs: gui.NewFilterList[disasm.Func]()}
+	ui.SetFile(navigationTestFile{[]disasm.Func{navigationTestFunc("start"), sameNameFunc(16)}})
+	ui.openTab(ui.findPC(16), false)
+	ui.SetFile(navigationTestFile{[]disasm.Func{navigationTestFunc("start"), sameNameFunc(32)}})
+	defer ui.File.Close()
+	ui.navigateBack()
+	if got := ui.activeTab().Name; got != "start" {
+		t.Fatalf("Back after relocation reopened %q", got)
 	}
 }

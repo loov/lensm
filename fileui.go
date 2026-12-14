@@ -226,7 +226,6 @@ func NewFileUI(windows *gui.Windows, theme *material.Theme) *FileUI {
 	ui.Theme = gui.NewTheme(theme, settings.Dark)
 	ui.Funcs = gui.NewFilterList[disasm.Func]()
 	ui.ActiveTab = -1
-	ui.Navigation.Reset()
 	ui.ShowGoAsm.Value = settings.ShowGoAsm
 	ui.ShowNativeAsm.Value = settings.ShowNativeAsm
 	ui.ShowDiagnostics.Value = !settings.HideDiagnostics

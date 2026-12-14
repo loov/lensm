@@ -18,7 +18,10 @@ const navigationHistoryLimit = 256
 type Navigation struct {
 	CodeTabs  []*CodeTab
 	ActiveTab int
-	NavigationHistory
+	entries   []disasm.FuncRef
+	index     int
+	// Consecutive previews share a visit until the tab is kept.
+	preview bool
 }
 
 type openMode int
@@ -93,7 +96,7 @@ func (n *Navigation) restore(file disasm.File, session Session, reload bool, fal
 	n.CodeTabs = nil
 	n.ActiveTab = -1
 	if !reload {
-		n.NavigationHistory.Reset()
+		n.entries, n.index, n.preview = nil, -1, false
 	}
 	add := func(ref disasm.FuncRef, preview bool) *CodeTab {
 		fn := disasm.Resolve(file, ref)
@@ -127,103 +130,60 @@ func (n *Navigation) restore(file disasm.File, session Session, reload bool, fal
 		}
 	}
 	if t := n.activeTab(); t != nil {
-		n.visit(disasm.Ref(t.Func), t.Preview)
+		// A rebuild can move the body without changing the visit.
+		if reload && n.index >= 0 && n.index < len(n.entries) && n.entries[n.index].Name == t.Name {
+			n.entries[n.index] = disasm.Ref(t.Func)
+		} else {
+			n.visit(disasm.Ref(t.Func), t.Preview)
+		}
 	} else if fallback != nil {
 		n.show(fallback, openPinned)
 	}
 }
 
-// NavigationHistory tracks function visits independently from open tabs.
-type NavigationHistory struct {
-	entries []disasm.FuncRef
-	index   int
-	// preview marks the current entry as a preview visit, which the next
-	// preview visit replaces.
-	preview bool
-}
-
-func (h *NavigationHistory) Reset() {
-	h.entries = nil
-	h.index = -1
-	h.preview = false
-}
-
-// Visit records a visit to name.
-func (h *NavigationHistory) Visit(name string) { h.visit(disasm.FuncRef{Name: name}, false) }
-
-// VisitPreview records a preview visit. Consecutive previews, such as
-// arrowing through the function list, share one entry, so Back skips
-// over everything passed on the way.
-func (h *NavigationHistory) VisitPreview(name string) { h.visit(disasm.FuncRef{Name: name}, true) }
-
-func (h *NavigationHistory) visit(v disasm.FuncRef, preview bool) {
+func (n *Navigation) visit(v disasm.FuncRef, preview bool) {
 	if v.Name == "" {
 		return
 	}
-	if h.index >= 0 && h.index < len(h.entries) && h.entries[h.index] == v {
-		h.preview = h.preview && preview
+	if n.index >= 0 && n.index < len(n.entries) && n.entries[n.index] == v {
+		n.preview = n.preview && preview
 		return
 	}
-	if preview && h.preview && h.index == len(h.entries)-1 {
-		h.entries[h.index] = v
+	if preview && n.preview && n.index == len(n.entries)-1 {
+		n.entries[n.index] = v
 		return
 	}
-	h.preview = preview
-	if h.index+1 < len(h.entries) {
-		h.entries = h.entries[:h.index+1]
+	n.preview = preview
+	if n.index+1 < len(n.entries) {
+		n.entries = n.entries[:n.index+1]
 	}
-	h.entries = append(h.entries, v)
-	if len(h.entries) > navigationHistoryLimit {
-		drop := len(h.entries) - navigationHistoryLimit
-		h.entries = h.entries[drop:]
+	n.entries = append(n.entries, v)
+	if len(n.entries) > navigationHistoryLimit {
+		drop := len(n.entries) - navigationHistoryLimit
+		n.entries = n.entries[drop:]
 	}
-	h.index = len(h.entries) - 1
+	n.index = len(n.entries) - 1
 }
 
-func (h *NavigationHistory) CanBack() bool {
-	return h.index > 0
+func (n *Navigation) CanBack() bool {
+	return n.index > 0
 }
 
-func (h *NavigationHistory) CanForward() bool {
-	return h.index >= 0 && h.index+1 < len(h.entries)
-}
-
-func (h *NavigationHistory) Back() (string, bool) {
-	if !h.CanBack() {
-		return "", false
-	}
-	h.index--
-	return h.Current(), true
-}
-
-func (h *NavigationHistory) Forward() (string, bool) {
-	if !h.CanForward() {
-		return "", false
-	}
-	h.index++
-	return h.Current(), true
+func (n *Navigation) CanForward() bool {
+	return n.index >= 0 && n.index+1 < len(n.entries)
 }
 
 // Entries returns the visits, oldest first, and the index of the
 // current one.
-func (h *NavigationHistory) Entries() ([]disasm.FuncRef, int) {
-	return h.entries, h.index
+func (n *Navigation) Entries() ([]disasm.FuncRef, int) {
+	return n.entries, n.index
 }
 
-// Go moves to entry i, as Back or Forward repeated would.
-func (h *NavigationHistory) Go(i int) (string, bool) {
-	if i < 0 || i >= len(h.entries) {
-		return "", false
-	}
-	h.index = i
-	return h.Current(), true
-}
-
-func (h *NavigationHistory) Current() string {
-	if h.index < 0 || h.index >= len(h.entries) {
+func (n *Navigation) Current() string {
+	if n.index < 0 || n.index >= len(n.entries) {
 		return ""
 	}
-	return h.entries[h.index].Name
+	return n.entries[n.index].Name
 }
 
 // Keep the cursor on the visible entry if the destination disappeared.
