@@ -49,7 +49,7 @@ func (files Files) lines(file string) []string {
 	if lines, ok := files[file]; ok {
 		return lines
 	}
-	data, err := readSource(replaceEnvironmentVariables(file))
+	data, err := Read(file)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "unable to load source from %q: %v\n", file, err)
 		files[file] = nil // don't retry, or repeat the message, per function
@@ -114,8 +114,9 @@ func replaceEnvironmentVariables(s string) string {
 // debug info, so it can name /dev/zero or a FIFO as easily as a .go file.
 const maxSourceSize = 16 << 20
 
-// readSource reads a regular file of at most maxSourceSize bytes.
-func readSource(path string) ([]byte, error) {
+// Read expands a debug path and reads a regular source file of at most maxSourceSize bytes.
+func Read(path string) ([]byte, error) {
+	path = replaceEnvironmentVariables(path)
 	info, err := os.Stat(path)
 	if err != nil {
 		return nil, err

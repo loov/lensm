@@ -87,3 +87,16 @@ func TestReplaceEnvironmentVariables(t *testing.T) {
 		}
 	}
 }
+
+func TestReadRejectsOversizeSource(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "large.go")
+	if err := os.WriteFile(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(path, maxSourceSize+1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Read(path); err == nil {
+		t.Fatal("read an oversized source file")
+	}
+}

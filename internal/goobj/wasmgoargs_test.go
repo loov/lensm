@@ -18,6 +18,8 @@ func g(s struct{}) {}
 	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	t.Setenv("LENSM_SOURCE", filepath.Dir(path))
+	path = "$LENSM_SOURCE/f.go"
 	tests := []struct {
 		fn   string
 		want map[int64]string

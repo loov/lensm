@@ -6,6 +6,8 @@ import (
 	"go/token"
 	"strconv"
 	"strings"
+
+	"loov.dev/lensm/internal/source"
 )
 
 // goArgNames lays out the arguments and results of the Go function
@@ -31,7 +33,11 @@ func goArgNames(path, fn string) map[int64]string {
 	}
 	recv = strings.TrimSuffix(strings.TrimPrefix(recv, "("), ")")
 
-	file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+	data, err := source.Read(path)
+	if err != nil {
+		return nil
+	}
+	file, err := parser.ParseFile(token.NewFileSet(), path, data, parser.SkipObjectResolution)
 	if err != nil {
 		return nil
 	}
