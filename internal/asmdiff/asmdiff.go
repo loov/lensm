@@ -26,9 +26,9 @@ type Row struct {
 }
 
 var (
-	pcOffset     = regexp.MustCompile(`-?[0-9]+\(PC\)`)
-	relative     = regexp.MustCompile(`\.[+-]0[xX][[:xdigit:]]+`)
-	branchTarget = regexp.MustCompile(`(?i)^((?:j\w*|b[\w.]*|[ct]bn?z|r?call\w*|rjmp|l32r)\s+(?:.*,\s*)?)0x[[:xdigit:]]+$`)
+	pcOffset = regexp.MustCompile(`-?(?:0[xX][[:xdigit:]]+|[0-9]+)\((?:PC|IP|RIP)\)`)
+	relative = regexp.MustCompile(`\.[+-]0[xX][[:xdigit:]]+`)
+	address  = regexp.MustCompile(`(?i)^((?:j\w*|b[\w.]*|[ct]bn?z|r?call\w*|rjmp|l32r|ldr(?:\.w)?)\s+(?:.*,\s*)?)0x[[:xdigit:]]+$`)
 )
 
 // Normalize ignores branch destinations and PC offsets that move between
@@ -39,7 +39,7 @@ func Normalize(text string) string {
 	}
 	text = pcOffset.ReplaceAllString(text, "#")
 	text = relative.ReplaceAllString(text, ".#")
-	return branchTarget.ReplaceAllString(text, "$1#")
+	return address.ReplaceAllString(text, "$1#")
 }
 
 // maxEdits bounds the work: the steps cost memory growing with the

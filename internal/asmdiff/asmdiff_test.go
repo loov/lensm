@@ -30,6 +30,11 @@ func TestDiff(t *testing.T) {
 func TestNormalize(t *testing.T) {
 	for _, c := range [][2]string{
 		{"ADRP 1159168(PC), R27", "ADRP #, R27"},
+		{"LEAQ 0x959cc(IP), BX", "LEAQ #, BX"},
+		{"MOVQ -0xffa(IP), AX", "MOVQ #, AX"},
+		{"ldr r2, 0x10000bd0 <(*internal/task.Queue).Pop+0x28>", "ldr r2, #"},
+		{"ldr r2, [r3, #0x20]", "ldr r2, [r3, #0x20]"},
+		{"MOVQ 0x959cc(AX), BX", "MOVQ 0x959cc(AX), BX"},
 		{"JMP 0x41c709", "JMP #"},
 		{"cbz r1, 0x42 <f+0x2>", "cbz r1, #"},
 		{"MOVQ $0x123456, AX", "MOVQ $0x123456, AX"},
