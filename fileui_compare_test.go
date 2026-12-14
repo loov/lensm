@@ -61,7 +61,13 @@ func TestPinPackage(t *testing.T) {
 	if closed.Load() != 0 {
 		t.Fatal("reload released baseline")
 	}
+	if ui.appMenuItems()[menuStopCompare].Disabled {
+		t.Fatal("cannot cancel the first pin")
+	}
 	ui.runMenuItem(layout.Context{}, menuStopCompare)
+	if !ui.appMenuItems()[menuStopCompare].Disabled {
+		t.Fatal("can still stop a canceled pin")
+	}
 	if closed.Load() != 1 || ui.Compare.file != nil {
 		t.Fatal("stop retained baseline")
 	}
@@ -85,5 +91,21 @@ func TestCompareNamesakes(t *testing.T) {
 	c.update(tab, disasm.Options{})
 	if got := c.other.Insts[0].PC; got != 32 {
 		t.Errorf("compared with entry %d", got)
+	}
+}
+
+func TestStopBeforeBaselineReady(t *testing.T) {
+	var closed atomic.Int32
+	ui := FileUI{Compare: compareView{pinning: true}}
+	if ui.appMenuItems()[menuStopCompare].Disabled {
+		t.Fatal("cannot cancel the first pin")
+	}
+	ui.runMenuItem(layout.Context{}, menuStopCompare)
+	if !ui.appMenuItems()[menuStopCompare].Disabled {
+		t.Fatal("can still stop a canceled pin")
+	}
+	ui.finishBaseline(pickerResult{file: loaderTestFile{&closed}, ok: true})
+	if ui.Compare.file != nil || closed.Load() != 1 {
+		t.Fatal("installed a canceled baseline")
 	}
 }

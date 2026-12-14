@@ -380,10 +380,8 @@ func (ui *FileUI) Run(w *app.Window) error {
 				if ui.Compare.file != nil && (res.kind == pickBefore || ui.File == res.origin) {
 					ui.Compare.benchmarks.set(res)
 				}
-			} else if res.kind == pickBaseline && ui.loadedPath != res.path {
-				if res.file != nil {
-					_ = res.file.Close()
-				}
+			} else if res.kind == pickBaseline {
+				ui.finishBaseline(res)
 			} else if res.err != nil {
 				ui.LoadError = res.err
 			} else if res.ok && res.kind == pickProfile {
@@ -392,8 +390,6 @@ func (ui *FileUI) Run(w *app.Window) error {
 			} else if res.ok && res.kind == pickBaseProfile {
 				ui.Config.BaseProfilePath = res.path
 				ui.loadBaseProfile()
-			} else if res.ok && res.kind == pickBaseline {
-				ui.setCompare("Pinned baseline", res.file)
 			} else if res.ok && res.kind == pickCompare {
 				ui.setCompare(res.path, res.file)
 			} else if res.ok {

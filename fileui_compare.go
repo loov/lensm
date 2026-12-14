@@ -25,10 +25,15 @@ type compareView struct {
 	Stop       widget.Clickable
 	List       widget.List
 	benchmarks benchmarkView
+	pinning    bool
 
 	code, other *disasm.Code
 	rows        []asmdiff.Row
 	summary     string
+}
+
+func (c *compareView) canStop() bool {
+	return c.file != nil || c.pinning
 }
 
 // setCompare compares with file, the binary at path, or stops for nil.
@@ -51,6 +56,7 @@ func (ui *FileUI) pinBaseline() {
 		return
 	}
 	ui.pickerOpen = true
+	ui.Compare.pinning = true
 	path, results, exited := ui.loadedPath, ui.pickerResults, ui.exited
 	go func() {
 		file, err := goobj.Snapshot(path, info)
@@ -66,6 +72,22 @@ func (ui *FileUI) pinBaseline() {
 			}
 		}
 	}()
+}
+
+func (ui *FileUI) finishBaseline(res pickerResult) {
+	active := ui.Compare.pinning
+	ui.Compare.pinning = false
+	if !active || ui.loadedPath != res.path {
+		if res.file != nil {
+			_ = res.file.Close()
+		}
+		return
+	}
+	if res.err != nil {
+		ui.LoadError = res.err
+		return
+	}
+	ui.setCompare("Pinned baseline", res.file)
 }
 
 // update diffs the current function against the other build once per load.
