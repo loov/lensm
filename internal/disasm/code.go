@@ -31,6 +31,10 @@ type Code struct {
 type Inst struct {
 	// PC is the program counter, usually offset in the binary.
 	PC uint64
+	// Size is the encoded length in bytes, or zero when unavailable.
+	Size int
+	// Effects is immutable and nil for instructions we cannot model.
+	Effects *Effects
 	// Text is the textual representation of this instruction.
 	Text string
 	// NativeText is the native assembler syntax for this instruction,

@@ -44,6 +44,22 @@ func TestLoadCrossCompiledTestprog(t *testing.T) {
 			}
 			defer file.Close()
 
+			// Indexing another file can decode the same instruction at
+			// the same time as Load. Exercise both paths under -race.
+			if arch == "arm64" && target.os == "linux" {
+				other, err := Load(bin)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer other.Close()
+				done := make(chan struct{})
+				go func() {
+					defer close(done)
+					other.Index()
+				}()
+				defer func() { <-done }()
+			}
+
 			checkRefs(t, file)
 			checkMarks(t, file)
 			checkIndex(t, file)

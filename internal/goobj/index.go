@@ -50,7 +50,7 @@ func (file *File) scan(fn *Func) (calls []string, stats disasm.FuncStats, ok boo
 		}
 	}()
 	stats.Size = fn.fn.Size
-	decoded, err := file.bin.Disassemble(fn.fn)
+	decoded, err := disasm.DecodeFunction(file.bin, fn.fn)
 	if err != nil {
 		return nil, stats, true
 	}

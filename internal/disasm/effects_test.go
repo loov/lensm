@@ -1,0 +1,55 @@
+package disasm
+
+import (
+	"encoding/hex"
+	"strings"
+	"testing"
+)
+
+func TestEffects(t *testing.T) {
+	for _, tc := range []struct {
+		arch, hex, reads, writes string
+		load, store              bool
+		flow                     Flow
+	}{
+		{"amd64", "488b04cb", "RBX RCX", "RAX", true, false, ""},
+		{"amd64", "488d04cb", "RBX RCX", "RAX", false, false, ""},
+		{"amd64", "8903", "RBX RAX", "", false, true, ""},
+		{"amd64", "31c0", "", "ZF SF PF OF CF RAX", false, false, ""},
+		{"amd64", "b001", "RAX", "RAX", false, false, ""},
+		{"amd64", "7503", "ZF", "", false, false, "branch"},
+		{"amd64", "ff10", "RSP RAX", "RSP", true, true, "call"},
+		{"amd64", "f20f58d0", "X2 X0", "X2", false, false, ""},
+		{"amd64", "f20f10c1", "X0 X1", "X0", false, false, ""},
+		{"amd64", "f30f10c1", "X0 X1", "X0", false, false, ""},
+		{"amd64", "f20f1003", "RBX", "X0", true, false, ""},
+		{"amd64", "f30f1103", "RBX X0", "", false, true, ""},
+		{"amd64", "c5f857c0", "", "X0", false, false, ""},
+		{"amd64", "c5f057c1", "", "X0", false, false, ""},
+		{"amd64", "c5f057c2", "X1 X2", "X0", false, false, ""},
+		{"arm64", "200001ca", "", "X0", false, false, ""},
+		{"arm64", "200401ca", "X1", "X0", false, false, ""},
+		{"386", "8b03", "EBX", "EAX", true, false, ""},
+		{"arm64", "2000028b", "X1 X2", "X0", false, false, ""},
+		{"arm64", "200040f9", "X1", "X0", true, false, ""},
+		{"arm64", "200000b9", "X0 X1", "", false, true, ""},
+		{"arm64", "fd7bbfa9", "X29 X30 SP", "SP", false, true, ""},
+		{"arm64", "3f0002eb", "X1 X2", "NZCV", false, false, ""},
+		{"arm64", "41000054", "NZCV", "", false, false, "branch"},
+		{"arm64", "c0035fd6", "X30", "", false, false, "return"},
+	} {
+		t.Run(tc.hex, func(t *testing.T) {
+			b, err := hex.DecodeString(tc.hex)
+			if err != nil {
+				t.Fatal(err)
+			}
+			e := DecodeEffects(tc.arch, b)
+			if e == nil || strings.Join(e.Reads, " ") != tc.reads || strings.Join(e.Writes, " ") != tc.writes || e.Load != tc.load || e.Store != tc.store || e.Flow != tc.flow {
+				t.Fatalf("got %+v, want %+v", e, tc)
+			}
+		})
+	}
+	if DecodeEffects("amd64", []byte{0x48}) != nil || DecodeEffects("arm64", nil) != nil || DecodeEffects("wasm", []byte{1}) != nil {
+		t.Fatal("guessed effects for an unsupported encoding")
+	}
+}

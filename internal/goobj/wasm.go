@@ -15,7 +15,7 @@ import (
 // Loading, names, calls and source positions come from objfile.
 func disassembleWasm(file *File, fn *Func, opts disasm.Options) (*disasm.Code, error) {
 	bin := file.bin
-	decoded, err := bin.Disassemble(fn.fn)
+	decoded, err := disasm.DecodeFunction(bin, fn.fn)
 	if err != nil {
 		return nil, err
 	}

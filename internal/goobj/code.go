@@ -38,7 +38,7 @@ func entryFile(bin *objfile.Binary, sym *Func, decoded []objfile.Inst) string {
 func disassemble(bin *objfile.Binary, sym *Func, opts disasm.Options) (*disasm.Code, error) {
 	needRefPCs := map[uint64]struct{}{}
 
-	decoded, err := bin.Disassemble(sym.fn)
+	decoded, err := disasm.DecodeFunction(bin, sym.fn)
 	if err != nil {
 		return nil, err
 	}
@@ -48,6 +48,7 @@ func disassemble(bin *objfile.Binary, sym *Func, opts disasm.Options) (*disasm.C
 		Arch: bin.Arch,
 	}
 	stack := analysis.StackAccesses(bin.Arch, decoded)
+	raw := sym.fn.Code()
 	var instructions []disasm.Inst
 	for i, in := range decoded {
 		pc := in.Addr
@@ -62,6 +63,10 @@ func disassemble(bin *objfile.Binary, sym *Func, opts disasm.Options) (*disasm.C
 			refPC = in.Ref
 		}
 		marks := instMarks(stack[i], in, call)
+		var effects *disasm.Effects
+		if off := pc - sym.fn.Addr; in.Op != "" && off < uint64(len(raw)) && in.Len > 0 && in.Len <= len(raw)-int(off) {
+			effects = disasm.DecodeEffects(bin.Arch, raw[int(off):int(off)+in.Len])
+		}
 
 		// A jump to itself (for {}) needs no spacer before its target.
 		if refPC != 0 && refPC != pc {
@@ -69,6 +74,8 @@ func disassemble(bin *objfile.Binary, sym *Func, opts disasm.Options) (*disasm.C
 		}
 		instructions = append(instructions, disasm.Inst{
 			PC:         pc,
+			Size:       in.Len,
+			Effects:    effects,
 			Text:       in.Text,
 			NativeText: in.GNU,
 			Mnemonic:   in.Op,
