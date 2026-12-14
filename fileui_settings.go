@@ -14,6 +14,7 @@ import (
 	"gioui.org/widget"
 
 	"loov.dev/lensm/internal/asmref"
+	"loov.dev/lensm/internal/codeview"
 	"loov.dev/lensm/internal/gui"
 	"loov.dev/lensm/internal/mcp"
 	"loov.dev/lensm/internal/syntax"
@@ -25,9 +26,9 @@ type settingsDialog struct {
 	open     bool
 	snapshot AppSettings
 
-	CPU                                      gui.SelectList
-	Nav                                      gui.NavList
-	Theme, Syntax, CallGraph, Flame, FlameUp gui.Select
+	CPU                                            gui.SelectList
+	Nav                                            gui.NavList
+	Theme, Syntax, CallGraph, Flame, FlameUp, Cost gui.Select
 	// SyncScroll is the same switch as the status bar's, a widget of
 	// its own since both can be on screen.
 	SyncScroll widget.Bool
@@ -166,6 +167,15 @@ func (ui *FileUI) appearancePage() []layout.Widget {
 func (ui *FileUI) codeViewPage() []layout.Widget {
 	th := ui.Theme
 	return []layout.Widget{
+		gui.FormRow(th, "Instruction cost", func(gtx layout.Context) layout.Dimensions {
+			labels := make([]string, len(codeview.Costs))
+			for i, cost := range codeview.Costs {
+				labels[i] = cost.Label
+			}
+			ui.SettingsDialog.Cost.Width = 240
+			return ui.SettingsDialog.Cost.Layout(gtx, th, labels, codeview.CostIndex(ui.Settings.Cost))
+		}),
+		gui.FormHint(th, "Profile samples stay visible alongside this column. Latency, throughput and micro-ops use the selected x86 CPU."),
 		gui.Checkbox{Theme: th, Value: &ui.ShowAsmHelp, Label: "Show instruction help on hover"}.Layout,
 		gui.Checkbox{Theme: th, Value: &ui.HoverLinksOnly, Label: "Link only the hovered line"}.Layout,
 		gui.FormHint(th, "Draws the band between source and assembly for the line under the pointer only."),
@@ -249,6 +259,9 @@ func (ui *FileUI) mcpPage() []layout.Widget {
 func (ui *FileUI) handleSettingsActions(gtx layout.Context) {
 	s := ui.Settings
 	changed := false
+	if i, ok := ui.SettingsDialog.Cost.Update(gtx); ok {
+		s.Cost, changed = codeview.Costs[i].Key, true
+	}
 	if i, ok := ui.SettingsDialog.Theme.Update(gtx); ok {
 		s.Dark, changed = i == 1, true
 	}
@@ -298,7 +311,7 @@ func (ui *FileUI) handleSettingsActions(gtx layout.Context) {
 		if !ok {
 			break
 		}
-		if ev, ok := ev.(key.Event); ok && ev.State == key.Press && !ui.SettingsDialog.Theme.Menu.Open && !ui.SettingsDialog.Syntax.Menu.Open && !ui.SettingsDialog.Flame.Menu.Open && !ui.SettingsDialog.CallGraph.Menu.Open && !ui.SettingsDialog.FlameUp.Menu.Open {
+		if ev, ok := ev.(key.Event); ok && ev.State == key.Press && !ui.SettingsDialog.Cost.Menu.Open && !ui.SettingsDialog.Theme.Menu.Open && !ui.SettingsDialog.Syntax.Menu.Open && !ui.SettingsDialog.Flame.Menu.Open && !ui.SettingsDialog.CallGraph.Menu.Open && !ui.SettingsDialog.FlameUp.Menu.Open {
 			ui.closeSettings(false)
 		}
 	}

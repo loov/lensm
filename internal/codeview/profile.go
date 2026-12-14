@@ -83,14 +83,19 @@ func (ui Style) layoutHeat(gtx layout.Context, lane bounds, top, height int, v, 
 	if v <= 0 || most <= 0 || ui.ProfileTotal <= 0 {
 		return
 	}
-	frac := float32(v) / float32(most)
-	col.A = uint8(0x18 + 0x50*frac)
-	inset := height / 10
-	right := int(lane.Max)
-	left := right - max(int(float32(lane.Width())*frac), 2)
-	paint.FillShape(gtx.Ops, col, clip.Rect{Min: image.Pt(left, top+inset), Max: image.Pt(right, top+height-inset)}.Op())
+	ui.layoutBarLabel(gtx, lane, top, height, float32(v)/float32(most), col, prefix+percent(v, ui.ProfileTotal))
+}
 
-	text := sourceLine{Text: prefix + percent(v, ui.ProfileTotal), TextHeight: ui.TextHeight * 0.85, Color: ui.Theme.Colors.Text}
+func (ui Style) layoutBarLabel(gtx layout.Context, lane bounds, top, height int, frac float32, col color.NRGBA, label string) {
+	right := int(lane.Max)
+	if frac > 0 {
+		col.A = uint8(0x18 + 0x50*frac)
+		inset := height / 10
+		left := right - max(int(float32(lane.Width())*frac), 2)
+		paint.FillShape(gtx.Ops, col, clip.Rect{Min: image.Pt(left, top+inset), Max: image.Pt(right, top+height-inset)}.Op())
+	}
+
+	text := sourceLine{Text: label, TextHeight: ui.TextHeight * 0.85, Color: ui.Theme.Colors.Text}
 	text.TopLeft = image.Pt(right-glyphWidth(gtx, ui.Theme.Theme, text)-height/4, top+height/12)
 	text.Layout(ui.Theme.Theme, gtx)
 }

@@ -56,6 +56,7 @@ var (
 	renderQuick       = flag.String("render.quick", "", "open the go-to-function popup with this query")
 	renderKeys        = flag.Bool("render.shortcuts", false, "open the keyboard shortcut sheet")
 	renderMenu        = flag.Bool("render.menu", false, "open the app menu, drawn in the window except on macOS")
+	renderCost        = flag.String("render.cost", "", "show latency, throughput, uops, size or memory next to assembly")
 	renderSettings    = flag.Int("render.settings", -1, "open the settings on this page")
 )
 
@@ -80,6 +81,7 @@ func TestRender(t *testing.T) {
 
 	st := DefaultAppSettings()
 	st.Dark = *renderDark
+	st.Cost = *renderCost
 	st.ShowGoAsm = strings.Contains(*renderCols, "g")
 	st.ShowNativeAsm = strings.Contains(*renderCols, "n")
 	st.ShowSource = strings.Contains(*renderCols, "s")

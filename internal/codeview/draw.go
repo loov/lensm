@@ -171,6 +171,9 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 			ui.layoutRowComment(gtx, ui.asmCoord(ViewGoAsm, ix), ";", c.goCol, i*lineHeight+int(ui.asm.Offset), lineHeight,
 				ui.SelectedAsm == i && ui.SelectedView == ViewGoAsm)
 		}
+		if c.cost.Width() > 0 {
+			ui.layoutCost(gtx, c, i, i*lineHeight+int(ui.asm.Offset))
+		}
 		if c.profile.Width() > 0 && ix.Text != "" {
 			ui.layoutProfileRow(gtx, c, profile, i, i*lineHeight+int(ui.asm.Offset))
 		}

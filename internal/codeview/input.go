@@ -27,12 +27,7 @@ func (ui Style) handleInput(gtx layout.Context, c codeColumns) (mouseClicked boo
 	lineHeight := c.lineHeight
 	event.Op(gtx.Ops, ui.UI)
 	selectionAt := func(position f32.Point) (View, int, bool) {
-		inGo := c.asm.Contains(position.X)
-		if inGo || ui.ShowNative && c.native.Contains(position.X) {
-			view := ViewNativeAsm
-			if inGo {
-				view = ViewGoAsm
-			}
+		if view := c.assemblyView(position.X); view != ViewNone {
 			relative := position.Y - ui.asm.Offset
 			if relative < 0 {
 				return ViewNone, -1, false
@@ -136,7 +131,7 @@ func (ui Style) handleInput(gtx layout.Context, c codeColumns) (mouseClicked boo
 				// frame isn't drawn scrolled past the end.
 				overflow := float32(lineHeight)
 				switch {
-				case c.asm.Contains(ev.Position.X) || ui.ShowNative && c.native.Contains(ev.Position.X):
+				case c.assemblyView(ev.Position.X) != ViewNone:
 					ui.asm.Anim.Stop()
 					ui.asm.Offset -= ev.Scroll.Y
 					ui.asm.Clamp(gtx, -overflow, float32(len(ui.Code.Insts)*lineHeight)+overflow)
@@ -257,7 +252,7 @@ func (ui Style) editComment(gtx layout.Context) {
 func (ui Style) resolveHover(gtx layout.Context, c codeColumns, mouseClicked bool) codeHover {
 	lineHeight := c.lineHeight
 	mousePosition := ui.mousePosition
-	mouseInAsm := c.asm.Contains(mousePosition.X) || (ui.ShowNative && c.native.Contains(mousePosition.X))
+	mouseInAsm := c.assemblyView(mousePosition.X) != ViewNone
 	mouseInSource := c.source.Contains(mousePosition.X)
 	if mouseInAsm || mouseInSource {
 		pointer.CursorText.Add(gtx.Ops)
@@ -295,7 +290,7 @@ func (ui Style) resolveHover(gtx layout.Context, c codeColumns, mouseClicked boo
 			ui.SelectedAsm = highlightAsmIndex
 			ui.SelectedFile = ""
 			ui.SelectedLine = 0
-			if ui.ShowNative && c.native.Contains(mousePosition.X) {
+			if c.assemblyView(mousePosition.X) == ViewNativeAsm {
 				ui.SelectedView = ViewNativeAsm
 			} else {
 				ui.SelectedView = ViewGoAsm
@@ -363,7 +358,7 @@ func (ui Style) measureAsmTextWidth(gtx layout.Context, f font.Font, text string
 func (ui Style) alignCounterpart(gtx layout.Context, c codeColumns, position f32.Point) {
 	lineHeight := c.lineHeight
 	duration := 150 * time.Millisecond
-	if c.asm.Contains(position.X) || ui.ShowNative && c.native.Contains(position.X) {
+	if c.assemblyView(position.X) != ViewNone {
 		i := int(position.Y-ui.asm.Offset) / lineHeight
 		if !ui.ShowSource || position.Y < ui.asm.Offset || i >= len(ui.Code.Insts) {
 			return

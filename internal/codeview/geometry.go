@@ -24,6 +24,8 @@ type codeColumns struct {
 	// profile and sourceProfile are the lanes for the profile samples,
 	// left of the assembly and of the source, zero width without them.
 	profile       bounds
+	cost          bounds
+	maxCost       float64
 	sourceProfile bounds
 
 	jump   bounds
@@ -86,7 +88,7 @@ type codeHover struct {
 func (ui Style) columns(gtx layout.Context) codeColumns {
 	// The layout has the following sections, hidden columns and their
 	// padding take no space:
-	// pad | Profile | pad/2 | Jump | pad/2 | Go asm | pad | Native asm | pad | Marks | pad | Gutter | pad | Profile | pad/2 | Source | pad
+	// pad | Profile | pad/2 | Cost | pad/2 | Jump | pad/2 | Go asm | pad | Native asm | pad | Marks | pad | Gutter | pad | Profile | pad/2 | Source | pad
 	lineHeight := codeLineHeightPx(gtx, ui.TextHeight)
 	pad := lineHeight
 	jumpStep := lineHeight / 2
@@ -102,6 +104,17 @@ func (ui Style) columns(gtx layout.Context) codeColumns {
 	if showAsm {
 		perRow = ui.maxMarks()
 	}
+	var maxCost float64
+	var showCost bool
+	if showAsm && ui.Cost != "" {
+		for i := range ui.Code.Insts {
+			if v, ok := ui.cost(i); ok {
+				showCost = true
+				maxCost = max(maxCost, v.value)
+			}
+		}
+	}
+	costWidth := lineHeight * 4
 	showMarks := perRow > 0
 	showProfile := ui.profileShown()
 	profileWidth := lineHeight * 3
@@ -135,6 +148,9 @@ func (ui Style) columns(gtx layout.Context) codeColumns {
 	if showProfile && showAsm {
 		fixedWidth += profileWidth + pad/2
 	}
+	if showCost {
+		fixedWidth += costWidth + pad/2
+	}
 	if showProfile && ui.ShowSource {
 		fixedWidth += profileWidth + pad/2
 	}
@@ -153,6 +169,11 @@ func (ui Style) columns(gtx layout.Context) codeColumns {
 	if showProfile && showAsm {
 		profile = boundsWidth(x, profileWidth)
 		x += profileWidth + pad/2
+	}
+	cost := boundsWidth(x, 0)
+	if showCost {
+		cost = boundsWidth(x, costWidth)
+		x += costWidth + pad/2
 	}
 	jump := boundsWidth(x, jumpWidth)
 	if showAsm {
@@ -181,6 +202,8 @@ func (ui Style) columns(gtx layout.Context) codeColumns {
 		jumpStep:      jumpStep,
 		indentStep:    lineHeight / 2,
 		profile:       profile,
+		cost:          cost,
+		maxCost:       maxCost,
 		sourceProfile: sourceProfile,
 		jump:          jump,
 		asm:           asm,
@@ -291,4 +314,15 @@ func (c codeColumns) markWidth(m disasm.Mark) int {
 		}
 	}
 	return c.lineHeight * 3 / 4
+}
+
+// assemblyView treats the cost lane as part of the first visible listing.
+func (c codeColumns) assemblyView(x float32) View {
+	switch {
+	case c.asm.Contains(x) || c.cost.Contains(x) && c.asm.Width() > 0:
+		return ViewGoAsm
+	case c.native.Contains(x) || c.cost.Contains(x):
+		return ViewNativeAsm
+	}
+	return ViewNone
 }

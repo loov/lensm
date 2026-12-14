@@ -309,6 +309,8 @@ type Style struct {
 
 	// CPU selects the reference measurements for x86 instructions.
 	CPU string
+	// Cost chooses an optional instruction metric next to the profile.
+	Cost string
 
 	// Open receives a call target for the window to follow after layout.
 	Open     *disasm.FuncRef

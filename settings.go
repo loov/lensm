@@ -11,12 +11,14 @@ import (
 	"loov.dev/lensm/internal/asmhelp"
 	"loov.dev/lensm/internal/asmref"
 	"loov.dev/lensm/internal/atomicfile"
+	"loov.dev/lensm/internal/codeview"
 	"loov.dev/lensm/internal/comments"
 	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/syntax"
 )
 
 type AppSettings struct {
+	Cost          string `json:"cost,omitempty"`
 	CPU           string `json:"cpu"`
 	SyntaxStyle   string `json:"syntax_style"`
 	Dark          bool   `json:"dark,omitempty"`
@@ -159,6 +161,9 @@ func LoadAppSettings(path string) (AppSettings, error) {
 // the file and the in-memory settings never disagree.
 func (settings AppSettings) normalized() AppSettings {
 	defaults := DefaultAppSettings()
+	if codeview.CostIndex(settings.Cost) < 0 {
+		settings.Cost = defaults.Cost
+	}
 	if settings.CPU != defaults.CPU && !slices.Contains(asmref.CPUs(), settings.CPU) {
 		settings.CPU = defaults.CPU
 	}

@@ -38,7 +38,7 @@ func (ui Style) layoutHelp(gtx layout.Context, c codeColumns, hover codeHover) {
 		}
 		return
 	}
-	nativeHovered := ui.ShowNative && c.native.Contains(hover.position.X)
+	nativeHovered := c.assemblyView(hover.position.X) == ViewNativeAsm
 	help, ok := instructionHelp(ui.CPU, ui.Code.Arch, inst, nativeHovered)
 	if ok {
 		ui.layoutAssemblyHelp(gtx, help, ui.UI.hl.perf[hover.asmIndex], hover.position)
@@ -156,48 +156,58 @@ func uopsLabel(n int) string {
 	return strconv.Itoa(n) + " uops"
 }
 
-// layoutSelectionPerf pins a summary strip to the bottom of the assembly
-// columns while assembly lines are selected: instruction count, total uops,
-// and the cycle bracket for the block. The sum of reciprocal throughputs is
-// the lower bound (every instruction independent), the sum of latencies the
-// upper bound (one serial dependency chain); real code lands in between.
-func (ui Style) layoutSelectionPerf(gtx layout.Context, c codeColumns) {
+// Adding instruction timings cannot predict a block's runtime. Report
+// the encoded size, measured micro-ops and coverage instead.
+func (ui Style) selectionPerf() string {
 	if ui.Selection.View != ViewGoAsm && ui.Selection.View != ViewNativeAsm {
-		return
+		return ""
 	}
 	from, to, ok := ui.Selection.Range()
 	if !ok {
-		return
+		return ""
 	}
-	from = max(from, 0)
-	to = min(to, len(ui.Code.Insts)-1)
-
-	var instructions, uops, missing int
-	var parallel, serial float64
-	arch := ""
-	for i := from; i <= to; i++ {
-		if ui.Code.Insts[i].Text == "" {
+	var instructions, measured, uops, size, sized int
+	var cpu string
+	for i := max(from, 0); i <= min(to, len(ui.Code.Insts)-1); i++ {
+		ix := &ui.Code.Insts[i]
+		if ix.Text == "" {
 			continue
 		}
 		instructions++
-		p := ui.UI.hl.perf[i]
-		if !p.ok {
-			missing++
-			continue
+		if ix.Size > 0 {
+			size += ix.Size
+			sized++
 		}
-		arch = p.Arch
-		uops += p.Uops
-		parallel += p.TP
-		serial += p.SerialCycles()
+		if p := ui.hl.perf[i]; p.ok {
+			cpu = p.Arch
+			uops += p.Uops
+			measured++
+		}
 	}
-	if instructions == 0 || instructions == missing {
-		return
+	if instructions == 0 || measured == 0 && sized != instructions {
+		return ""
 	}
+	text := "1 instruction"
+	if instructions > 1 {
+		text = fmt.Sprintf("%d instructions", instructions)
+	}
+	if sized == instructions {
+		text += fmt.Sprintf(" · %d B", size)
+	}
+	if measured > 0 {
+		text += fmt.Sprintf(" · %s (%s", uopsLabel(uops), cpu)
+		if measured < instructions {
+			text += fmt.Sprintf(", %d/%d measured", measured, instructions)
+		}
+		text += ")"
+	}
+	return text
+}
 
-	text := fmt.Sprintf("%d instructions · %s · ≈%.1f cycles parallel / ≈%.1f serial · %s",
-		instructions, uopsLabel(uops), parallel, serial, arch)
-	if missing > 0 {
-		text += fmt.Sprintf(" · %d no data", missing)
+func (ui Style) layoutSelectionPerf(gtx layout.Context, c codeColumns) {
+	text := ui.selectionPerf()
+	if text == "" {
+		return
 	}
 
 	left := int(c.asm.Min)
