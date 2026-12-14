@@ -114,6 +114,19 @@ even for instructions that use just one lane. Examples use illustrative
 values. The selected x86 CPU supplies reference measurements where
 available.
 
+### Compiler idioms
+
+Hover over an instruction in Go asm or Native to see what the compiler
+is doing. For example, hovering over either `TEST RAX, RAX` or the
+following `JE` shows that the pair branches when RAX is zero. Timings
+refer to the instruction under the pointer. Select an instruction to
+see the full explanation in the inspector.
+
+Lensm recognizes a subset of x86 and ARM64 patterns, including register
+clearing, scaled arithmetic on x86, zero tests and Go runtime helpers.
+The interpretation uses decoder register names in both views. The
+inspector lists flag changes separately.
+
 ## Loops
 
 On x86 and ARM64, open the Loops panel and click a row to select the

@@ -27,6 +27,8 @@ type inspected struct {
 	inst           *disasm.Inst
 	arch, function string
 	native         bool
+	idiom          *disasm.Idiom
+	sequence       string
 }
 
 type detail struct {
@@ -43,7 +45,8 @@ func (ui Style) inspected() inspected {
 		return inspected{}
 	}
 	native := ui.ShowNative && (!ui.ShowGo || ui.SelectedView == ViewNativeAsm) && ix.NativeText != "" && !ui.Code.Statements
-	return inspected{ix, ui.Code.Arch, ui.Code.Name, native}
+	m, sequence := ui.idiomAt(ui.SelectedAsm)
+	return inspected{inst: ix, arch: ui.Code.Arch, function: ui.Code.Name, native: native, idiom: m, sequence: sequence}
 }
 
 func (s *Inspector) Layout(gtx layout.Context, ui Style) layout.Dimensions {
@@ -108,6 +111,14 @@ func (sel inspected) details(cpu string) []detail {
 			rows = append(rows, detail{label, value, mono})
 		}
 	}
+	if m := sel.idiom; m != nil {
+		add(m.Title, m.Statement, true)
+		label := sel.sequence
+		if label == "" {
+			label = "How it works"
+		}
+		add(label, m.Explanation, false)
+	}
 	if sel.arch == "wasm" {
 		add("Stack before · top first", strings.Join(ix.Stack, "\n"), true)
 		add("Statement", ix.NativeText, true)
@@ -161,7 +172,9 @@ func (sel inspected) details(cpu string) []detail {
 		if e.Flow != "" {
 			add("Control flow", strings.TrimSpace(string(e.Flow)+" "+ix.Call), false)
 		}
-		add("Example", instructionExample(ix), false)
+		if sel.idiom == nil {
+			add("Example", instructionExample(ix), false)
+		}
 	} else {
 		add("Effects", "Register and memory effects are unavailable for this instruction.", false)
 	}

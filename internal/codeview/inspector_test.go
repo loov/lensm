@@ -14,6 +14,7 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget/material"
 
+	"loov.dev/lensm/internal/asmhelp"
 	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
 	"loov.dev/lensm/internal/syntax"
@@ -83,5 +84,70 @@ func TestInspectorFollowsSelection(t *testing.T) {
 	draw()
 	if len(s.rows) != 0 {
 		t.Fatal("stale instruction after reload")
+	}
+}
+
+func TestInspectorIdioms(t *testing.T) {
+	base := material.NewTheme()
+	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	code := &disasm.Code{Arch: "amd64", Insts: []disasm.Inst{
+		{PC: 1, Text: "TESTQ AX, AX", Mnemonic: "TEST", Effects: disasm.DecodeEffects("amd64", []byte{0x48, 0x85, 0xc0})},
+		{PC: 4, Text: "JE 0x10", Mnemonic: "JE", TargetPC: 16, Effects: disasm.DecodeEffects("amd64", []byte{0x74, 0x0a})},
+	}}
+	ui := Style{UI: &UI{Code: code}, ShowGo: true, Theme: gui.NewTheme(base, false)}
+	var s Inspector
+	var router input.Router
+	draw := func() {
+		gtx := layout.Context{Source: router.Source(), Ops: new(op.Ops), Now: time.Now(), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Constraints: layout.Exact(image.Pt(220, 600))}
+		s.Layout(gtx, ui)
+		router.Frame(gtx.Ops)
+	}
+	for _, row := range []int{0, 1} {
+		ui.SelectedAsm = row
+		draw()
+		if s.shown.idiom == nil || s.rows[1].value != "if RAX == 0 goto 0x10" {
+			t.Fatal(s.rows)
+		}
+	}
+	s.pin.Value = true
+	ui.Code = &disasm.Code{Arch: "amd64", Insts: []disasm.Inst{
+		{Text: "XORL AX, AX", NativeText: "xor %eax,%eax", Mnemonic: "XOR", Effects: disasm.DecodeEffects("amd64", []byte{0x31, 0xc0})},
+	}}
+	draw()
+	h, ok := ui.helpForRow(0, true)
+	if !ok || h.idiom != "Clear register" || h.statement != "EAX = 0" || h.instruction != "XOR %EAX,%EAX" || h.Explanation != "%eax := %eax ^ %eax" {
+		t.Fatalf("new function: %+v", h)
+	}
+	draw()
+	if s.rows[1].value != "if RAX == 0 goto 0x10" {
+		t.Fatal("hover replaced the pinned interpretation")
+	}
+}
+
+func TestHoverIdioms(t *testing.T) {
+	ui := Style{UI: &UI{SelectedAsm: 2, Code: &disasm.Code{Arch: "amd64", Insts: []disasm.Inst{
+		{Text: "TESTQ AX, AX", NativeText: "test %rax,%rax", Mnemonic: "TEST", Effects: disasm.DecodeEffects("amd64", []byte{0x48, 0x85, 0xc0})},
+		{Text: "JE 0x10", NativeText: "je 0x10", Mnemonic: "JE", TargetPC: 16, Effects: disasm.DecodeEffects("amd64", []byte{0x74, 0x0a})},
+		{Text: "RET", NativeText: "ret", Mnemonic: "RET", Effects: disasm.DecodeEffects("amd64", []byte{0xc3})},
+	}}}}
+	for _, native := range []bool{false, true} {
+		for _, row := range []int{0, 1} {
+			h, ok := ui.helpForRow(row, native)
+			if !ok || h.idiom != "Zero test · TEST + JE" || h.statement != "if RAX == 0 goto 0x10" || ui.SelectedAsm != 2 {
+				t.Errorf("row %d, native %t: %+v", row, native, h)
+			}
+			inst := ui.Insts[row]
+			want := inst.Text
+			if native {
+				want = formatNativeAsm(inst.NativeText)
+			}
+			original, _ := asmhelp.ForDecoded(ui.CPU, ui.Arch, inst, native)
+			if h.instruction != want || h.Description != original.Description || h.Explanation != original.Explanation {
+				t.Errorf("lost %q or its effect %q: %+v", want, original.Explanation, h)
+			}
+		}
+		if h, ok := ui.helpForRow(2, native); !ok || h.idiom != "" || h.Mnemonic != "RET" {
+			t.Errorf("ordinary help: %+v", h)
+		}
 	}
 }

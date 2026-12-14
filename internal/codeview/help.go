@@ -18,6 +18,31 @@ import (
 	"loov.dev/lensm/internal/gui"
 )
 
+type instructionHelp struct {
+	asmhelp.Help
+	instruction, idiom, statement string
+}
+
+func (ui Style) helpForRow(row int, native bool) (instructionHelp, bool) {
+	inst := ui.Insts[row]
+	h, ok := asmhelp.ForDecoded(ui.CPU, ui.Arch, inst, native)
+	m, sequence := ui.idiomAt(row)
+	if m == nil {
+		return instructionHelp{Help: h}, ok
+	}
+	// Keep the hovered instruction and its effect separate from the
+	// interpretation, which may describe more than one instruction.
+	text := inst.Text
+	if native {
+		text = formatNativeAsm(inst.NativeText)
+	}
+	title := m.Title
+	if sequence != "" {
+		title += " · " + sequence
+	}
+	return instructionHelp{Help: h, instruction: text, idiom: title, statement: m.Statement}, true
+}
+
 // layoutHelp draws the instruction help tooltip for the hovered assembly
 // line, when help is enabled and the user is not selecting or editing.
 func (ui Style) layoutHelp(gtx layout.Context, c codeColumns, hover codeHover) {
@@ -33,12 +58,12 @@ func (ui Style) layoutHelp(gtx layout.Context, c codeColumns, hover codeHover) {
 		if len(inst.Stack) > 0 {
 			op, _, _ := strings.Cut(inst.Text, " ")
 			help := asmhelp.Help{Mnemonic: op, Description: "the stack before it, top first", Explanation: strings.Join(inst.Stack, "\n")}
-			ui.layoutAssemblyHelp(gtx, help, instPerf{}, hover.position, bounds{})
+			ui.layoutAssemblyHelp(gtx, instructionHelp{Help: help}, instPerf{}, hover.position, bounds{})
 		}
 		return
 	}
 	nativeHovered := c.assemblyView(hover.position.X) == ViewNativeAsm
-	help, ok := asmhelp.ForDecoded(ui.CPU, ui.Code.Arch, inst, nativeHovered)
+	help, ok := ui.helpForRow(hover.asmIndex, nativeHovered)
 	if ok {
 		var avoid bounds
 		if ui.ShowDependencies {
@@ -51,7 +76,7 @@ func (ui Style) layoutHelp(gtx layout.Context, c codeColumns, hover codeHover) {
 	}
 }
 
-func (ui Style) layoutAssemblyHelp(gtx layout.Context, help asmhelp.Help, perf instPerf, position f32.Point, avoid bounds) {
+func (ui Style) layoutAssemblyHelp(gtx layout.Context, help instructionHelp, perf instPerf, position f32.Point, avoid bounds) {
 	maxWidth := gtx.Metric.Dp(460)
 	if maxWidth > gtx.Constraints.Max.X-16 {
 		maxWidth = max(0, gtx.Constraints.Max.X-16)
@@ -63,25 +88,48 @@ func (ui Style) layoutAssemblyHelp(gtx layout.Context, help asmhelp.Help, perf i
 	contentContext := gtx
 	contentContext.Constraints.Min = image.Point{}
 	contentContext.Constraints.Max = image.Pt(maxWidth, gtx.Metric.Dp(140))
+	if help.idiom != "" {
+		// Leave room for the timing rows when the interpretation wraps.
+		contentContext.Constraints.Max.Y = max(0, gtx.Constraints.Max.Y-8)
+	}
 	macro := op.Record(gtx.Ops)
 	dims := layout.UniformInset(8).Layout(contentContext, func(gtx layout.Context) layout.Dimensions {
 		children := []layout.FlexChild{
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				label := material.Body1(ui.Theme.Theme, help.Mnemonic+" — "+help.Description)
+				title := help.instruction
+				if title == "" {
+					title = help.Mnemonic
+				}
+				if help.Description != "" {
+					title += " — " + help.Description
+				}
+				label := material.Body1(ui.Theme.Theme, title)
 				label.Font.Weight = font.Bold
 				label.Color = ui.Theme.Colors.Text
 				label.TextSize = ui.TextHeight * 9 / 10
 				return label.Layout(gtx)
 			}),
 		}
-		if help.Explanation != "" {
-			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				label := material.Body1(ui.Theme.Theme, help.Explanation)
+		effect := func(text string) layout.FlexChild {
+			return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				label := material.Body1(ui.Theme.Theme, text)
 				label.Font.Typeface = gui.Monospace
 				label.Color = ui.Syntax.Plain
 				label.TextSize = ui.TextHeight * 9 / 10
 				return layout.Inset{Top: 5}.Layout(gtx, label.Layout)
-			}))
+			})
+		}
+		if help.Explanation != "" {
+			children = append(children, effect(help.Explanation))
+		}
+		if help.idiom != "" {
+			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				label := material.Body1(ui.Theme.Theme, help.idiom)
+				label.Font.Weight = font.SemiBold
+				label.Color = ui.Theme.Colors.Accent
+				label.TextSize = ui.TextHeight * 9 / 10
+				return layout.Inset{Top: 6}.Layout(gtx, label.Layout)
+			}), effect(help.statement))
 		}
 		ports := strings.Join(help.Ports, ", ")
 		if perf.ok {

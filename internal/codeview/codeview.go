@@ -5,6 +5,7 @@ import (
 
 	"image"
 	"slices"
+	"sort"
 	"strings"
 	"unicode/utf8"
 
@@ -32,6 +33,9 @@ type UI struct {
 
 	hl     highlightCache
 	inputs [][]disasm.Dependency
+
+	idiomCode *disasm.Code
+	idioms    []disasm.Idiom
 
 	mousePosition f32.Point
 	SelectedAsm   int
@@ -64,6 +68,27 @@ type UI struct {
 	// notePlaces caches where the shown notes go for noteKey.
 	notePlaces map[*disasm.Note]notePlace
 	noteKey    notePlaceKey
+}
+
+// The inspector and hover tooltip can run in either order. Scan once on
+// demand and match either row of a comparison and branch.
+func (ui *UI) idiomAt(row int) (*disasm.Idiom, string) {
+	if ui.Insts[row].Effects == nil {
+		return nil, ""
+	}
+	if ui.idiomCode != ui.Code {
+		ui.idiomCode = ui.Code
+		ui.idioms = disasm.Idioms(ui.Insts)
+	}
+	i := sort.Search(len(ui.idioms), func(i int) bool { return ui.idioms[i].Last >= row })
+	if i == len(ui.idioms) || ui.idioms[i].First > row {
+		return nil, ""
+	}
+	m := &ui.idioms[i]
+	if m.First == m.Last {
+		return m, ""
+	}
+	return m, ui.Insts[m.First].Mnemonic + " + " + ui.Insts[m.Last].Mnemonic
 }
 
 func (ui *UI) noteRows() noteLayout {
