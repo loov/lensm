@@ -40,6 +40,9 @@ type Profile struct {
 	// Diff says Funcs and Edges are the change from a base profile, see
 	// Minus; they can be negative.
 	Diff bool
+
+	// aliases maps local assembly names to the binary's qualified names.
+	aliases map[string]string
 }
 
 // Stack is the functions one sample was in, the one running first, and
@@ -133,6 +136,7 @@ func Load(path, sample string, lookup Lookup, nameAt NameAt) (*Profile, error) {
 		lo = max(lo, int64(loc.Address)-int64(addr)-int64(size)+1)
 		hi = min(hi, int64(loc.Address)-int64(addr))
 	}
+	prof := &Profile{Flat: map[uint64]int64{}, Type: types[value], Types: types}
 	var shift int64
 	physical := physical
 	if lookup != nil {
@@ -140,10 +144,10 @@ func Load(path, sample string, lookup Lookup, nameAt NameAt) (*Profile, error) {
 			return nil, fmt.Errorf("%s was not taken from this binary", path)
 		}
 		shift = pickShift(lo, hi)
-		physical = renamer(lookup, nameAt, shift)
+		prof.aliases = make(map[string]string)
+		physical = renamer(lookup, nameAt, shift, prof.aliases)
 	}
 
-	prof := &Profile{Flat: map[uint64]int64{}, Type: types[value], Types: types}
 	calls := map[uint64]int64{}
 	// A recursive stack passes a call more than once; each sample counts
 	// once for each.
@@ -193,7 +197,7 @@ func physical(loc *profile.Location) string {
 // address is the return address, which can be the next function's
 // entry after a call that doesn't return, so the address before it is
 // tried too; the name that ends in the profile's wins.
-func renamer(lookup Lookup, nameAt NameAt, shift int64) func(*profile.Location) string {
+func renamer(lookup Lookup, nameAt NameAt, shift int64, aliases map[string]string) func(*profile.Location) string {
 	names := map[*profile.Location]string{}
 	return func(loc *profile.Location) string {
 		if name, ok := names[loc]; ok {
@@ -204,6 +208,11 @@ func renamer(lookup Lookup, nameAt NameAt, shift int64) func(*profile.Location) 
 			pc := uint64(int64(loc.Address) - shift)
 			for _, at := range []uint64{pc, pc - 1} {
 				if n := nameAt(at); n == name || strings.HasSuffix(n, "."+name) {
+					if prev, ok := aliases[name]; ok && prev != n {
+						aliases[name] = "" // ambiguous without the original binary
+					} else {
+						aliases[name] = n
+					}
 					name = n
 					break
 				}
@@ -286,7 +295,15 @@ func (p *Profile) Minus(base *Profile) (*Profile, error) {
 	q := *p
 	q.Stacks = slices.Clip(slices.Clone(p.Stacks))
 	for _, s := range base.Stacks {
-		q.Stacks = append(q.Stacks, Stack{Funcs: s.Funcs, Value: -s.Value})
+		// The base can have different addresses. Reuse only names we resolved.
+		if len(p.aliases) > 0 {
+			s.Funcs = slices.Clone(s.Funcs)
+			for i, name := range s.Funcs {
+				s.Funcs[i] = cmp.Or(p.aliases[name], name)
+			}
+		}
+		s.Value = -s.Value
+		q.Stacks = append(q.Stacks, s)
 	}
 	q.Funcs, q.Edges = aggregate(q.Stacks)
 	q.Diff = true

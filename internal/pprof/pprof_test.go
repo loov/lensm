@@ -127,6 +127,26 @@ func main() {
 	if p.Funcs["internal/bytealg.cmpbody"].Flat == 0 || p.Funcs["cmpbody"] != (FuncSamples{}) {
 		t.Errorf("cmpbody %+v, internal/bytealg.cmpbody %+v", p.Funcs["cmpbody"], p.Funcs["internal/bytealg.cmpbody"])
 	}
+	// The comparison profile has no binary to qualify cmpbody with.
+	base, err := Load(prof, p.Type, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	diff, err := p.Minus(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, samples := range diff.Funcs {
+		if samples != (FuncSamples{}) {
+			t.Errorf("comparing profile to itself changed %s by %+v", name, samples)
+		}
+	}
+	for edge, v := range diff.Edges {
+		if v != 0 {
+			t.Errorf("comparing profile to itself changed %+v by %d", edge, v)
+		}
+	}
+
 	mainCode, err := disasm.FindFunc(file, "main.main").Load(disasm.Options{})
 	if err != nil {
 		t.Fatal(err)
