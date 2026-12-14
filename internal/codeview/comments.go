@@ -38,7 +38,8 @@ func (ui Style) sourceCoord(file string, line int) comments.Coord {
 type CommentEditor struct {
 	widget.Editor
 	key     string
-	initial string
+	initial string // original text, including line breaks
+	display string // initial text as shown by the single-line editor
 	stored  string
 }
 
@@ -113,14 +114,14 @@ func (ui Style) layoutInlineCommentEditor(gtx layout.Context, coord comments.Coo
 		e.key = row
 		e.stored = stored
 		e.SetText(stored)
-		e.initial = e.Text()
+		e.initial, e.display = stored, e.Text()
 	}
 
 	changed := false
 	for {
 		// Gio records SetText as an edit. Stop undo at the loaded text
 		// while leaving redo and ordinary edits to the editor.
-		if e.initial != "" && e.Text() == e.initial {
+		if e.display != "" && e.Text() == e.display {
 			for {
 				if _, ok := gtx.Event(key.Filter{Focus: &e.Editor, Name: "Z", Required: key.ModShortcut}); !ok {
 					break
@@ -138,7 +139,10 @@ func (ui Style) layoutInlineCommentEditor(gtx layout.Context, coord comments.Coo
 	}
 	if changed {
 		// SetText itself sends a change event, even without user input.
-		if text := e.Text(); !binding || text != e.initial {
+		if text := e.Text(); !binding || text != e.display {
+			if text == e.display {
+				text = e.initial
+			}
 			ui.SetComment(coord, text)
 			// The store trims spaces. Keep them in the editor while typing.
 			e.stored = strings.TrimSpace(text)

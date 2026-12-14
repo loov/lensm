@@ -243,6 +243,18 @@ func TestCommentUndoStopsAtSavedText(t *testing.T) {
 		t.Fatalf("redo after editing: %q", got)
 	}
 
+	if err := store.Set(c, "one\ntwo"); err != nil {
+		t.Fatal(err)
+	}
+	draw()
+	style.CommentEditor.Insert("new")
+	draw()
+	router.Queue(undo)
+	draw()
+	if got := store.Get(c); got != "one\ntwo" {
+		t.Fatalf("undo changed line breaks: %q", got)
+	}
+
 	// Clearing the panel and setting a comment over HTTP both change
 	// the store without moving the selection.
 	if err := store.SetBuffered(c, ""); err != nil {
