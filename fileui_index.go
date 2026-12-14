@@ -121,6 +121,9 @@ func (ui *FileUI) summaryValue(i, key int) uint64 {
 // marks first, to point at where to look.
 func (ui *FileUI) layoutSummaryPanel(gtx layout.Context) layout.Dimensions {
 	th := ui.Theme
+	if ui.File == nil {
+		return gui.PanelNote(th, "Open a binary to see its summary.")(gtx)
+	}
 	if i, ok := ui.SummarySelect.Update(gtx); ok {
 		ui.summaryKey = i
 	}

@@ -1,9 +1,12 @@
 package main
 
 import (
+	"image"
 	"path/filepath"
 	"testing"
 
+	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/widget/material"
 
 	"loov.dev/lensm/internal/codeview"
@@ -67,4 +70,10 @@ func TestSettingsReadOldSession(t *testing.T) {
 	if !ok || len(got.Tabs) != 2 || got.Active != "main.B" || s.OpenTabs != nil {
 		t.Errorf("sessions = %+v, open tabs %q", s.Sessions, s.OpenTabs)
 	}
+}
+
+func TestSummaryBeforeFirstLoad(t *testing.T) {
+	ui := FileUI{Theme: gui.NewTheme(material.NewTheme(), false), Panel: panelSummary}
+	gtx := layout.Context{Ops: new(op.Ops), Constraints: layout.Exact(image.Pt(240, 600))}
+	ui.layoutPanel(gtx)
 }
