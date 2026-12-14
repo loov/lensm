@@ -4,6 +4,8 @@ import (
 	"math/rand/v2"
 	"strings"
 	"testing"
+
+	"loov.dev/lensm/internal/disasm"
 )
 
 func TestDiff(t *testing.T) {
@@ -147,5 +149,28 @@ func TestDiffKeepsLargeConstants(t *testing.T) {
 	rows := Diff([]string{"i32.const 10000"}, []string{"i32.const 99999"})
 	if len(rows) != 2 || rows[0].Op == Same || rows[1].Op == Same {
 		t.Fatalf("changed constant compared equal: %v", rows)
+	}
+}
+
+func TestDiffInsts(t *testing.T) {
+	old := []disasm.Inst{{}, {Text: "branch r3, 0x10", TargetPC: 16, Call: "f"}}
+	for _, tc := range []struct {
+		text, call string
+		pc         uint64
+		same       bool
+	}{
+		{"branch r3, 0x0020 <f>", "f", 32, true},
+		{"branch r3, 0x10", "g", 16, false},
+		{"branch r4, 0x20", "f", 32, false},
+		{"branch r3, 0x20", "f", 48, false},
+	} {
+		rows := DiffInsts(old, []disasm.Inst{{Text: tc.text, TargetPC: tc.pc, Call: tc.call}})
+		if tc.same {
+			if len(rows) != 1 || rows[0] != (Row{Same, 1, 0}) {
+				t.Errorf("%+v: %v", tc, rows)
+			}
+		} else if len(rows) != 2 {
+			t.Errorf("%+v: %v", tc, rows)
+		}
 	}
 }

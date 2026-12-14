@@ -3,7 +3,10 @@ package asmdiff
 
 import (
 	"regexp"
+	"strconv"
 	"strings"
+
+	"loov.dev/lensm/internal/disasm"
 )
 
 // Op says what a row of a diff holds.
@@ -38,7 +41,10 @@ var (
 
 // Normalize ignores branch destinations and PC offsets that move between
 // builds. Numeric constants and digits in symbol names are significant.
-func Normalize(text string) string {
+func Normalize(text string) string { return key(disasm.Inst{Text: text}) }
+
+func key(ix disasm.Inst) string {
+	text := ix.Text
 	var target string
 	if before, symbol, ok := strings.Cut(text, " <"); ok && strings.HasSuffix(text, ">") {
 		// A symbol at its entry identifies a callee. Offsets into the
@@ -50,7 +56,24 @@ func Normalize(text string) string {
 	}
 	text = pcOffset.ReplaceAllString(text, "#")
 	text = relative.ReplaceAllString(text, ".#")
-	return address.ReplaceAllString(text, "$1#") + target
+	if ix.Call != "" {
+		target = " <" + ix.Call + ">"
+	}
+	if ix.TargetPC == 0 {
+		// Text-only listings lack the decoder's reference.
+		return address.ReplaceAllString(text, "$1#") + target
+	}
+	// The decoder identifies the address even for an unfamiliar opcode.
+	// Keep registers, bit numbers and unrelated immediate operands.
+	if i := strings.LastIndexAny(text, " ,\t"); i >= 0 {
+		operand := text[i+1:]
+		if strings.HasPrefix(operand, "0x") || strings.HasPrefix(operand, "0X") {
+			if pc, err := strconv.ParseUint(operand[2:], 16, 64); err == nil && pc == ix.TargetPC {
+				text = text[:i+1] + "#"
+			}
+		}
+	}
+	return text + target
 }
 
 // maxEdits bounds the work: the steps cost memory growing with the
@@ -79,6 +102,37 @@ func Diff(a, b []string) []Row {
 	for i, s := range b {
 		nb[i] = Normalize(s)
 	}
+	return align(na, nb)
+}
+
+// DiffInsts skips spacers but returns indices into the original listings.
+func DiffInsts(a, b []disasm.Inst) []Row {
+	keys := func(insts []disasm.Inst) ([]string, []int) {
+		texts := make([]string, 0, len(insts))
+		indices := make([]int, 0, len(insts))
+		for i, ix := range insts {
+			if ix.Text != "" {
+				texts = append(texts, key(ix))
+				indices = append(indices, i)
+			}
+		}
+		return texts, indices
+	}
+	na, ia := keys(a)
+	nb, ib := keys(b)
+	rows := align(na, nb)
+	for i, r := range rows {
+		if r.Old >= 0 {
+			rows[i].Old = ia[r.Old]
+		}
+		if r.New >= 0 {
+			rows[i].New = ib[r.New]
+		}
+	}
+	return rows
+}
+
+func align(na, nb []string) []Row {
 	n, m := len(na), len(nb)
 	offset := n + m + 1
 	v := make([]int, 2*offset+1)

@@ -23,12 +23,9 @@ type compareView struct {
 	Stop widget.Clickable
 	List widget.List
 
-	// code is what the diff is for; old and new are the instruction
-	// texts of the other build and of code.
-	code     *disasm.Code
-	old, new []string
-	rows     []asmdiff.Row
-	err      error
+	code, other *disasm.Code
+	rows        []asmdiff.Row
+	err         error
 }
 
 // setCompare compares with file, the binary at path, or stops for nil.
@@ -45,7 +42,7 @@ func (c *compareView) update(name string, code *disasm.Code, opts disasm.Options
 	if c.code == code {
 		return
 	}
-	c.code, c.old, c.new, c.rows, c.err = code, nil, nil, nil, nil
+	c.code, c.other, c.rows, c.err = code, nil, nil, nil
 	fn := disasm.FindFunc(c.file, name)
 	if fn == nil {
 		c.err = fmt.Errorf("%s is not in %s", name, filepath.Base(c.path))
@@ -56,19 +53,8 @@ func (c *compareView) update(name string, code *disasm.Code, opts disasm.Options
 		c.err = err
 		return
 	}
-	c.old, c.new = instTexts(other), instTexts(code)
-	c.rows = asmdiff.Diff(c.old, c.new)
-}
-
-// instTexts is the text of each instruction, without spacer rows.
-func instTexts(code *disasm.Code) []string {
-	var lines []string
-	for _, ix := range code.Insts {
-		if ix.Text != "" {
-			lines = append(lines, ix.Text)
-		}
-	}
-	return lines
+	c.other = other
+	c.rows = asmdiff.DiffInsts(other.Insts, code.Insts)
 }
 
 // layoutCompare draws the other build's instructions left and the open
@@ -115,10 +101,10 @@ func (ui *FileUI) layoutCompare(gtx layout.Context, tab *CodeTab) layout.Dimensi
 				r := c.rows[i]
 				var left, right string
 				if r.Old >= 0 {
-					left = c.old[r.Old]
+					left = c.other.Insts[r.Old].Text
 				}
 				if r.New >= 0 {
-					right = c.new[r.New]
+					right = c.code.Insts[r.New].Text
 				}
 				return layout.Flex{}.Layout(gtx,
 					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
