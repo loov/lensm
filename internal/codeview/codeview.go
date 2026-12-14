@@ -29,7 +29,9 @@ type UI struct {
 	asm scrollRegion
 	src scrollRegion
 
-	hl highlightCache
+	hl      highlightCache
+	inputs  [][]disasm.Dependency
+	outputs [][]string
 
 	mousePosition f32.Point
 	SelectedAsm   int
@@ -328,10 +330,11 @@ type Style struct {
 	Syntax        syntax.Palette
 
 	// ShowGo, ShowNative and ShowSource pick the columns to draw.
-	ShowGo     bool
-	ShowNative bool
-	ShowSource bool
-	ShowHelp   bool
+	ShowGo           bool
+	ShowNative       bool
+	ShowSource       bool
+	ShowHelp         bool
+	ShowDependencies bool
 	// SyncScroll scrolls the assembly and the source together.
 	SyncScroll bool
 	// Marks picks the run time cost marks to show next to the assembly.
@@ -359,7 +362,24 @@ func (ui Style) Layout(gtx layout.Context) layout.Dimensions {
 	} else if ui.hl.code != ui.Code && ui.SelectedView == ViewSource {
 		ui.SelectedFile = ui.includeSourceLine(ui.SelectedFile, ui.SelectedLine)
 	}
+	if ui.hl.code != ui.Code {
+		ui.inputs, ui.outputs = nil, nil
+	}
 	ui.UI.hl.update(ui.Code, ui.Syntax, ui.CPU)
+	if ui.ShowDependencies && (ui.ShowGo || ui.ShowNative) && disasm.SupportsEffects(ui.Arch) {
+		if ui.inputs == nil {
+			ui.traceDependencies()
+		}
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Rigid(ui.dependencyLegend),
+			layout.Flexed(1, ui.layoutCode),
+		)
+	}
+	ui.ShowDependencies = false
+	return ui.layoutCode(gtx)
+}
+
+func (ui Style) layoutCode(gtx layout.Context) layout.Dimensions {
 
 	paint.FillShape(gtx.Ops, ui.Theme.Colors.Background, clip.Rect{Max: gtx.Constraints.Max}.Op())
 	defer clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops).Pop()

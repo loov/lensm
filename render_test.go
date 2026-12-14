@@ -29,6 +29,7 @@ import (
 //
 //	go test -run TestRender . -render /tmp/out.png -render.path ./testdata/testprog -render.func main.dot
 var (
+	renderDeps        = flag.Bool("render.dependencies", false, "show dependencies of the selected instruction")
 	renderOut         = flag.String("render", "", "render the window to this PNG file")
 	renderCompare     = flag.String("render.compare", "", "binary to compare the open one with")
 	renderGraph       = flag.Bool("render.graph", false, "show the whole profile's graph")
@@ -91,6 +92,7 @@ func TestRender(t *testing.T) {
 	ui.graphSplit.Axis = layout.Horizontal
 	ui.graphSplit.Ratio = st.GraphRatio
 	ui.applySettings(st)
+	ui.ShowDependencies.Value = *renderDeps
 
 	panels := map[string]int{"functions": panelFunctions, "comments": panelComments, "history": panelHistory, "diagnostics": panelMarks, "callers": panelCallers, "summary": panelSummary, "graph": panelGraph}
 	panel, ok := panels[*renderPanel]

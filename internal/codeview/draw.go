@@ -136,6 +136,9 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 	last := min(len(ui.Code.Insts), first+viewHeight/lineHeight+2)
 	for i := first; i < last; i++ {
 		ix := ui.Code.Insts[i]
+		if ui.ShowDependencies && ui.SelectedAsm >= 0 && ui.SelectedAsm < len(ui.inputs) {
+			ui.drawDependency(gtx, c, i)
+		}
 		if ui.Selection.Contains(ViewGoAsm, i) {
 			paint.FillShape(gtx.Ops, ui.Theme.Colors.Selection, clip.Rect{
 				Min: image.Pt(int(asm.Min), i*lineHeight+int(ui.asm.Offset)),

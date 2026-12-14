@@ -120,6 +120,18 @@ the open function from both side by side. The instructions are aligned
 and the removed and added ones marked. Addresses and branch distances
 don't count as changes, since they shift whenever code moves.
 
+## Instruction dependencies
+
+Turn on Dependencies in the status bar and click a machine instruction
+or move with the arrow keys. Blue marks the earlier rows supplying its
+inputs. Green marks later rows that use its outputs. The strip names
+the registers and flags shared with those rows.
+
+The trace stays within one basic block on amd64, 386 and arm64.
+It follows address registers and stops at calls, jumps, branch targets
+and unrecognized instructions. It cannot tell whether two addresses
+refer to the same memory.
+
 ## MCP
 
 Run lensm as an MCP server over stdio:

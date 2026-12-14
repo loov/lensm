@@ -120,11 +120,12 @@ type FileUI struct {
 	ShowGoAsm     widget.Bool
 	ShowNativeAsm widget.Bool
 	// ShowDiagnostics shows the marks and notes, all of them at once.
-	ShowDiagnostics widget.Bool
-	ShowSource      widget.Bool
-	ShowAsmHelp     widget.Bool
-	HoverLinksOnly  widget.Bool
-	SyncScroll      widget.Bool
+	ShowDiagnostics  widget.Bool
+	ShowSource       widget.Bool
+	ShowAsmHelp      widget.Bool
+	ShowDependencies widget.Bool
+	HoverLinksOnly   widget.Bool
+	SyncScroll       widget.Bool
 	// SettingsDialog is the state of the settings dialog.
 	SettingsDialog settingsDialog
 	Comment        codeview.CommentEditor
@@ -851,19 +852,20 @@ func (ui *FileUI) layoutMain(gtx layout.Context, colors gui.UIColors) layout.Dim
 							OnComment:     ui.commentChanged,
 							CommentEditor: &ui.Comment,
 
-							Theme:          ui.Theme,
-							Syntax:         syntax.PaletteFor(ui.Settings.SyntaxStyle, codeview.SyntaxColors(colors)),
-							ShowGo:         ui.ShowGoAsm.Value,
-							ShowNative:     ui.ShowNativeAsm.Value,
-							ShowSource:     ui.ShowSource.Value,
-							ShowHelp:       ui.ShowAsmHelp.Value,
-							HoverLinksOnly: ui.HoverLinksOnly.Value,
-							SyncScroll:     ui.SyncScroll.Value,
-							Marks:          marks,
-							TextHeight:     ui.Theme.TextSize,
-							Profile:        profileFlat(ui.Profile),
-							ProfileTotal:   profileTotal(ui.Profile),
-							ProfileCalls:   profileCalls(ui.Profile),
+							Theme:            ui.Theme,
+							Syntax:           syntax.PaletteFor(ui.Settings.SyntaxStyle, codeview.SyntaxColors(colors)),
+							ShowGo:           ui.ShowGoAsm.Value,
+							ShowNative:       ui.ShowNativeAsm.Value,
+							ShowSource:       ui.ShowSource.Value,
+							ShowHelp:         ui.ShowAsmHelp.Value,
+							ShowDependencies: ui.ShowDependencies.Value,
+							HoverLinksOnly:   ui.HoverLinksOnly.Value,
+							SyncScroll:       ui.SyncScroll.Value,
+							Marks:            marks,
+							TextHeight:       ui.Theme.TextSize,
+							Profile:          profileFlat(ui.Profile),
+							ProfileTotal:     profileTotal(ui.Profile),
+							ProfileCalls:     profileCalls(ui.Profile),
 						}.Layout(gtx)
 					}),
 				)
