@@ -266,7 +266,7 @@ func (e *Effects) armVector(a *Operand, replicate bool) (width, memoryBits int) 
 		read = lowBytes(bits) << (lane * bits / 8)
 		write = read
 	}
-	a.Register, a.registerCount = V0+Register(start), uint8(count)
+	a.Register, a.RegisterCount = V0+Register(start), uint8(count)
 	for j := 0; j < count; j++ {
 		reg := V0 + Register((start+j)%32)
 		e.touch(reg, when(a.Read, read), when(a.Write, write))

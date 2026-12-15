@@ -22,6 +22,8 @@ type LaneGroup struct {
 type LaneFlow struct {
 	Title, Caption  string
 	Inputs, Outputs []LaneGroup
+	BlockBytes      int  // consecutive register transfers, labeled by byte offset
+	RGB             bool // three interleaved streams
 }
 
 func laneGroup(name string, stream, n int) LaneGroup {
@@ -62,11 +64,14 @@ func (i Instruction) LaneFlow() LaneFlow {
 	a, op := e.Operands, i.Inst.Mnemonic
 	dst := a[0]
 	switch op {
-	case "LD2", "LD3", "LD4", "ST2", "ST3", "ST4":
-		if dst.LaneBits == 0 { // single-lane form
-			return LaneFlow{}
+	case "LD1", "LD2", "LD3", "LD4", "ST1", "ST2", "ST3", "ST4", "LD1R", "LD2R", "LD3R", "LD4R":
+		if dst.RegisterCount > 0 && dst.RegisterCount <= 4 && dst.Bits > 0 {
+			return structureFlow(dst, a[1], op, e.Store)
 		}
-		return structureFlow(dst, a[1], int(op[2]-'0'), e.Store)
+	case "LDP", "STP":
+		if len(a) == 3 && dst.Register >= disasm.V0 {
+			return blockFlow(a[2], e.Store, dst.Bits/8, laneName(dst), laneName(a[1]))
+		}
 	case "ZIP1", "ZIP2", "UZP1", "UZP2", "TRN1", "TRN2":
 		if len(a) == 3 && dst.LaneBits != 0 {
 			return pairFlow(a, op, int(dst.LaneBits), dst.Bits)
@@ -135,29 +140,80 @@ func (i Instruction) LaneFlow() LaneFlow {
 	return LaneFlow{}
 }
 
-func structureFlow(dst, addr disasm.Operand, count int, store bool) LaneFlow {
+func blockFlow(addr disasm.Operand, store bool, size int, names ...string) LaneFlow {
+	mem := laneGroup(laneName(addr), 0, len(names))
+	var regs []LaneGroup
+	for s, name := range names {
+		mem.Lanes[s] = Lane{s, 0}
+		regs = append(regs, laneGroup(name, s, 1))
+	}
+	f := LaneFlow{Title: "Load consecutive registers", BlockBytes: size, Inputs: []LaneGroup{mem}, Outputs: regs,
+		Caption: fmt.Sprintf("Byte offsets · %d bytes per register", size)}
+	if store {
+		f.Title = "Store consecutive registers"
+		f.Inputs, f.Outputs = f.Outputs, f.Inputs
+	}
+	return f
+}
+
+func structureFlow(dst, addr disasm.Operand, op string, store bool) LaneFlow {
+	count := int(dst.RegisterCount)
+	names := make([]string, count)
+	for s := range names {
+		r := disasm.V0 + (dst.Register-disasm.V0+disasm.Register(s))%32
+		names[s] = r.String()
+	}
+	if op[2] == '1' && count > 1 {
+		return blockFlow(addr, store, dst.Bits/8, names...)
+	}
 	bits := int(dst.LaneBits)
+	title := "Deinterleave"
+	if store {
+		title = "Interleave"
+	}
+	if count == 1 {
+		title = "Copy"
+	}
+	if bits == 0 {
+		bits = dst.Bits
+		_, index, _ := strings.Cut(dst.Text, "[")
+		for s := range names {
+			names[s] += "[" + index
+		}
+		title = "Transfer selected lanes"
+	}
+	replicate := strings.HasSuffix(op, "R")
+	if replicate {
+		title = "Broadcast"
+	}
 	total := dst.Bits / bits
 	n := min(total, 8/count)
 	mem := LaneGroup{Name: laneName(addr)}
 	var regs []LaneGroup
-	for s := range count {
-		r := disasm.V0 + (dst.Register-disasm.V0+disasm.Register(s))%32
-		regs = append(regs, laneGroup(r.String(), s, n))
+	for s, name := range names {
+		g := laneGroup(name, s, n)
+		if replicate {
+			for j := range g.Lanes {
+				g.Lanes[j].Index = 0
+			}
+		}
+		regs = append(regs, g)
 	}
-	for i := range n {
+	for j := range n {
 		for _, g := range regs {
-			mem.Lanes = append(mem.Lanes, g.Lanes[i])
+			mem.Lanes = append(mem.Lanes, g.Lanes[j])
+		}
+		if replicate {
+			break
 		}
 	}
-	f := LaneFlow{Title: "Deinterleave", Inputs: []LaneGroup{mem}, Outputs: regs}
+	f := LaneFlow{Title: title, Inputs: []LaneGroup{mem}, Outputs: regs, RGB: count == 3 && !replicate && dst.LaneBits != 0}
 	if store {
-		f.Title = "Interleave"
 		f.Inputs, f.Outputs = f.Outputs, f.Inputs
 	}
-	f.Caption = fmt.Sprintf("%d-bit lanes · %d groups", bits, total)
+	f.Caption = fmt.Sprintf("%d-bit lanes", bits)
 	if n < total {
-		f.Caption = fmt.Sprintf("%d-bit lanes · first %d of %d groups", bits, n, total)
+		f.Caption += fmt.Sprintf(" · first %d of %d per register", n, total)
 	}
 	return f
 }

@@ -211,8 +211,8 @@ func (e *Effects) ordered(set RegisterSet, write bool, yield func(Register) bool
 		if write && !op.Write || !write && !op.Read {
 			continue
 		}
-		if op.registerCount > 1 {
-			for j := range op.registerCount {
+		if op.RegisterCount > 1 {
+			for j := range op.RegisterCount {
 				if !emit(V0 + (op.Register-V0+Register(j))%32) {
 					return
 				}

@@ -83,7 +83,7 @@ type Address struct {
 
 type Operand struct {
 	Register      Register // first containing register for a register operand
-	registerCount uint8    // for ARM64 vector lists
+	RegisterCount uint8    // for ARM64 vector lists
 	LaneBits      uint8    // element width of a full ARM64 vector arrangement
 	Immediate     int64    // integer immediate before applying the operation width
 	Kind          OperandKind
@@ -94,7 +94,7 @@ type Operand struct {
 
 // IsScalarRegister excludes ARM64 vector arrangements and register lists.
 func (a Operand) IsScalarRegister() bool {
-	return a.Kind == OperandRegister && a.registerCount == 0 && a.Bits <= 64
+	return a.Kind == OperandRegister && a.RegisterCount == 0 && a.Bits <= 64
 }
 
 // The ARM64 decoder writes to a package-wide coverage array. objfile

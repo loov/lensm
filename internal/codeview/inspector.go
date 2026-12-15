@@ -236,7 +236,7 @@ func (sel inspected) details(cpu string) []detail {
 		}
 		if example := sel.WorkedExample(); example != "" {
 			add("Example", example, true)
-		} else if len(flow.Outputs) == 3 {
+		} else if flow.RGB && len(flow.Outputs) == 3 {
 			add("Example", fmt.Sprintf("For RGB pixels, %s takes red, %s green and %s blue. Each register gets every third element.", flow.Outputs[0].Name, flow.Outputs[1].Name, flow.Outputs[2].Name), false)
 		} else if sel.Idiom == nil && len(flow.Outputs) == 0 {
 			add("Example", instructionExample(ix), false)

@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 	"strconv"
+	"unicode/utf8"
 
 	"gioui.org/f32"
 	"gioui.org/font"
@@ -20,7 +21,7 @@ import (
 
 func layoutLaneFlow(gtx layout.Context, th *gui.Theme, flow *analysis.LaneFlow) layout.Dimensions {
 	heading := flow.Title
-	if max(len(flow.Inputs), len(flow.Outputs)) == 3 {
+	if flow.RGB {
 		heading += " · RGB example"
 	}
 	title := th.Muted(heading, 0.84)
@@ -55,7 +56,7 @@ func laneNames(gtx layout.Context, th *gui.Theme, groups []analysis.LaneGroup) l
 func drawLanes(gtx layout.Context, th *gui.Theme, flow *analysis.LaneFlow) layout.Dimensions {
 	streams := max(len(flow.Inputs), len(flow.Outputs))
 	letters := "ABCD"
-	if streams == 3 {
+	if flow.RGB {
 		letters = "RGB"
 	}
 	width := gtx.Constraints.Max.X
@@ -70,7 +71,7 @@ func drawLanes(gtx layout.Context, th *gui.Theme, flow *analysis.LaneFlow) layou
 		defer op.Offset(rect.Min).Push(gtx.Ops).Pop()
 		label := th.Label(value, 0.9)
 		if len(value) > 1 {
-			label.TextSize = min(label.TextSize, unit.Sp(float32(rect.Dx()-1)/(float32(len(value))*0.66*gtx.Metric.PxPerSp)))
+			label.TextSize = min(label.TextSize, unit.Sp(float32(rect.Dx()-1)/(float32(utf8.RuneCountInString(value))*0.66*gtx.Metric.PxPerSp)))
 		}
 		label.MaxLines = 1
 		local := gtx
@@ -89,7 +90,10 @@ func drawLanes(gtx layout.Context, th *gui.Theme, flow *analysis.LaneFlow) layou
 				end := left + (right-left)*(i+1)/len(group.Lanes)
 				id := lane.Stream
 				name := strconv.Itoa(lane.Index)
-				if streams > 1 {
+				if flow.BlockBytes > 0 {
+					start := lane.Stream * flow.BlockBytes
+					name = strconv.Itoa(start) + "–" + strconv.Itoa(start+flow.BlockBytes-1)
+				} else if streams > 1 {
 					name = letters[id:id+1] + name
 				} else {
 					id = lane.Index % len(palette)

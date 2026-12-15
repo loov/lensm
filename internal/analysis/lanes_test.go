@@ -38,6 +38,48 @@ func TestLaneFlow(t *testing.T) {
 	}
 }
 
+func TestConsecutiveVectors(t *testing.T) {
+	for _, tc := range []struct {
+		hex, op, addr string
+		size          int
+		regs          []string
+	}{
+		{"2060000c", "ST1", "[X1]", 8, []string{"V0", "V1", "V2"}},
+		{"7fa4df4c", "LD1", "[X3]", 16, []string{"V31", "V0"}},
+		{"3014c0ac", "LDP", "[X1]", 16, []string{"Q16", "Q5"}},
+	} {
+		ix := decodedRows(t, "arm64", tc.hex)[0]
+		ix.Mnemonic = tc.op
+		f := (Instruction{Arch: "arm64", Inst: &ix}).LaneFlow()
+		mem, regs := f.Inputs, f.Outputs
+		if tc.op == "ST1" {
+			mem, regs = regs, mem
+		}
+		if f.RGB || f.BlockBytes != tc.size || len(mem) != 1 || mem[0].Name != tc.addr || len(regs) != len(tc.regs) || len(mem[0].Lanes) != len(regs) {
+			t.Fatal(f)
+		}
+		for i, r := range regs {
+			if r.Name != tc.regs[i] || len(r.Lanes) != 1 || r.Lanes[0] != mem[0].Lanes[i] || r.Lanes[0].Stream != i {
+				t.Fatal(f)
+			}
+		}
+	}
+}
+
+func TestBroadcastLoad(t *testing.T) {
+	ix := decodedRows(t, "arm64", "efe5c64d")[0]
+	ix.Mnemonic = "LD3R"
+	f := (Instruction{Arch: "arm64", Inst: &ix}).LaneFlow()
+	if f.RGB || len(f.Inputs) != 1 || len(f.Inputs[0].Lanes) != 3 || len(f.Outputs) != 3 {
+		t.Fatal(f)
+	}
+	for i, reg := range f.Outputs {
+		if !slices.Equal(reg.Lanes, []Lane{{i, 0}, {i, 0}}) || reg.Lanes[0] != f.Inputs[0].Lanes[i] {
+			t.Fatal(f)
+		}
+	}
+}
+
 func TestDeinterleave(t *testing.T) {
 	ix := decodedRows(t, "arm64", "6b4b404c")[0]
 	ix.Mnemonic = "LD3"
@@ -64,6 +106,7 @@ func TestLaneAddresses(t *testing.T) {
 		{"amd64", "488944cbf0", "MOV", "RAX", "[RBX + 8 * RCX - 0x10]"},
 		{"amd64", "64488b00", "MOV", "FS:[RAX]", "RAX"},
 		{"amd64", "488b0508000000", "MOV", "[RIP + 0x8]", "RAX"},
+		{"arm64", "041cdf4d", "LD1", "[X0]", "V4[15]"},
 		{"arm64", "e00700f9", "STR", "X0", "[SP + 8]"},
 		{"arm64", "e00740f9", "LDR", "[SP + 8]", "X0"},
 	} {
