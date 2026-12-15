@@ -128,6 +128,19 @@ In the graphs, drag or scroll to pan and hold `Cmd` and scroll to zoom.
 In the flame graph, click a frame to zoom to it, double-click or
 `Cmd`-click to open its function, and press `Escape` to zoom out.
 
+To try a CPU profile, build and run the sample benchmarks from the
+repository root. Open the same binary in Lensm so the instruction
+addresses match the profile.
+
+```sh
+go test -c -o testprog_profile.exe ./testdata/testprog
+./testprog_profile.exe -test.bench=. -test.cpuprofile=testprog.pprof
+lensm -profile testprog.pprof -filter dot testprog_profile.exe
+```
+
+Use `-test.bench=BenchmarkDot` to sample just the dot product, or add
+`-test.benchtime=5s` for more samples per benchmark.
+
 ## Comparing builds
 
 Compare With in the menu loads another build of the program and shows

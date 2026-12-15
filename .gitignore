@@ -9,6 +9,7 @@ data/x86/
 
 # Test binary, built with `go test -c`
 *.test
+/testprog.pprof
 
 # Output of the go coverage tool, specifically when used with LiteIDE
 *.out
