@@ -215,7 +215,10 @@ func nameListItem(th *Theme, state *SelectList, item, value func(int) string) la
 								if pkg == "" {
 									return layout.Dimensions{}
 								}
-								gtx.Constraints.Max.X = max(gtx.Constraints.Max.X-gtx.Metric.Dp(64), 0)
+								if value != nil {
+									// A ranked row also needs room for the name and value.
+									gtx.Constraints.Max.X = max(gtx.Constraints.Max.X-gtx.Dp(64), 0)
+								}
 								label := th.Label(pkg, 0.92)
 								label.Color, label.MaxLines = muted, 1
 								return label.Layout(gtx)

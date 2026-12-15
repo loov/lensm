@@ -456,7 +456,6 @@ func (ui *FileUI) SetFile(file disasm.File) {
 	ui.LoadError = nil
 	ui.Funcs.SetItems(file.Funcs())
 	ui.funcOrder = functionOrder{}
-	ui.Funcs.Value = nil
 	ui.QuickOpen.SetItems(file.Funcs())
 	ui.Navigation.restore(ui.File, session, reload, ui.Funcs.SelectedItem)
 	if previous != nil {

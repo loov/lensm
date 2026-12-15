@@ -213,8 +213,10 @@ func (ui *FileUI) layoutFunctionsPanel(gtx layout.Context) layout.Dimensions {
 	ui.sortFunctions()
 	th := ui.Theme
 	sortBy := func(gtx layout.Context) layout.Dimensions {
-		ui.funcSort.Menu.MaxHeight = gtx.Constraints.Max.Y - gtx.Metric.Dp(60)
-		return ui.funcSort.Layout(gtx, th, keys, ui.funcSortKey)
+		ui.funcSort.Menu.MaxHeight = max(1, gtx.Constraints.Max.Y-gtx.Dp(60))
+		return layout.Inset{Left: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			return ui.funcSort.Layout(gtx, th, keys, ui.funcSortKey)
+		})
 	}
 	title := "SORT BY"
 	if gtx.Constraints.Max.X < gtx.Metric.Dp(150) {

@@ -396,23 +396,32 @@ func TestReloadMovesEntryWithoutVisit(t *testing.T) {
 	}
 }
 
-func TestCallsViews(t *testing.T) {
-	ui := FileUI{Theme: gui.NewTheme(material.NewTheme(), false), Panel: panelCalls}
+// drawForClicks draws a widget once, then sends a mouse click and
+// redraws it each time the returned function is called.
+func drawForClicks(size image.Point, w layout.Widget) func(f32.Point) {
 	var router input.Router
 	draw := func() {
-		gtx := layout.Context{Source: router.Source(), Ops: new(op.Ops), Now: time.Now(), Constraints: layout.Exact(image.Pt(240, 400))}
-		ui.layoutPanel(gtx)
+		gtx := layout.Context{Source: router.Source(), Ops: new(op.Ops), Now: time.Now(), Constraints: layout.Constraints{Max: size}}
+		w(gtx)
 		router.Frame(gtx.Ops)
 	}
 	draw()
+	return func(p f32.Point) {
+		router.Queue(pointer.Event{Source: pointer.Mouse, Kind: pointer.Press, Buttons: pointer.ButtonPrimary, Position: p},
+			pointer.Event{Source: pointer.Mouse, Kind: pointer.Release, Position: p})
+		draw()
+	}
+}
+
+func TestCallsViews(t *testing.T) {
+	ui := FileUI{Theme: gui.NewTheme(material.NewTheme(), false), Panel: panelCalls}
+	click := drawForClicks(image.Pt(240, 400), ui.layoutPanel)
 	for _, step := range []struct {
 		x     float32
 		graph bool
 	}{{210, true}, {210, true}, {145, false}} {
 		p := f32.Pt(step.x, 22)
-		router.Queue(pointer.Event{Source: pointer.Mouse, Kind: pointer.Press, Buttons: pointer.ButtonPrimary, Position: p},
-			pointer.Event{Source: pointer.Mouse, Kind: pointer.Release, Position: p})
-		draw()
+		click(p)
 		if ui.graphView.Value != step.graph || ui.callersView.Value == step.graph || ui.ShowGraph {
 			t.Fatalf("clicked at %v, callers %v, graph %v, whole profile %v", p, ui.callersView.Value, ui.graphView.Value, ui.ShowGraph)
 		}
@@ -426,19 +435,10 @@ func TestHistoryMenu(t *testing.T) {
 	defer ui.File.Close()
 	ui.openTab(funcs[1], false)
 	ui.openTab(funcs[2], false)
-	var router input.Router
-	draw := func() {
-		gtx := layout.Context{Source: router.Source(), Ops: new(op.Ops), Now: time.Now(), Constraints: layout.Constraints{Max: image.Pt(440, 320)}}
+	click := drawForClicks(image.Pt(440, 320), func(gtx layout.Context) layout.Dimensions {
 		ui.updateHistoryMenu(gtx)
-		ui.layoutHistoryMenu(gtx)
-		router.Frame(gtx.Ops)
-	}
-	click := func(p f32.Point) {
-		router.Queue(pointer.Event{Source: pointer.Mouse, Kind: pointer.Press, Buttons: pointer.ButtonPrimary, Position: p},
-			pointer.Event{Source: pointer.Mouse, Kind: pointer.Release, Position: p})
-		draw()
-	}
-	draw()
+		return ui.layoutHistoryMenu(gtx)
+	})
 	click(f32.Pt(10, 12))
 	if !ui.HistoryMenu.Open {
 		t.Fatal("history did not open")
@@ -451,5 +451,30 @@ func TestHistoryMenu(t *testing.T) {
 	ui.navigateForward()
 	if ui.activeTab().Func != funcs[2] {
 		t.Fatal("history lost the next visit")
+	}
+}
+
+func TestFunctionSortMenu(t *testing.T) {
+	funcs := []disasm.Func{navigationTestFunc("pkg.A"), navigationTestFunc("pkg.B")}
+	ui := FileUI{Theme: gui.NewTheme(material.NewTheme(), false), Funcs: gui.NewFilterList[disasm.Func]()}
+	ui.SetFile(navigationTestFile{funcs})
+	defer ui.File.Close()
+	ui.Index = &disasm.Index{Stats: []disasm.FuncStats{{Size: 10}, {Size: 20}}}
+	click := drawForClicks(image.Pt(220, 400), ui.layoutPanel)
+	click(f32.Pt(110, 22)) // Sort by
+	click(f32.Pt(110, 75)) // Size
+	if ui.funcSortKey != sortSize || ui.Funcs.Filtered[0] != funcs[1] || ui.Funcs.SelectedItem != funcs[0] {
+		t.Fatalf("sort %d, order %v, selection %v", ui.funcSortKey, ui.Funcs.Filtered, ui.Funcs.SelectedItem)
+	}
+}
+
+func TestPerformanceFilterControls(t *testing.T) {
+	ui := FileUI{Theme: gui.NewTheme(material.NewTheme(), false), Panel: panelPerformance}
+	click := drawForClicks(image.Pt(220, 500), ui.layoutPanel)
+	click(f32.Pt(185, 22)) // Filters
+	click(f32.Pt(24, 56))  // Marked instructions only
+	click(f32.Pt(185, 22))
+	if ui.showFilters || !ui.markedOnly.Value {
+		t.Fatal("collapsing filters lost the marked-only selection")
 	}
 }

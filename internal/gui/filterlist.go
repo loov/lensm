@@ -71,7 +71,8 @@ func (ui *FilterList[T]) SetItems(all []T) {
 	ui.All = all
 	// An invalid regexp keeps the last results only within the same file.
 	ui.Filtered = nil
-	ui.indices, ui.order = nil, nil
+	ui.indices, ui.order, ui.Value = nil, nil, nil
+	ui.List.Selected = -1
 	ui.matches = make([]bool, len(all))
 	var zero T
 	ui.SelectedItem = zero
@@ -199,15 +200,12 @@ func (ui *FilterList[T]) Layout(th *Theme, gtx layout.Context) layout.Dimensions
 			return layout.Inset{Left: 10, Right: 10, Bottom: 6}.Layout(gtx, th.ErrorLabel(ui.FilterError, 0.85).Layout)
 		}),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-			return ui.List.Layout(th, gtx, len(ui.Filtered),
-				nameListItem(th, &ui.List, func(index int) string {
-					return ui.Filtered[index].Name()
-				}, func(index int) string {
-					if ui.Value == nil {
-						return ""
-					}
-					return ui.Value(ui.indices[index])
-				}))
+			name := func(i int) string { return ui.Filtered[i].Name() }
+			var value func(int) string
+			if ui.Value != nil {
+				value = func(i int) string { return ui.Value(ui.indices[i]) }
+			}
+			return ui.List.Layout(th, gtx, len(ui.Filtered), nameListItem(th, &ui.List, name, value))
 		}),
 	)
 }
