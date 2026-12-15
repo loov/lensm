@@ -16,8 +16,10 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget/material"
 
+	"loov.dev/lensm/internal/analysis"
 	"loov.dev/lensm/internal/asmhelp"
 	"loov.dev/lensm/internal/comments"
+	"loov.dev/lensm/internal/cpucost"
 	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
 	"loov.dev/lensm/internal/syntax"
@@ -305,5 +307,20 @@ func TestRegisterDiagram(t *testing.T) {
 	draw()
 	if s.registers.index != 0 {
 		t.Fatal("kept previous register")
+	}
+}
+
+func TestCostExplanation(t *testing.T) {
+	m := analysis.Measurement{Known: true, Perf: cpucost.Perf{Latency: 9, HasLatency: true, Upper: true, TP: 3}}
+	ix := disasm.Inst{Mnemonic: "DIV"}
+	got := costExplanation(&ix, m)
+	for _, want := range []string{"upper bound", "divider", "3 cycles"} {
+		if !strings.Contains(got, want) {
+			t.Fatal(got)
+		}
+	}
+	m.HasLatency = false
+	if costExplanation(&ix, m) != "" {
+		t.Fatal("explained missing latency")
 	}
 }

@@ -213,6 +213,11 @@ func (sel inspected) details(cpu string) ([]detail, []disasm.Register) {
 	var diagram []disasm.Register
 	if e := ix.Effects; e != nil {
 		add("Dependencies · partial", e.Partial, false)
+		if example := sel.WorkedExample(); example != "" {
+			add("Example", example, true)
+		} else if sel.Idiom == nil {
+			add("Example", instructionExample(ix), false)
+		}
 		var operands []string
 		for _, operand := range e.Operands {
 			op := operand.Text
@@ -269,9 +274,7 @@ func (sel inspected) details(cpu string) ([]detail, []disasm.Register) {
 		if e.Flow != "" {
 			add("Control flow", strings.TrimSpace(string(e.Flow)+" "+ix.Call), false)
 		}
-		if sel.Idiom == nil {
-			add("Example", instructionExample(ix), false)
-		}
+
 	} else {
 		add("Effects", "Register and memory effects are unavailable for this instruction. Dependency tracking stops here.", false)
 	}
@@ -287,6 +290,7 @@ func (sel inspected) details(cpu string) ([]detail, []disasm.Register) {
 			lines = append(lines, fmt.Sprintf("Reciprocal throughput\n%g cycles/instruction", p.TP))
 		}
 		add("uops.info · "+p.Arch, strings.Join(lines, "\n"), false)
+		add("Reading the cost", costExplanation(ix, p), false)
 		add("Execution ports", p.Ports, true)
 	}
 	return rows, diagram
@@ -320,4 +324,26 @@ func instructionExample(ix *disasm.Inst) string {
 		return "Following a pointer reads the value at its address. If that value is another address, a second load may have to wait for it."
 	}
 	return ""
+}
+
+func costExplanation(ix *disasm.Inst, p analysis.Measurement) string {
+	if !p.HasLatency {
+		return ""
+	}
+	var lines []string
+	if p.Upper {
+		lines = append(lines, "The latency is a measured upper bound.")
+	}
+	switch {
+	case ix.Operation() == disasm.OpDivide:
+		lines = append(lines, "A dependent instruction waits for division to finish. The operands can affect how long the divider takes.")
+	case ix.Effects != nil && ix.Effects.Load && ix.Effects.Address != nil:
+		lines = append(lines, "The address must be ready before the load can supply a value. A cache miss can add more delay.")
+	case p.Latency == 0:
+		lines = append(lines, "This form adds no measured delay to the dependency chain. It still uses front-end capacity.")
+	}
+	if !p.NoTP && p.TP > 0 && float64(p.Latency) > p.TP {
+		lines = append(lines, fmt.Sprintf("Independent copies can overlap, averaging %g cycles each. A dependent chain has to wait for each result.", p.TP))
+	}
+	return strings.Join(lines, " ")
 }
