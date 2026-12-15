@@ -65,10 +65,7 @@ func (ui *FileUI) layoutCommentsPanel(gtx layout.Context) layout.Dimensions {
 			fn = disasm.FindFuncAt(ui.File, c.Function, c.PC)
 		}
 		if tab := ui.openTab(fn, false); tab != nil {
-			if c.View == comments.ViewSource {
-				ui.ShowSource.Value = true
-			}
-			tab.Code.Reveal(c)
+			ui.reveal(&tab.Code, c)
 			gtx.Execute(op.InvalidateCmd{})
 		}
 	}, ui.commentChanged)

@@ -194,15 +194,30 @@ func (ui *FileUI) performanceStyle() sidebar.PerformanceStyle {
 	}
 }
 
+func (ui *FileUI) assemblyView() comments.View {
+	if ui.ShowNativeAsm.Value && !ui.ShowGoAsm.Value {
+		return comments.ViewNativeAsm
+	}
+	return comments.ViewGoAsm
+}
+
+func (ui *FileUI) reveal(code *codeview.UI, c comments.Coord) {
+	column := &ui.ShowGoAsm
+	switch c.View {
+	case comments.ViewNativeAsm:
+		column = &ui.ShowNativeAsm
+	case comments.ViewSource:
+		column = &ui.ShowSource
+	}
+	if !column.Value {
+		ui.toggleColumn(column)
+	}
+	code.Reveal(c)
+}
+
 // A loop selects a range. A Performance result only reveals its row.
 func (ui *FileUI) revealAssembly(first, last int) {
-	if !ui.ShowGoAsm.Value && !ui.ShowNativeAsm.Value {
-		ui.toggleColumn(&ui.ShowGoAsm)
-	}
-	view := codeview.ViewGoAsm
-	if !ui.ShowGoAsm.Value {
-		view = codeview.ViewNativeAsm
-	}
+	view := ui.assemblyView()
 	code := ui.activeCode()
 	ix := code.Insts[first]
 	code.Selection.Clear()
@@ -210,7 +225,7 @@ func (ui *FileUI) revealAssembly(first, last int) {
 		code.Selection.Begin(view, first, false)
 		code.Selection.Extend(view, last)
 	}
-	code.Reveal(comments.Coord{View: view, PC: ix.PC, File: ix.File, Line: ix.Line})
+	ui.reveal(code, comments.Coord{View: view, PC: ix.PC, File: ix.File, Line: ix.Line})
 	ui.keepActiveTab()
 }
 

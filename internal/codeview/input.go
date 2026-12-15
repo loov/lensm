@@ -16,7 +16,6 @@ import (
 	"gioui.org/op"
 	"gioui.org/widget"
 
-	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
 )
 
@@ -195,17 +194,7 @@ func (ui Style) handleInput(gtx layout.Context, c codeColumns) (mouseClicked boo
 		}
 		switch keyEvent.Name {
 		case key.Name("A"):
-			view := ui.Selection.View
-			if view == ViewNone {
-				view = ViewGoAsm
-			}
-			lineCount := len(ui.Code.Insts)
-			if view == ViewSource {
-				lineCount = sourceRowCount(ui.Code, ui.noteRows())
-			}
-			if lineCount > 0 {
-				ui.Selection = TextSelection{View: view, Anchor: 0, Head: lineCount - 1, Active: true}
-			}
+			ui.selectAll()
 		case key.NameEscape:
 			if commentFocused {
 				gtx.Execute(key.FocusCmd{Tag: ui.UI})
@@ -273,17 +262,12 @@ func (ui Style) resolveHover(gtx layout.Context, c codeColumns, mouseClicked boo
 		activateClicked := mouseClicked && ui.SelectedAsm == highlightAsmIndex
 		ix := &ui.Code.Insts[highlightAsmIndex]
 		pin := false
-		callTargetHovered := ui.Open != nil &&
-			ix.Call != "" &&
-			c.asm.Contains(mousePosition.X) &&
-			(mousePosition.X <= float32(c.goCol.textLeft+c.goCol.codeWidth) ||
-				ui.Comments.Get(ui.asmCoord(ViewGoAsm, *ix)) == "") &&
-			ui.callTargetHit(gtx, *ix, c.goCol.textLeft+ix.Indent*c.indentStep, mousePosition.X)
+		callTargetHovered := ui.Open != nil && ix.Call != "" && ui.callTargetHit(gtx, c, view, highlightAsmIndex, mousePosition.X)
 		if callTargetHovered {
 			pointer.CursorPointer.Add(gtx.Ops)
 			if mouseClicked {
 				ui.SelectedAsm = highlightAsmIndex
-				ui.SelectedView = ViewGoAsm
+				ui.SelectedView = view
 				ui.SelectedFile = ""
 				ui.SelectedLine = 0
 				*ui.Open = ix.CallTarget()
@@ -327,22 +311,77 @@ func (ui Style) resolveHover(gtx layout.Context, c codeColumns, mouseClicked boo
 	}
 }
 
-func (ui Style) callTargetHit(gtx layout.Context, inst disasm.Inst, left int, x float32) bool {
-	if inst.Call == "" {
+func (ui Style) selectAll() {
+	view := ui.Selection.View
+	if !ui.Selection.Active {
+		view = ui.SelectedView
+	}
+	if view == ViewNone || view == ViewGoAsm && !ui.ShowGo || view == ViewNativeAsm && !ui.ShowNative || view == ViewSource && !ui.ShowSource {
+		switch {
+		case ui.ShowGo:
+			view = ViewGoAsm
+		case ui.ShowNative:
+			view = ViewNativeAsm
+		case ui.ShowSource:
+			view = ViewSource
+		default:
+			return
+		}
+	}
+	count := len(ui.Code.Insts)
+	if view == ViewSource {
+		count = sourceRowCount(ui.Code, ui.noteRows())
+	}
+	if count > 0 {
+		ui.Selection = TextSelection{View: view, Head: count - 1, Active: true}
+	}
+}
+
+func (ui Style) callTargetHit(gtx layout.Context, c codeColumns, view View, i int, x float32) bool {
+	ix := ui.Insts[i]
+	col, text, indent := c.goCol, ix.Text, ix.Indent*c.indentStep
+	f := font.Font{Typeface: gui.Monospace, Weight: font.Black, Style: font.Italic}
+	if view == ViewNativeAsm {
+		col, text, f.Style = c.nativeCol, ui.hl.nativeText[i], font.Regular
+		if !ui.Code.Statements {
+			indent = 0
+		}
+	} else if view != ViewGoAsm {
 		return false
 	}
-	start := strings.Index(inst.Text, inst.Call)
+	width := col.textWidth
+	if col.commentWidth > 0 && (ui.Comments.Get(ui.asmCoord(view, ix)) != "" || ui.CommentEditor != nil && ui.SelectedAsm == i && ui.SelectedView == view && gtx.Focused(&ui.CommentEditor.Editor)) {
+		width = col.codeWidth
+	}
+	if x >= float32(col.textLeft+width) {
+		return false
+	}
+	start, end := targetSpan(text, ix.Call)
 	if start < 0 {
 		return false
 	}
-	// A hovered call line is drawn bold and italic; measure with the
-	// same style, otherwise the hitbox drifts from the visible text
-	// whenever the fallback font is proportional.
-	f := font.Font{Typeface: gui.Monospace, Weight: font.Black, Style: font.Italic}
-	end := start + len(inst.Call)
-	targetLeft := left + ui.measureAsmTextWidth(gtx, f, inst.Text[:start])
-	targetRight := left + ui.measureAsmTextWidth(gtx, f, inst.Text[:end])
-	return float32(targetLeft) <= x && x <= float32(targetRight)
+	left := col.textLeft + indent
+	return float32(left+ui.measureAsmTextWidth(gtx, f, text[:start])) <= x && x < float32(left+ui.measureAsmTextWidth(gtx, f, text[:end]))
+}
+
+// A local assembly symbol may omit the package supplied by the linker.
+func targetSpan(text, name string) (int, int) {
+	if name == "" {
+		return -1, 0
+	}
+	if i := strings.Index(text, name); i >= 0 {
+		return i, i + len(name)
+	}
+	if i := strings.LastIndexByte(name, '.'); i >= 0 {
+		short := name[i+1:]
+		if j := strings.Index(text, short); short != "" && j >= 0 {
+			return j, j + len(short)
+		}
+	}
+	if i := strings.IndexByte(text, ' '); i >= 0 && !strings.Contains(text[i:], ",") {
+		return i + 1, len(text)
+	}
+	return -1, 0
 }
 
 func (ui Style) measureAsmTextWidth(gtx layout.Context, f font.Font, text string) int {

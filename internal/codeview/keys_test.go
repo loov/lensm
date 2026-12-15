@@ -2,6 +2,7 @@ package codeview
 
 import (
 	"image"
+	"strings"
 	"testing"
 	"time"
 
@@ -125,5 +126,32 @@ func TestNavigateSource(t *testing.T) {
 	style.navigate(gtx, c, key.NameTab, 0)
 	if state.SelectedView != ViewGoAsm || state.SelectedAsm != 0 {
 		t.Errorf("after Tab back: %q %d", state.SelectedView, state.SelectedAsm)
+	}
+}
+
+func TestSelectAllVisibleView(t *testing.T) {
+	ui := Style{UI: &UI{Code: &disasm.Code{Insts: []disasm.Inst{{Text: "GO", NativeText: "native"}}, Source: []disasm.Source{{File: "a.go", Blocks: []disasm.SourceBlock{{LineRange: disasm.LineRange{From: 1, To: 2}, Lines: []string{"source"}}}}}}}, ShowGo: true, ShowNative: true, ShowSource: true}
+	for view, want := range map[View]string{ViewNativeAsm: "NATIVE", ViewGoAsm: "GO", ViewSource: "source"} {
+		ui.SelectedView = view
+		ui.Selection.Clear()
+		ui.selectAll()
+		if got := ui.SelectedText(); !strings.Contains(got, want) {
+			t.Errorf("%s: %q", view, got)
+		}
+	}
+	ui.ShowGo = false
+	ui.ShowNative = false
+	ui.Selection.Begin(ViewGoAsm, 0, false)
+	ui.selectAll()
+	if ui.Selection.View != ViewSource {
+		t.Fatal(ui.Selection)
+	}
+}
+func TestLocalTarget(t *testing.T) {
+	for _, text := range []string{"JMP cmpbody(SB)", "JMP 0x401000 <cmpbody>"} {
+		start, end := targetSpan(text, "internal/bytealg.cmpbody")
+		if start < 0 || text[start:end] != "cmpbody" {
+			t.Fatal(text, start, end)
+		}
 	}
 }

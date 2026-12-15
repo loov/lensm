@@ -350,11 +350,7 @@ func (ui *FileUI) Layout(gtx layout.Context) {
 	if fn, ok := ui.QuickOpen.Update(gtx); ok {
 		tab := ui.openTab(fn, false)
 		if pc, ok := parseAddress(ui.QuickOpen.Editor.Text()); ok && tab != nil && fn == ui.findPC(pc) {
-			view := comments.ViewGoAsm
-			if !ui.ShowGoAsm.Value {
-				view = comments.ViewNativeAsm
-			}
-			tab.Code.Reveal(comments.Coord{View: view, PC: pc})
+			ui.reveal(&tab.Code, comments.Coord{View: ui.assemblyView(), PC: pc})
 		}
 		// The arrows step through the opened code at once.
 		if code := ui.activeCode(); code != nil {

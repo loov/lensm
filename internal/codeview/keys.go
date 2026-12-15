@@ -31,7 +31,7 @@ type rowNav struct {
 // asmNav steps through the instructions, past the spacer rows.
 func (ui Style) asmNav(gtx layout.Context, c codeColumns) rowNav {
 	view := ViewGoAsm
-	if ui.SelectedView == ViewNativeAsm || !ui.ShowGo {
+	if ui.SelectedView == ViewNativeAsm && ui.ShowNative || !ui.ShowGo {
 		view = ViewNativeAsm
 	}
 	current := ui.SelectedAsm

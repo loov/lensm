@@ -1,6 +1,8 @@
 package app
 
 import (
+	"loov.dev/lensm/internal/comments"
+
 	"strings"
 	"testing"
 
@@ -59,5 +61,20 @@ func TestLoopSelection(t *testing.T) {
 	p.Select(0)
 	if got := ui.activeCode().Selection; got.View != codeview.ViewGoAsm || got.Anchor != 0 || got.Head != 1 {
 		t.Fatal(got)
+	}
+}
+
+func TestRevealHiddenAssembly(t *testing.T) {
+	ui := FileUI{}
+	ui.ShowSource.Value = true
+	var code codeview.UI
+	ui.reveal(&code, comments.Coord{View: ui.assemblyView(), PC: 16})
+	if !ui.ShowGoAsm.Value || !ui.ShowSource.Value {
+		t.Fatal("address jump stayed hidden")
+	}
+	ui.ShowGoAsm.Value = false
+	ui.reveal(&code, comments.Coord{View: comments.ViewNativeAsm, PC: 16})
+	if !ui.ShowNativeAsm.Value || ui.ShowGoAsm.Value {
+		t.Fatal("native comment stayed hidden")
 	}
 }
