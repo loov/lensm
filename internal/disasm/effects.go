@@ -171,11 +171,12 @@ func x86Effects(in x86.Inst) *Effects {
 	op := in.Op.String()
 	e.X86.Opcode = in.Opcode
 	prefixes := 0
-	vectorPrefix := false
+	vectorPrefix, evex := false, false
 	for _, p := range in.Prefix {
 		// VEX and EVEX payload bytes can look like legacy prefixes.
 		if p == 0 || p.IsVEX() || p.IsEVEX() {
-			vectorPrefix = p.IsVEX() || p.IsEVEX()
+			evex = p.IsEVEX()
+			vectorPrefix = p.IsVEX() || evex
 			break
 		}
 		prefixes++
@@ -217,6 +218,8 @@ func x86Effects(in x86.Inst) *Effects {
 			e.access("CF", true, false)
 		}
 	case "CMP", "TEST", "UCOMISD", "UCOMISS", "COMISD", "COMISS", "VUCOMISD", "VUCOMISS", "VCOMISD", "VCOMISS", "PTEST", "VPTEST", "VTESTPS", "VTESTPD":
+		flags = true
+	case "KTESTB", "KTESTW", "KTESTD", "KTESTQ", "KORTESTB", "KORTESTW", "KORTESTD", "KORTESTQ":
 		flags = true
 	case "NOT", "BSWAP":
 		write = true
@@ -337,7 +340,7 @@ func x86Effects(in x86.Inst) *Effects {
 	}
 	// Masked EVEX writes may merge lanes from the old destination.
 	mask, hasMask := in.Args[1].(x86.Reg)
-	masked := hasMask && mask >= x86.K1 && mask <= x86.K7 && in.Args[2] != nil && vectorPrefix
+	masked := hasMask && mask >= x86.K1 && mask <= x86.K7 && in.Args[2] != nil && evex
 	if masked {
 		e.Partial = "The active lanes depend on the mask. Arrows show possible inputs."
 		if r, ok := in.Args[0].(x86.Reg); ok && r >= x86.X0 && r <= x86.Z31 && !in.Zeroing {

@@ -53,7 +53,8 @@ func ParseX86File(b *Builder, path string) error {
 			switch t.Name.Local {
 			case "instruction":
 				cur = &x86Inst{asm: attr(t, "asm"), summary: attr(t, "summary"), form: attr(t, "string")}
-				if attr(t, "mask") != "1" && (strings.Contains(cur.form, "XMM") || strings.Contains(cur.form, "YMM") || strings.Contains(cur.form, "ZMM")) {
+				vector := strings.Contains(cur.form, "XMM") || strings.Contains(cur.form, "YMM") || strings.Contains(cur.form, "ZMM")
+				if attr(t, "mask") != "1" && (vector || attr(t, "category") == "KMASK") {
 					cur.simd = attr(t, "iclass")
 				}
 			case "operand":

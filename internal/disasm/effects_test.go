@@ -71,6 +71,11 @@ func TestShiftCount(t *testing.T) {
 }
 
 func TestMaskedSIMD(t *testing.T) {
+	// KANDW K2, K1, K0 has two mask inputs, no conditional write.
+	e := DecodeEffects("amd64", []byte{0xc5, 0xf4, 0x41, 0xc2})
+	if e == nil || e.Partial != "" || strings.Join(e.Reads, " ") != "K1 K2" || strings.Join(e.Writes, " ") != "K0" {
+		t.Fatalf("mask arithmetic: %+v", e)
+	}
 	for _, tc := range []struct {
 		code  string
 		merge bool
