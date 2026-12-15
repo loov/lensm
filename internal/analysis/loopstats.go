@@ -1,8 +1,6 @@
 package analysis
 
 import (
-	"slices"
-
 	"loov.dev/lensm/internal/disasm"
 )
 
@@ -25,7 +23,7 @@ func LoopStatsFor(insts []disasm.Inst, row disasm.LineRange) LoopStats {
 type LoopStats struct {
 	Instructions, Bytes, Known, Branches, Loads, Stores int
 	Marks                                               [len(disasm.Marks)]int
-	Carried                                             []string
+	Carried                                             disasm.RegisterSet
 	Linear, BoundsExit                                  bool
 }
 
@@ -33,9 +31,8 @@ type LoopStats struct {
 // the previous iteration. Only infer this on a single path around the loop.
 func inspectLoop(body []disasm.Inst) LoopStats {
 	st := LoopStats{Linear: true}
-	live := map[string]uint64{}
-	defined := map[string]uint64{}
-	invalid := map[string]bool{}
+	var live, defined [disasm.RegisterCount]disasm.ByteMask
+	var invalid disasm.RegisterSet
 	for i, ix := range body {
 		if ix.Text == "" {
 			continue
@@ -74,27 +71,27 @@ func inspectLoop(body []disasm.Inst) LoopStats {
 		case disasm.FlowCall, disasm.FlowReturn:
 			st.Linear = false
 		}
-		for _, reg := range e.Reads {
-			if !invalid[reg] {
+		for reg := range e.Reads.All {
+			if !invalid.Has(reg) {
 				live[reg] |= e.ReadMask(reg) &^ defined[reg]
 			}
 		}
-		for _, reg := range e.Writes {
+		for reg := range e.Writes.All {
 			defined[reg] |= e.WriteMask(reg)
-			delete(invalid, reg)
+			invalid.Remove(reg)
 		}
-		for _, reg := range e.Undefined {
-			invalid[reg] = true
-			delete(defined, reg)
+		for reg := range e.Undefined.All {
+			invalid.Add(reg)
+			defined[reg] = 0
 		}
 	}
 	if st.Linear {
 		for reg := range live {
 			if live[reg]&defined[reg] != 0 {
-				st.Carried = append(st.Carried, reg)
+				st.Carried.Add(disasm.Register(reg))
 			}
 		}
-		slices.Sort(st.Carried)
+
 	}
 	return st
 }

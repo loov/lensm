@@ -104,7 +104,7 @@ func Measure(cpu, arch string, ix disasm.Inst) (Perf, bool) {
 	enc := ix.Effects.X86
 	addr.same = enc.SameRegister
 	if a := ix.Effects.Address; a != nil {
-		addr.base, addr.index = a.Base != "", a.Index != ""
+		addr.base, addr.index = a.Base != disasm.NoRegister, a.Index != disasm.NoRegister
 	}
 	if enc.Locked {
 		canonical, mnemonic = "LOCK "+canonical, ""

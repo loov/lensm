@@ -52,7 +52,7 @@ func TestSelectionWithoutEffects(t *testing.T) {
 func TestIncompleteSelection(t *testing.T) {
 	for _, effects := range []*disasm.Effects{nil, disasm.DecodeEffects("amd64", []byte{0x48, 0xd3, 0xea})} {
 		code := &disasm.Code{Arch: "amd64", Insts: []disasm.Inst{
-			{Text: "MOVQ AX, DX", Effects: &disasm.Effects{Writes: []string{"RDX"}}},
+			{Text: "MOVQ AX, DX", Effects: &disasm.Effects{Writes: disasm.Registers(disasm.RDX)}},
 			{Text: "SHRQ CL, DX", Effects: effects},
 		}}
 		ui := Style{UI: &UI{Code: code}}

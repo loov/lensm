@@ -1,7 +1,6 @@
 package disasm
 
 import (
-	"slices"
 	"strings"
 	"sync"
 
@@ -38,7 +37,7 @@ func SupportsEffects(arch string) bool {
 
 // Effects describes architectural data flow. Reads and Writes include
 // implicit registers, address inputs and flags. Aliases use their full
-// register name. Operands keep the decoder's spelling and order.
+// register ID. Operands keep the decoder's spelling and order.
 type Effects struct {
 	// Zero means equal inputs cancel without a data dependency.
 	Zero bool
@@ -49,10 +48,10 @@ type Effects struct {
 	Condition     string // flag test for conditional x86 instructions
 	X86           X86Encoding
 	Operands      []Operand
-	Reads, Writes []string
+	Reads, Writes RegisterSet
 	parts         []registerPart
 	// Undefined flags stop a dependency without producing a usable value.
-	Undefined   []string
+	Undefined   RegisterSet
 	Load, Store bool
 	Flow        Flow
 	// Multiplier is nonzero for LEA of the form base + scale*base.
@@ -70,22 +69,28 @@ type X86Encoding struct {
 	DispBits     int
 }
 
-// Address retains the full register names used in Reads. Only fixed
+// Address retains the register IDs used in Reads. Only fixed
 // displacements have no index, segment, or writeback.
 type Address struct {
-	Base, Index, Segment string
+	Base, Index, Segment Register
 	Disp                 int64
 	Scale                uint8
 	Writeback, PostIndex bool
 }
 
 type Operand struct {
-	Register    string // full register containing this operand, if scalar
-	Immediate   int64  // integer immediate before applying the operation width
-	Kind        OperandKind
-	Text        string
-	Bits        int // zero when unspecified
-	Read, Write bool
+	Register      Register // first containing register for a register operand
+	registerCount uint8    // for ARM64 vector lists
+	Immediate     int64    // integer immediate before applying the operation width
+	Kind          OperandKind
+	Text          string
+	Bits          int // zero when unspecified
+	Read, Write   bool
+}
+
+// IsScalarRegister excludes ARM64 vector arrangements and register lists.
+func (a Operand) IsScalarRegister() bool {
+	return a.Kind == OperandRegister && a.registerCount == 0 && a.Bits <= 64
 }
 
 // The ARM64 decoder writes to a package-wide coverage array. objfile
@@ -130,54 +135,54 @@ func DecodeEffects(arch string, data []byte) *Effects {
 }
 
 // x86Reg returns the register containing r and the operand width.
-func x86Reg(r x86.Reg, mode int) (string, int) {
-	base := x86.RAX
+func x86Reg(r x86.Reg, mode int) (Register, int) {
+	base := RAX
 	if mode == 32 {
-		base = x86.EAX
+		base = EAX
 	}
 	switch {
 	case r >= x86.AL && r <= x86.BH:
-		return (base + (r-x86.AL)%4).String(), 8
+		return base + Register((r-x86.AL)%4), 8
 	case r >= x86.SPB && r <= x86.R15B:
-		return (base + 4 + (r - x86.SPB)).String(), 8
+		return base + 4 + Register(r-x86.SPB), 8
 	case r >= x86.AX && r <= x86.R15W:
-		return (base + (r - x86.AX)).String(), 16
+		return base + Register(r-x86.AX), 16
 	case r >= x86.EAX && r <= x86.R15L:
-		return (base + (r - x86.EAX)).String(), 32
+		return base + Register(r-x86.EAX), 32
 	case r >= x86.RAX && r <= x86.R15:
-		return r.String(), 64
+		return RAX + Register(r-x86.RAX), 64
 	case r >= x86.K0 && r <= x86.K7:
-		return r.String(), 64
+		return K0 + Register(r-x86.K0), 64
 	case r >= x86.X0 && r <= x86.X31:
-		return r.String(), 128
+		return X0 + Register(r-x86.X0), 128
 	case r >= x86.Y0 && r <= x86.Y31:
-		return (x86.X0 + (r - x86.Y0)).String(), 256
+		return X0 + Register(r-x86.Y0), 256
 	case r >= x86.Z0 && r <= x86.Z31:
-		return (x86.X0 + (r - x86.Z0)).String(), 512
+		return X0 + Register(r-x86.Z0), 512
 	}
-	return "", 0
+	return NoRegister, 0
 }
 
 var x86Conditions = map[string]struct {
 	test  string
-	flags []string
+	flags RegisterSet
 }{
-	"E":  {"ZF == 1", []string{"ZF"}},
-	"NE": {"ZF == 0", []string{"ZF"}},
-	"B":  {"CF == 1", []string{"CF"}},
-	"AE": {"CF == 0", []string{"CF"}},
-	"BE": {"CF == 1 or ZF == 1", []string{"CF", "ZF"}},
-	"A":  {"CF == 0 and ZF == 0", []string{"CF", "ZF"}},
-	"L":  {"SF != OF", []string{"SF", "OF"}},
-	"GE": {"SF == OF", []string{"SF", "OF"}},
-	"LE": {"ZF == 1 or SF != OF", []string{"ZF", "SF", "OF"}},
-	"G":  {"ZF == 0 and SF == OF", []string{"ZF", "SF", "OF"}},
-	"S":  {"SF == 1", []string{"SF"}},
-	"NS": {"SF == 0", []string{"SF"}},
-	"O":  {"OF == 1", []string{"OF"}},
-	"NO": {"OF == 0", []string{"OF"}},
-	"P":  {"PF == 1", []string{"PF"}},
-	"NP": {"PF == 0", []string{"PF"}},
+	"E":  {"ZF == 1", Registers(ZF)},
+	"NE": {"ZF == 0", Registers(ZF)},
+	"B":  {"CF == 1", Registers(CF)},
+	"AE": {"CF == 0", Registers(CF)},
+	"BE": {"CF == 1 or ZF == 1", Registers(CF, ZF)},
+	"A":  {"CF == 0 and ZF == 0", Registers(CF, ZF)},
+	"L":  {"SF != OF", Registers(SF, OF)},
+	"GE": {"SF == OF", Registers(SF, OF)},
+	"LE": {"ZF == 1 or SF != OF", Registers(ZF, SF, OF)},
+	"G":  {"ZF == 0 and SF == OF", Registers(ZF, SF, OF)},
+	"S":  {"SF == 1", Registers(SF)},
+	"NS": {"SF == 0", Registers(SF)},
+	"O":  {"OF == 1", Registers(OF)},
+	"NO": {"OF == 0", Registers(OF)},
+	"P":  {"PF == 1", Registers(PF)},
+	"NP": {"PF == 0", Registers(PF)},
 }
 
 func x86Effects(in x86.Inst) *Effects {
@@ -201,9 +206,9 @@ func x86Effects(in x86.Inst) *Effects {
 	// The first operand is the destination in Intel order.
 	read, write := true, false
 	flags := false
-	stack, acc, high := "RSP", "RAX", "RDX"
+	stack, acc, high := RSP, RAX, RDX
 	if in.Mode == 32 {
-		stack, acc, high = "ESP", "EAX", "EDX"
+		stack, acc, high = ESP, EAX, EDX
 	}
 	switch op {
 	case "NOP":
@@ -214,7 +219,7 @@ func x86Effects(in x86.Inst) *Effects {
 		write = true
 		flags = op == "XADD"
 	case "VZEROUPPER", "VZEROALL":
-		mask := allBytes
+		mask := AllBytes
 		if op == "VZEROUPPER" {
 			mask &^= lowBytes(128)
 		}
@@ -223,13 +228,13 @@ func x86Effects(in x86.Inst) *Effects {
 			last = x86.X7
 		}
 		for r := x86.X0; r <= last; r++ {
-			e.touch(r.String(), 0, mask)
+			e.touch(X0+Register(r-x86.X0), 0, mask)
 		}
 		return e
 	case "ADD", "SUB", "AND", "OR", "XOR", "ADC", "SBB", "INC", "DEC", "NEG", "SHL", "SHR", "SAR":
 		write, flags = true, true
 		if op == "ADC" || op == "SBB" {
-			e.access("CF", true, false)
+			e.access(CF, true, false)
 		}
 	case "CMP", "TEST", "UCOMISD", "UCOMISS", "COMISD", "COMISS", "VUCOMISD", "VUCOMISS", "VCOMISD", "VCOMISS", "PTEST", "VPTEST", "VTESTPS", "VTESTPD":
 		flags = true
@@ -237,14 +242,14 @@ func x86Effects(in x86.Inst) *Effects {
 		flags = true
 	case "BT", "BTS", "BTR", "BTC":
 		write = op != "BT"
-		e.Writes = []string{"CF"}
-		e.Undefined = []string{"OF", "SF", "AF", "PF"}
+		e.Writes = Registers(CF)
+		e.Undefined = Registers(OF, SF, AF, PF)
 	case "POPCNT":
 		read, write, flags = false, true, true
 	case "BSF", "BSR":
 		read, write = false, true
-		e.Writes = []string{"ZF"}
-		e.Undefined = []string{"CF", "OF", "SF", "AF", "PF"}
+		e.Writes = Registers(ZF)
+		e.Undefined = Registers(CF, OF, SF, AF, PF)
 		e.Partial = "The destination is undefined for a zero source."
 	case "CMPXCHG":
 		write, flags = true, true
@@ -252,19 +257,20 @@ func x86Effects(in x86.Inst) *Effects {
 		_, bits := x86Reg(src, in.Mode)
 		dest := lowBytes(bits)
 		if bits >= 32 {
-			dest = allBytes
+			dest = AllBytes
 		}
 		e.touch(acc, lowBytes(bits), dest)
 		e.Partial = "The comparison decides which destination changes."
 	case "NOT", "BSWAP":
 		write = true
 	case "IMUL", "MUL", "IDIV", "DIV":
-		e.Undefined = []string{"ZF", "SF", "PF", "AF"}
+		e.Undefined = Registers(ZF, SF, PF, AF)
 		div := op == "DIV" || op == "IDIV"
 		if div {
-			e.Undefined = append(e.Undefined, "CF", "OF")
+			e.Undefined.Add(CF)
+			e.Undefined.Add(OF)
 		} else {
-			e.Writes = []string{"CF", "OF"}
+			e.Writes = Registers(CF, OF)
 		}
 		if in.Args[1] == nil {
 			r, _ := in.Args[0].(x86.Reg)
@@ -281,7 +287,7 @@ func x86Effects(in x86.Inst) *Effects {
 			} else {
 				dest := lowBytes(bits)
 				if bits >= 32 {
-					dest = allBytes
+					dest = AllBytes
 				}
 				e.touch(acc, lowBytes(bits), dest)
 				e.touch(high, when(div, lowBytes(bits)), dest)
@@ -329,14 +335,16 @@ func x86Effects(in x86.Inst) *Effects {
 			return nil
 		}
 		e.Condition = condition.test
-		e.Reads = slices.Clone(condition.flags)
+		e.Reads = condition.flags
 	}
 	if flags {
-		e.Writes = append(e.Writes, "ZF", "SF", "PF")
+		e.Writes.Add(ZF)
+		e.Writes.Add(SF)
+		e.Writes.Add(PF)
 		switch op {
 		case "AND", "OR", "TEST", "XOR":
-			e.Undefined = []string{"AF"}
-			e.Writes = append(e.Writes, "OF")
+			e.Undefined = Registers(AF)
+			e.Writes.Add(OF)
 		case "SHL", "SHR", "SAR":
 			// A zero count leaves flags intact. With a variable
 			// count we cannot tell which instruction supplied them.
@@ -345,8 +353,8 @@ func x86Effects(in x86.Inst) *Effects {
 				// CL can be zero. The result still depends on the destination
 				// and count, but no flag has a definite producer.
 				e.Partial = "The shift count is unknown. Flag dependencies stop here."
-				e.Writes = nil
-				e.Undefined = []string{"CF", "OF", "ZF", "SF", "PF", "AF"}
+				e.Writes = RegisterSet{}
+				e.Undefined = Registers(CF, OF, ZF, SF, PF, AF)
 				flags = false
 				break
 			}
@@ -356,21 +364,22 @@ func x86Effects(in x86.Inst) *Effects {
 			}
 			n &= mask
 			if n == 0 {
-				e.Writes = nil
+				e.Writes = RegisterSet{}
 				flags = false
 				break
 			}
-			e.Undefined = []string{"AF"}
+			e.Undefined = Registers(AF)
 			if n == 1 {
-				e.Writes = append(e.Writes, "OF")
+				e.Writes.Add(OF)
 			} else {
-				e.Undefined = append(e.Undefined, "OF")
+				e.Undefined.Add(OF)
 			}
 		default:
-			e.Writes = append(e.Writes, "OF", "AF")
+			e.Writes.Add(OF)
+			e.Writes.Add(AF)
 		}
 		if flags && op != "INC" && op != "DEC" {
-			e.Writes = append(e.Writes, "CF")
+			e.Writes.Add(CF)
 		}
 	}
 	// Masked EVEX writes may merge lanes from the old destination.
@@ -402,11 +411,11 @@ func x86Effects(in x86.Inst) *Effects {
 		a := Operand{Text: arg.String(), Read: (i > 0 || read) && !e.Zero, Write: i == 0 && write || i == 1 && (op == "XCHG" || op == "XADD")}
 		switch v := arg.(type) {
 		case x86.Reg:
-			name, bits := x86Reg(v, in.Mode)
+			reg, bits := x86Reg(v, in.Mode)
 			if bits == 0 {
 				return nil
 			}
-			a.Kind, a.Bits, a.Register = OperandRegister, bits, name
+			a.Kind, a.Bits, a.Register = OperandRegister, bits, reg
 			readMask, writeMask := x86Masks(in, op, v, bits, i, vectorPrefix)
 			if readMask == 0 {
 				a.Read = false
@@ -414,7 +423,7 @@ func x86Effects(in x86.Inst) *Effects {
 			if width := laneBits[op]; width != 0 && bits <= 64 && width < bits && strings.Contains(op, "INSR") {
 				readMask = lowBytes(width)
 			}
-			e.touch(name, when(a.Read, readMask), when(a.Write, writeMask))
+			e.touch(reg, when(a.Read, readMask), when(a.Write, writeMask))
 		case x86.Mem:
 			// A SIB byte can encode a scale without an index.
 			if v.Index == 0 {
@@ -425,27 +434,15 @@ func x86Effects(in x86.Inst) *Effects {
 			if opcode := in.Opcode >> 24; opcode >= 0xa0 && opcode <= 0xa3 {
 				a.Kind = OperandOffset
 			}
-			for _, reg := range []x86.Reg{v.Base, v.Index, v.Segment} {
-				if reg == 0 || reg == x86.RIP || reg == x86.EIP {
-					continue
-				}
-				name, width := x86Reg(reg, in.Mode)
-				if name == "" {
-					name = reg.String()
-					width = 64
-				}
-				if width == 64 {
-					e.access(name, true, false)
-				} else {
-					e.touch(name, lowBytes(width), 0)
-				}
-			}
+			base, baseWidth := x86Reg(v.Base, in.Mode)
+			index, indexWidth := x86Reg(v.Index, in.Mode)
 			e.X86.PCRelative = v.Base == x86.RIP || v.Base == x86.EIP
-			base, _ := x86Reg(v.Base, in.Mode)
-			index, _ := x86Reg(v.Index, in.Mode)
 			e.Address = &Address{Base: base, Index: index, Disp: v.Disp, Scale: v.Scale}
-			if v.Segment != 0 {
-				e.Address.Segment = v.Segment.String()
+			e.touch(base, addressMask(baseWidth), 0)
+			e.touch(index, addressMask(indexWidth), 0)
+			if v.Segment >= x86.ES && v.Segment <= x86.GS {
+				e.Address.Segment = ES + Register(v.Segment-x86.ES)
+				e.access(e.Address.Segment, true, false)
 			}
 			if op == "LEA" {
 				if v.Index != 0 && v.Index == v.Base && v.Disp == 0 && in.AddrSize == in.DataSize {
@@ -501,4 +498,11 @@ func immediateBits(in x86.Inst) int {
 		return 0 // implicit shift by one
 	}
 	return min(in.DataSize, 32)
+}
+
+func addressMask(width int) ByteMask {
+	if width == 64 {
+		return AllBytes
+	}
+	return lowBytes(width)
 }

@@ -2,7 +2,7 @@ package disasm
 
 import (
 	"encoding/hex"
-	"slices"
+	"iter"
 	"strings"
 	"testing"
 )
@@ -47,7 +47,7 @@ func TestEffects(t *testing.T) {
 				t.Fatal(err)
 			}
 			e := DecodeEffects(tc.arch, b)
-			if e == nil || strings.Join(e.Reads, " ") != tc.reads || strings.Join(e.Writes, " ") != tc.writes || e.Load != tc.load || e.Store != tc.store || e.Flow != tc.flow {
+			if e == nil || formatRegisters(e.ReadRegisters) != tc.reads || formatRegisters(e.WriteRegisters) != tc.writes || e.Load != tc.load || e.Store != tc.store || e.Flow != tc.flow {
 				t.Fatalf("got %+v, want %+v", e, tc)
 			}
 		})
@@ -66,7 +66,7 @@ func TestShiftCount(t *testing.T) {
 	} {
 		b, _ := hex.DecodeString(tc.code)
 		e := DecodeEffects("amd64", b)
-		if e == nil || slices.Contains(e.Writes, "CF") != tc.carry {
+		if e == nil || e.Writes.Has(CF) != tc.carry {
 			t.Errorf("%s: %+v", tc.code, e)
 		}
 	}
@@ -75,7 +75,7 @@ func TestShiftCount(t *testing.T) {
 func TestMaskedSIMD(t *testing.T) {
 	// KANDW K2, K1, K0 has two mask inputs, no conditional write.
 	e := DecodeEffects("amd64", []byte{0xc5, 0xf4, 0x41, 0xc2})
-	if e == nil || e.Partial != "" || strings.Join(e.Reads, " ") != "K1 K2" || strings.Join(e.Writes, " ") != "K0" {
+	if e == nil || e.Partial != "" || formatRegisters(e.ReadRegisters) != "K1 K2" || formatRegisters(e.WriteRegisters) != "K0" {
 		t.Fatalf("mask arithmetic: %+v", e)
 	}
 	for _, tc := range []struct {
@@ -84,7 +84,7 @@ func TestMaskedSIMD(t *testing.T) {
 	}{{"62f17c4958ca", true}, {"62f17cc958ca", false}} {
 		b, _ := hex.DecodeString(tc.code)
 		e := DecodeEffects("amd64", b)
-		if e == nil || e.Partial == "" || !slices.Contains(e.Reads, "K1") || slices.Contains(e.Reads, "X1") != tc.merge {
+		if e == nil || e.Partial == "" || !e.Reads.Has(K0+1) || e.Reads.Has(X0+1) != tc.merge {
 			t.Fatalf("%s: %+v", tc.code, e)
 		}
 	}
@@ -109,7 +109,7 @@ func TestNEON(t *testing.T) {
 	} {
 		b, _ := hex.DecodeString(tc.code)
 		e := DecodeEffects("arm64", b)
-		if e == nil || strings.Join(e.Reads, " ") != tc.reads || strings.Join(e.Writes, " ") != tc.writes {
+		if e == nil || formatRegisters(e.ReadRegisters) != tc.reads || formatRegisters(e.WriteRegisters) != tc.writes {
 			t.Errorf("%s: %+v", tc.code, e)
 			continue
 		}
@@ -124,9 +124,9 @@ func TestDecodedAddresses(t *testing.T) {
 		arch, encoding string
 		want           Address
 	}{
-		{"amd64", "488d44cb08", Address{Base: "RBX", Index: "RCX", Scale: 8, Disp: 8}},
-		{"arm64", "fd7bbfa9", Address{Base: "SP", Writeback: true, Disp: -16}},
-		{"arm64", "fd7bc1a8", Address{Base: "SP", Writeback: true, PostIndex: true, Disp: 16}},
+		{"amd64", "488d44cb08", Address{Base: RBX, Index: RCX, Scale: 8, Disp: 8}},
+		{"arm64", "fd7bbfa9", Address{Base: SP, Writeback: true, Disp: -16}},
+		{"arm64", "fd7bc1a8", Address{Base: SP, Writeback: true, PostIndex: true, Disp: 16}},
 	} {
 		b, err := hex.DecodeString(tc.encoding)
 		if err != nil {
@@ -137,4 +137,12 @@ func TestDecodedAddresses(t *testing.T) {
 			t.Errorf("%s: %+v, want %+v", tc.encoding, e, tc.want)
 		}
 	}
+}
+
+func formatRegisters(each iter.Seq[Register]) string {
+	var names []string
+	for r := range each {
+		names = append(names, r.String())
+	}
+	return strings.Join(names, " ")
 }

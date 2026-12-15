@@ -7,31 +7,47 @@ import (
 	arm "golang.org/x/arch/arm64/arm64asm"
 )
 
-func armRegister(text string) (string, int) {
-	reg, _, _ := strings.Cut(text, ",")
-	switch reg[0] {
-	case 'W':
-		if reg == "WSP" {
-			return "SP", 32
-		}
-		return "X" + reg[1:], 32
-	case 'X':
-		return reg, 64
-	case 'S':
-		if reg == "SP" {
-			return reg, 64
-		}
-		return "V" + reg[1:], 32
-	case 'D':
-		return "V" + reg[1:], 64
-	case 'Q':
-		return "V" + reg[1:], 128
-	case 'H':
-		return "V" + reg[1:], 16
-	case 'B':
-		return "V" + reg[1:], 8
+func armRegister(r arm.Reg) (Register, int) {
+	switch {
+	case r == arm.WZR:
+		return NoRegister, 32
+	case r == arm.XZR:
+		return NoRegister, 64
+	case r <= arm.W30:
+		return X0 + Register(r-arm.W0), 32
+	case r <= arm.X30:
+		return X0 + Register(r-arm.X0), 64
+	case r >= arm.B0 && r <= arm.Q31:
+		return V0 + Register(r&31), 8 << ((r - arm.B0) / 32)
 	}
-	return reg, 0
+	return NoRegister, 0
+}
+
+func armBase(r arm.RegSP) Register {
+	if arm.Reg(r) == arm.SP || arm.Reg(r) == arm.WSP {
+		return SP
+	}
+	return X0 + Register(r&31)
+}
+
+func armOperand(arg arm.Arg, text string) (Register, int) {
+	switch r := arg.(type) {
+	case arm.Reg:
+		return armRegister(r)
+	case arm.RegSP:
+		if arm.Reg(r) <= arm.WSP {
+			return armBase(r), 32
+		}
+		return armBase(r), 64
+	case arm.RegExtshiftAmount:
+		// x/arch keeps the shifted register private.
+		name, _, _ := strings.Cut(text, ",")
+		if strings.HasPrefix(name, "W") {
+			return armName(name), 32
+		}
+		return armName(name), 64
+	}
+	return NoRegister, 0
 }
 
 func armEffects(in arm.Inst) *Effects {
@@ -59,11 +75,11 @@ func armEffects(in arm.Inst) *Effects {
 		destinations = 0
 	case "CMP", "CMN", "TST", "FCMP":
 		destinations = 0
-		e.access("NZCV", false, true)
+		e.access(NZCV, false, true)
 	case "ADDS", "SUBS", "ANDS", "NEGS":
-		e.access("NZCV", false, true)
+		e.access(NZCV, false, true)
 	case "CSEL", "CSET", "CSETM", "CSINC", "CSINV", "CSNEG", "FCSEL", "ADC", "SBC":
-		e.access("NZCV", true, false)
+		e.access(NZCV, true, false)
 	case "LDR", "LDUR", "LDRB", "LDRH", "LDRSB", "LDRSH", "LDRSW", "LDURB", "LDURH", "LDURSW", "LDAR", "LDARB", "LDARH", "LDXR", "LDXRB", "LDXRH", "LDAXR", "LDAXRB", "LDAXRH":
 		e.Load = true
 	case "LDP", "LDPSW", "LDXP", "LDAXP":
@@ -78,13 +94,13 @@ func armEffects(in arm.Inst) *Effects {
 	case "BL", "BLR":
 		e.Flow = FlowCall
 		destinations = 0
-		e.access("X30", false, true)
+		e.access(X0+30, false, true)
 	case "B", "BR":
 		e.Flow = FlowJump
 		destinations = 0
 		if _, ok := in.Args[0].(arm.Cond); ok {
 			e.Flow = FlowBranch
-			e.access("NZCV", true, false)
+			e.access(NZCV, true, false)
 		}
 	case "CBZ", "CBNZ", "TBZ", "TBNZ":
 		e.Flow = FlowBranch
@@ -93,7 +109,7 @@ func armEffects(in arm.Inst) *Effects {
 		e.Flow = FlowReturn
 		destinations = 0
 		if in.Args[0] == nil {
-			e.access("X30", true, false)
+			e.access(X0+30, true, false)
 		}
 	default:
 		return nil
@@ -108,32 +124,32 @@ func armEffects(in arm.Inst) *Effects {
 		a := Operand{Text: arg.String(), Read: !e.Zero && (i >= destinations || op == "MOVK" || accumulate), Write: i < destinations}
 		switch v := arg.(type) {
 		case arm.Reg, arm.RegSP, arm.RegExtshiftAmount:
-			name, bits := armRegister(a.Text)
+			reg, bits := armOperand(v, a.Text)
 			if bits == 0 {
 				return nil
 			}
-			a.Kind, a.Bits, a.Register = OperandRegister, bits, name
-			e.touch(name, when(a.Read, lowBytes(bits)), when(a.Write, allBytes))
+			a.Kind, a.Bits, a.Register = OperandRegister, bits, reg
+			e.touch(reg, when(a.Read, lowBytes(bits)), when(a.Write, AllBytes))
 		case arm.RegisterWithArrangement, arm.RegisterWithArrangementAndIndex:
 			// The immediate forms insert bits in the old destination.
 			if i == 0 && in.Args[2] == nil && (op == "ORR" || op == "BIC") {
 				a.Read = true
 			}
-			width, mem := e.armVector(a, strings.HasPrefix(op, "LD") && strings.HasSuffix(op, "R"))
+			width, mem := e.armVector(&a, strings.HasPrefix(op, "LD") && strings.HasSuffix(op, "R"))
 			if width == 0 {
 				return nil
 			}
 			a.Kind, a.Bits = OperandRegister, width
 			vectorMemoryBits = mem
 		case arm.MemImmediate:
-			addr := &Address{Base: v.Base.String(), Writeback: v.Mode != arm.AddrOffset, PostIndex: v.Mode == arm.AddrPostIndex || v.Mode == arm.AddrPostReg}
+			addr := &Address{Base: armBase(v.Base), Writeback: v.Mode != arm.AddrOffset, PostIndex: v.Mode == arm.AddrPostIndex || v.Mode == arm.AddrPostReg}
 			if v.Mode == arm.AddrPostReg {
 				_, reg, ok := strings.Cut(a.Text, "], ")
 				if !ok {
 					return nil
 				}
-				addr.Index = reg
-				e.access(reg, true, false)
+				addr.Index = armName(reg)
+				e.access(addr.Index, true, false)
 			}
 			a.Kind, a.Read, a.Write = OperandMemory, e.Load, e.Store
 
@@ -149,10 +165,10 @@ func armEffects(in arm.Inst) *Effects {
 			e.access(addr.Base, true, addr.Writeback)
 		case arm.MemExtend:
 			a.Kind, a.Read, a.Write = OperandMemory, e.Load, e.Store
-			e.access(v.Base.String(), true, false)
-			name, _ := armRegister(v.Index.String())
-			e.access(name, true, false)
-			e.Address = &Address{Base: v.Base.String(), Index: name}
+			e.access(armBase(v.Base), true, false)
+			index, _ := armRegister(v.Index)
+			e.access(index, true, false)
+			e.Address = &Address{Base: armBase(v.Base), Index: index}
 		case arm.Cond:
 			a.Kind = OperandCondition
 		case arm.PCRel:
@@ -198,7 +214,7 @@ func armEffects(in arm.Inst) *Effects {
 
 // x/arch keeps vector lists and lane indices private. Its decoder
 // spells them as V0.4S, {V0.4S-V3.4S}, {V31.B, V0.B}[1], etc.
-func (e *Effects) armVector(a Operand, replicate bool) (width, memoryBits int) {
+func (e *Effects) armVector(a *Operand, replicate bool) (width, memoryBits int) {
 	list, index, indexed := strings.Cut(a.Text, "[")
 	list = strings.Trim(list, "{}")
 	first, rest, span := strings.Cut(list, "-")
@@ -235,7 +251,7 @@ func (e *Effects) armVector(a Operand, replicate bool) (width, memoryBits int) {
 		}
 	}
 	width = lanes * bits
-	read, write := lowBytes(width), allBytes
+	read, write := lowBytes(width), AllBytes
 	if indexed {
 		lane, err := strconv.Atoi(strings.TrimSuffix(index, "]"))
 		if err != nil || lane < 0 || (lane+1)*bits > 128 {
@@ -244,9 +260,10 @@ func (e *Effects) armVector(a Operand, replicate bool) (width, memoryBits int) {
 		read = lowBytes(bits) << (lane * bits / 8)
 		write = read
 	}
+	a.Register, a.registerCount = V0+Register(start), uint8(count)
 	for j := 0; j < count; j++ {
-		name := "V" + strconv.Itoa((start+j)%32)
-		e.touch(name, when(a.Read, read), when(a.Write, write))
+		reg := V0 + Register((start+j)%32)
+		e.touch(reg, when(a.Read, read), when(a.Write, write))
 	}
 	if replicate {
 		return width, count * bits

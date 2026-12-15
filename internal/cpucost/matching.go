@@ -14,10 +14,10 @@ func leaForm(enc disasm.X86Encoding, addr *disasm.Address) string {
 	name := "LEA"
 	if enc.PCRelative {
 		name += "_R"
-	} else if addr != nil && addr.Base != "" {
+	} else if addr != nil && addr.Base != disasm.NoRegister {
 		name += "_B"
 	}
-	if addr != nil && addr.Index != "" {
+	if addr != nil && addr.Index != disasm.NoRegister {
 		name += "_I"
 		if addr.Scale > 1 {
 			name += "S"

@@ -51,8 +51,8 @@ func singleIdiom(ix disasm.Inst) Idiom {
 	}
 	switch ix.Mnemonic {
 	case "LEA":
-		if e.Multiplier > 1 && len(a) == 2 && len(e.Reads) == 1 {
-			return Idiom{Title: "Scaled arithmetic", Statement: fmt.Sprintf("%s = %s * %d", a[0].Text, e.Reads[0], e.Multiplier), Explanation: "The base and scaled index use the same register. This computes a small constant product without reading memory or changing flags."}
+		if e.Multiplier > 1 && len(a) == 2 && e.Address != nil && e.Reads == disasm.Registers(e.Address.Base) {
+			return Idiom{Title: "Scaled arithmetic", Statement: fmt.Sprintf("%s = %s * %d", a[0].Text, e.Address.Base, e.Multiplier), Explanation: "The base and scaled index use the same register. This computes a small constant product without reading memory or changing flags."}
 		}
 	case "CBZ", "CBNZ":
 		if len(a) == 2 && ix.TargetPC != 0 {

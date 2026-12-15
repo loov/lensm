@@ -6,9 +6,9 @@ import (
 
 // Dependency connects a register or flag read to the row that supplied it.
 type Dependency struct {
-	From int
-	Name string
-	Mask uint64 // bytes supplied by this writer
+	From     int
+	Register disasm.Register
+	Mask     disasm.ByteMask // bytes supplied by this writer
 }
 
 // Dependencies returns the known inputs of each row within its basic
@@ -25,42 +25,42 @@ func Dependencies(insts []disasm.Inst) [][]Dependency {
 	// Keep each writer while it still supplies at least one byte.
 	type writer struct {
 		row  int
-		mask uint64
+		mask disasm.ByteMask
 	}
-	last := map[string][]writer{}
+	var last [disasm.RegisterCount][]writer
 	for i, ix := range insts {
 		e := ix.Effects
 		if targets[i] || e == nil {
-			clear(last)
+			clear(last[:])
 		}
 		if e == nil {
 			continue
 		}
-		for _, name := range e.Reads {
-			wanted := e.ReadMask(name)
-			for _, w := range last[name] {
+		for reg := range e.ReadRegisters {
+			wanted := e.ReadMask(reg)
+			for _, w := range last[reg] {
 				if w.mask&wanted != 0 {
-					inputs[i] = append(inputs[i], Dependency{w.row, name, w.mask & wanted})
+					inputs[i] = append(inputs[i], Dependency{w.row, reg, w.mask & wanted})
 				}
 			}
 		}
-		for _, name := range e.Undefined {
-			delete(last, name)
+		for reg := range e.Undefined.All {
+			last[reg] = nil
 		}
-		for _, name := range e.Writes {
-			written := e.WriteMask(name)
-			keep := last[name][:0]
-			for _, w := range last[name] {
+		for reg := range e.Writes.All {
+			written := e.WriteMask(reg)
+			keep := last[reg][:0]
+			for _, w := range last[reg] {
 				w.mask &^= written
 				if w.mask != 0 {
 					keep = append(keep, w)
 				}
 			}
-			last[name] = append(keep, writer{i, written})
+			last[reg] = append(keep, writer{i, written})
 		}
 		// Call also links data symbols in the listing.
 		if e.Flow != "" {
-			clear(last)
+			clear(last[:])
 		}
 	}
 	return inputs

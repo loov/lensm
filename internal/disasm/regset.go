@@ -11,12 +11,12 @@ type Register uint8
 
 const (
 	NoRegister Register = iota
+	CF
+	OF
 	ZF
 	SF
 	PF
-	OF
 	AF
-	CF
 	NZCV
 	RAX
 	RCX
@@ -55,11 +55,10 @@ const (
 	RegisterCount = V0 + 32
 )
 
-// Keep the register banks in decoder order. Register names only enter
-// the analysis at display and syntax boundaries.
+// Keep the register banks in decoder order.
 var registerNames = func() [RegisterCount]string {
 	names := [RegisterCount]string{
-		"", "ZF", "SF", "PF", "OF", "AF", "CF", "NZCV",
+		"", "CF", "OF", "ZF", "SF", "PF", "AF", "NZCV",
 		"RAX", "RCX", "RDX", "RBX", "RSP", "RBP", "RSI", "RDI",
 		"R8", "R9", "R10", "R11", "R12", "R13", "R14", "R15",
 		"EAX", "ECX", "EDX", "EBX", "ESP", "EBP", "ESI", "EDI",
@@ -82,7 +81,7 @@ func (r Register) String() string {
 	return registerNames[r]
 }
 
-func (r Register) IsFlag() bool { return r >= ZF && r <= NZCV }
+func (r Register) IsFlag() bool { return r >= CF && r <= NZCV }
 
 // RegisterSet holds whole-register membership. Partial accesses use
 // a separate byte mask for each affected register.
@@ -95,6 +94,8 @@ func Registers(regs ...Register) RegisterSet {
 	}
 	return s
 }
+
+func (s RegisterSet) Empty() bool { return s == RegisterSet{} }
 
 func (s *RegisterSet) Add(r Register) {
 	switch {
@@ -125,5 +126,13 @@ func (s RegisterSet) All(yield func(Register) bool) {
 		if !yield(64 + Register(bits.TrailingZeros64(w))) {
 			return
 		}
+	}
+}
+
+func (s *RegisterSet) Remove(r Register) {
+	if r < 64 {
+		s.lo &^= 1 << r
+	} else {
+		s.hi &^= 1 << (r - 64)
 	}
 }

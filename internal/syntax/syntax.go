@@ -412,7 +412,7 @@ func isAsmRegister(word string) bool {
 		"IP", "EIP", "RIP", "FLAGS", "EFLAGS", "RFLAGS":
 		return true
 	}
-	return disasm.RegisterName("amd64", word) != "" || disasm.RegisterName("arm64", word) != ""
+	return disasm.ParseRegister("amd64", word) != disasm.NoRegister || disasm.ParseRegister("arm64", word) != disasm.NoRegister
 }
 
 func isAsmPunctuation(r rune) bool {

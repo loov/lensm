@@ -104,8 +104,13 @@ func carriedText(s analysis.LoopStats) string {
 	switch {
 	case !s.Linear:
 		return "Unknown across calls, internal branches or incomplete effects."
-	case len(s.Carried) > 0:
-		return strings.Join(s.Carried, ", ") + "\nRead before the next write on each pass."
+	case !s.Carried.Empty():
+		var names []string
+		for reg := range s.Carried.All {
+			names = append(names, reg.String())
+		}
+		slices.Sort(names)
+		return strings.Join(names, ", ") + "\nRead before the next write on each pass."
 	}
 	return "None found"
 }

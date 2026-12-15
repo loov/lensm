@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	all = ^uint64(0)
+	all = disasm.AllBytes
 	xmm = 0xffff
 	ymm = 0xffffffff
 )
@@ -34,7 +34,7 @@ func TestDependencies(t *testing.T) {
 		insts = append(insts, disasm.Inst{Effects: disasm.DecodeEffects("amd64", []byte(b))})
 	}
 	insts[4].RefOffset = 3
-	want := [][]Dependency{nil, {{0, "RAX", all}}, {{1, "RCX", all}, {0, "RAX", all}}, {{0, "RAX", all}}, {{2, "CF", all}}, nil, nil, nil, nil, nil, nil, nil}
+	want := [][]Dependency{nil, {{0, disasm.RAX, all}}, {{1, disasm.RCX, all}, {0, disasm.RAX, all}}, {{0, disasm.RAX, all}}, {{2, disasm.CF, all}}, nil, nil, nil, nil, nil, nil, nil}
 	if got := Dependencies(insts); !reflect.DeepEqual(got, want) {
 		t.Fatalf("inputs %v, want %v", got, want)
 	}
@@ -44,7 +44,7 @@ func TestDataSymbolAndWideShift(t *testing.T) {
 	rows := decodedRows(t, "amd64", "488b3500000000", "48c1ee20", "0f92c0", "4889f1")
 	rows[0].Call = "pkg.data"
 	inputs := Dependencies(rows)
-	for i, want := range []Dependency{{0, "RSI", all}, {1, "CF", all}, {1, "RSI", all}} {
+	for i, want := range []Dependency{{0, disasm.RSI, all}, {1, disasm.CF, all}, {1, disasm.RSI, all}} {
 		if !slices.Contains(inputs[i+1], want) {
 			t.Fatalf("missing %v in %v", want, inputs)
 		}
@@ -110,15 +110,15 @@ func TestSIMDInputs(t *testing.T) {
 		ops  []string
 		want [][]Dependency
 	}{
-		{"byte comparison", []string{"f30f6f06", "f30f6f0f", "660f74c8", "660fd7c1"}, [][]Dependency{nil, nil, {{1, "X1", xmm}, {0, "X0", xmm}}, {{2, "X1", xmm}}}},
-		{"packed add", []string{"0f1000", "0f58c1", "0f1101"}, [][]Dependency{nil, {{0, "X0", xmm}}, {{1, "X0", xmm}}}},
-		{"AVX2", []string{"c5fd6f00", "c5fdfec1", "c5fe7f01"}, [][]Dependency{nil, {{0, "X0", ymm}}, {{1, "X0", ymm}}}},
-		{"AVX512", []string{"62f1fe486f00", "62f17c4858c1", "62f1fe487f01"}, [][]Dependency{nil, {{0, "X0", all}}, {{1, "X0", all}}}},
-		{"mask producer", []string{"62f1fe486f00", "c5f892c8", "62f17c4958ca"}, [][]Dependency{nil, nil, {{1, "K1", all}, {0, "X0", all}}}},
-		{"unrelated integer", []string{"4889d8", "0f58c1", "0fb6c8"}, [][]Dependency{nil, nil, {{0, "RAX", 1}}}},
-		{"zero idiom", []string{"0f1000", "660fefc0", "660fd7c0"}, [][]Dependency{nil, nil, {{1, "X0", xmm}}}},
-		{"zero upper", []string{"c5fc1000", "c5f877", "0f1101", "c5fc1101"}, [][]Dependency{nil, nil, {{0, "X0", xmm}}, {{0, "X0", xmm}, {1, "X0", ymm &^ xmm}}}},
-		{"unknown shift count", []string{"4889d8", "48d3ea", "0fb6c8", "0f92c0"}, [][]Dependency{nil, nil, {{0, "RAX", 1}}, nil}},
+		{"byte comparison", []string{"f30f6f06", "f30f6f0f", "660f74c8", "660fd7c1"}, [][]Dependency{nil, nil, {{1, disasm.X0 + 1, xmm}, {0, disasm.X0, xmm}}, {{2, disasm.X0 + 1, xmm}}}},
+		{"packed add", []string{"0f1000", "0f58c1", "0f1101"}, [][]Dependency{nil, {{0, disasm.X0, xmm}}, {{1, disasm.X0, xmm}}}},
+		{"AVX2", []string{"c5fd6f00", "c5fdfec1", "c5fe7f01"}, [][]Dependency{nil, {{0, disasm.X0, ymm}}, {{1, disasm.X0, ymm}}}},
+		{"AVX512", []string{"62f1fe486f00", "62f17c4858c1", "62f1fe487f01"}, [][]Dependency{nil, {{0, disasm.X0, all}}, {{1, disasm.X0, all}}}},
+		{"mask producer", []string{"62f1fe486f00", "c5f892c8", "62f17c4958ca"}, [][]Dependency{nil, nil, {{1, disasm.K0 + 1, all}, {0, disasm.X0, all}}}},
+		{"unrelated integer", []string{"4889d8", "0f58c1", "0fb6c8"}, [][]Dependency{nil, nil, {{0, disasm.RAX, 1}}}},
+		{"zero idiom", []string{"0f1000", "660fefc0", "660fd7c0"}, [][]Dependency{nil, nil, {{1, disasm.X0, xmm}}}},
+		{"zero upper", []string{"c5fc1000", "c5f877", "0f1101", "c5fc1101"}, [][]Dependency{nil, nil, {{0, disasm.X0, xmm}}, {{0, disasm.X0, xmm}, {1, disasm.X0, ymm &^ xmm}}}},
+		{"unknown shift count", []string{"4889d8", "48d3ea", "0fb6c8", "0f92c0"}, [][]Dependency{nil, nil, {{0, disasm.RAX, 1}}, nil}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := Dependencies(decodedRows(t, "amd64", tc.ops...)); !reflect.DeepEqual(got, tc.want) {
@@ -131,13 +131,13 @@ func TestSIMDInputs(t *testing.T) {
 func TestNEONDependencies(t *testing.T) {
 	// Load four replicated words, compare V1 with V0, store V0..V3.
 	rows := decodedRows(t, "arm64", "40e9604d", "238c206e", "20209f4c")
-	want := [][]Dependency{nil, {{0, "V1", xmm}, {0, "V0", xmm}}, {{0, "V0", xmm}, {0, "V1", xmm}, {0, "V2", xmm}, {1, "V3", xmm}}}
+	want := [][]Dependency{nil, {{0, disasm.V0 + 1, xmm}, {0, disasm.V0, xmm}}, {{0, disasm.V0, xmm}, {0, disasm.V0 + 1, xmm}, {0, disasm.V0 + 2, xmm}, {1, disasm.V0 + 3, xmm}}}
 	if got := Dependencies(rows); !reflect.DeepEqual(got, want) {
 		t.Fatalf("inputs %v, want %v", got, want)
 	}
 	// Load Q0, replace D[1], then read D[0] and D[1].
 	rows = decodedRows(t, "arm64", "2000c03d", "201c184e", "023c084e", "033c184e")
-	want = [][]Dependency{nil, nil, {{0, "V0", 0xff}}, {{1, "V0", 0xff00}}}
+	want = [][]Dependency{nil, nil, {{0, disasm.V0, 0xff}}, {{1, disasm.V0, 0xff00}}}
 	if got := Dependencies(rows); !reflect.DeepEqual(got, want) {
 		t.Fatalf("lanes %v, want %v", got, want)
 	}
@@ -147,16 +147,16 @@ func TestCommonChains(t *testing.T) {
 	rows := decodedRows(t, "amd64", "660fd7c1", "f30fb8c8", "0fbae101", "0f92c2", "0fbcd9", "0fb11f")
 	links := Dependencies(rows)
 	for i, want := range map[int]string{1: "RAX", 2: "RCX", 3: "CF", 4: "RCX", 5: "RBX"} {
-		if !slices.ContainsFunc(links[i], func(d Dependency) bool { return d.Name == want }) {
+		if !slices.ContainsFunc(links[i], func(d Dependency) bool { return d.Register.String() == want }) {
 			t.Fatalf("missing %s at %d: %v", want, i, links)
 		}
 	}
-	if e := rows[5].Effects; !e.Load || !e.Store || !slices.Contains(e.Writes, "RAX") || !slices.Contains(e.Reads, "RAX") {
+	if e := rows[5].Effects; !e.Load || !e.Store || !e.Writes.Has(disasm.RAX) || !e.Reads.Has(disasm.RAX) {
 		t.Fatal(e)
 	}
 	rows = decodedRows(t, "arm64", "20fc5fc8", "20fc02c8", "42000035")
 	links = Dependencies(rows)
-	if !rows[0].Effects.Load || !rows[1].Effects.Store || rows[1].Effects.Operands[2].Bits != 64 || len(links[1]) != 1 || links[1][0].Name != "X0" || len(links[2]) != 1 || links[2][0].Name != "X2" {
+	if !rows[0].Effects.Load || !rows[1].Effects.Store || rows[1].Effects.Operands[2].Bits != 64 || len(links[1]) != 1 || links[1][0].Register != disasm.X0 || len(links[2]) != 1 || links[2][0].Register != disasm.X0+2 {
 		t.Fatal(rows[1].Effects, links)
 	}
 }

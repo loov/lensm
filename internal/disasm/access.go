@@ -1,7 +1,6 @@
 package disasm
 
 import (
-	"slices"
 	"strings"
 
 	x86 "golang.org/x/arch/x86/x86asm"
@@ -9,80 +8,88 @@ import (
 
 // A bit represents one byte, enough for a full ZMM register. Keep
 // whole-register accesses implicit, including flags and synthetic effects.
-const allBytes = ^uint64(0)
+type ByteMask uint64
 
-func lowBytes(bits int) uint64 { return uint64(1)<<(bits/8) - 1 }
+const AllBytes = ^ByteMask(0)
+
+func lowBytes(bits int) ByteMask { return ByteMask(1)<<(bits/8) - 1 }
 
 type registerPart struct {
-	name        string
-	read, write uint64
+	reg         Register
+	read, write ByteMask
 }
 
-// ReadMask returns the bytes consumed from a name in Reads.
-func (e *Effects) ReadMask(name string) uint64 {
+// ReadMask returns the bytes consumed from a register in Reads.
+func (e *Effects) ReadMask(reg Register) ByteMask {
+	if !e.Reads.Has(reg) {
+		return 0
+	}
 	for _, p := range e.parts {
-		if p.name == name {
+		if p.reg == reg {
 			return p.read
 		}
 	}
-	return allBytes
+	return AllBytes
 }
 
-// WriteMask returns the bytes defined or cleared for a name in Writes.
-func (e *Effects) WriteMask(name string) uint64 {
+// WriteMask returns the bytes defined or cleared for a register in Writes.
+func (e *Effects) WriteMask(reg Register) ByteMask {
+	if !e.Writes.Has(reg) {
+		return 0
+	}
 	for _, p := range e.parts {
-		if p.name == name {
+		if p.reg == reg {
 			return p.write
 		}
 	}
-	return allBytes
+	return AllBytes
 }
 
-func when(ok bool, mask uint64) uint64 {
+func when(ok bool, mask ByteMask) ByteMask {
 	if ok {
 		return mask
 	}
 	return 0
 }
 
-func (e *Effects) access(name string, read, write bool) {
-	e.touch(name, when(read, allBytes), when(write, allBytes))
+func (e *Effects) access(reg Register, read, write bool) {
+	e.touch(reg, when(read, AllBytes), when(write, AllBytes))
 }
 
 // Combine overlapping operands, including reads through an address.
-func (e *Effects) touch(name string, read, write uint64) {
-	if name == "" || name == "XZR" || name == "WZR" || read|write == 0 {
+func (e *Effects) touch(reg Register, read, write ByteMask) {
+	if reg == NoRegister || read|write == 0 {
 		return
 	}
-	hasRead, hasWrite := slices.Contains(e.Reads, name), slices.Contains(e.Writes, name)
-	if read != 0 && !hasRead {
-		e.Reads = append(e.Reads, name)
+	hasRead, hasWrite := e.Reads.Has(reg), e.Writes.Has(reg)
+	if read != 0 {
+		e.Reads.Add(reg)
 	}
-	if write != 0 && !hasWrite {
-		e.Writes = append(e.Writes, name)
+	if write != 0 {
+		e.Writes.Add(reg)
 	}
 	for i := range e.parts {
 		p := &e.parts[i]
-		if p.name == name {
+		if p.reg == reg {
 			p.read |= read
 			p.write |= write
 			return
 		}
 	}
 	if hasRead {
-		read = allBytes
+		read = AllBytes
 	}
 	if hasWrite {
-		write = allBytes
+		write = AllBytes
 	}
-	if read != 0 && read != allBytes || write != 0 && write != allBytes {
-		e.parts = append(e.parts, registerPart{name, read, write})
+	if read != 0 && read != AllBytes || write != 0 && write != AllBytes {
+		e.parts = append(e.parts, registerPart{reg, read, write})
 	}
 }
 
-func x86Masks(in x86.Inst, op string, reg x86.Reg, bits, i int, vectorPrefix bool) (read, write uint64) {
+func x86Masks(in x86.Inst, op string, reg x86.Reg, bits, i int, vectorPrefix bool) (read, write ByteMask) {
 	if bits == 64 {
-		return allBytes, allBytes
+		return AllBytes, AllBytes
 	}
 	read = lowBytes(bits)
 	if reg >= x86.AH && reg <= x86.BH {
@@ -94,7 +101,7 @@ func x86Masks(in x86.Inst, op string, reg x86.Reg, bits, i int, vectorPrefix boo
 	// A 32-bit integer write and VEX/EVEX destination writes clear
 	// higher bytes. Legacy SSE leaves the bytes above XMM intact.
 	if bits < 128 || vectorPrefix {
-		write = allBytes
+		write = AllBytes
 	} else {
 		write = read
 	}
@@ -151,4 +158,65 @@ var laneBits = map[string]int{
 	"PEXTRD": 32, "VPEXTRD": 32, "EXTRACTPS": 32, "VEXTRACTPS": 32, "PINSRD": 32, "VPINSRD": 32,
 	"PEXTRQ": 64, "VPEXTRQ": 64, "PINSRQ": 64, "VPINSRQ": 64,
 	"VEXTRACTF128": 128, "VEXTRACTI128": 128, "VINSERTF128": 128, "VINSERTI128": 128,
+}
+
+// ReadRegisters keeps operand order when several inputs supply equally
+// long paths. Inspect uses the same order as the dependency arrows.
+func (e *Effects) ReadRegisters(yield func(Register) bool) {
+	e.ordered(e.Reads, false, yield)
+}
+
+func (e *Effects) WriteRegisters(yield func(Register) bool) {
+	e.ordered(e.Writes, true, yield)
+}
+
+func (e *Effects) ordered(set RegisterSet, write bool, yield func(Register) bool) {
+	emit := func(r Register) bool {
+		if !set.Has(r) {
+			return true
+		}
+		set.Remove(r)
+		return yield(r)
+	}
+	// Arithmetic instructions list the result flags before carry.
+	if write && set.Has(ZF) {
+		for _, r := range [...]Register{ZF, SF, PF, OF, AF, CF} {
+			if !emit(r) {
+				return
+			}
+		}
+	}
+	for r := range set.All {
+		if !r.IsFlag() {
+			break
+		}
+		if !emit(r) {
+			return
+		}
+	}
+	if e.Flow == FlowCall && (!emit(RSP) || !emit(ESP)) {
+		return
+	}
+	for i := range e.Operands {
+		op := &e.Operands[i]
+		if op.Kind == OperandMemory && e.Address != nil {
+			a := e.Address
+			if !emit(a.Base) || !emit(a.Index) || !emit(a.Segment) {
+				return
+			}
+		}
+		if write && !op.Write || !write && !op.Read {
+			continue
+		}
+		if op.registerCount > 1 {
+			for j := range op.registerCount {
+				if !emit(V0 + (op.Register-V0+Register(j))%32) {
+					return
+				}
+			}
+		} else if !emit(op.Register) {
+			return
+		}
+	}
+	set.All(yield)
 }

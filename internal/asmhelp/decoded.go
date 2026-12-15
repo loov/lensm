@@ -73,7 +73,7 @@ func ForDecoded(cpu, arch string, ix disasm.Inst, native bool) (Help, bool) {
 		case "SBC":
 			h.Explanation = dst + " := " + x + " - " + y + " - (1 - C)"
 		default:
-			if op := operators[ix.Operation()]; op != "" && a[0].Register != "" {
+			if op := operators[ix.Operation()]; op != "" && a[0].IsScalarRegister() {
 				if reg, shift, found := strings.Cut(y, ", "); found {
 					y = "(" + reg + " " + shift + ")"
 				}
@@ -86,11 +86,11 @@ func ForDecoded(cpu, arch string, ix disasm.Inst, native bool) (Help, bool) {
 		if len(a) == 3 {
 			regs += ", " + a[1].Text
 		}
-		offset := addr.Index
-		if offset == "" {
+		base, offset := addr.Base.String(), addr.Index.String()
+		if addr.Index == disasm.NoRegister {
 			offset = strconv.FormatInt(addr.Disp, 10)
 		}
-		h.Explanation = accessEffect(regs, ix.Effects.Store, len(a) == 3, addr.Base, addNativeOffset(addr.Base, offset), !addr.PostIndex, addr.PostIndex)
+		h.Explanation = accessEffect(regs, ix.Effects.Store, len(a) == 3, base, addNativeOffset(base, offset), !addr.PostIndex, addr.PostIndex)
 	}
 	return h, ok
 }

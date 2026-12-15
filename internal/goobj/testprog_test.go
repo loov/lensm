@@ -100,10 +100,10 @@ func TestLoadCrossCompiledTestprog(t *testing.T) {
 func checkVectorDependencies(t *testing.T, file *File, arch string) {
 	t.Helper()
 	vector := regexp.MustCompile("(?i)%[xyz]mm[0-9]+")
-	prefix := "X"
+	first := disasm.X0
 	if arch == "arm64" {
 		vector = regexp.MustCompile("(?i)\\bv[0-9]+\\.")
-		prefix = "V"
+		first = disasm.V0
 	}
 	rows, edges := 0, 0
 	for _, fn := range file.Funcs() {
@@ -124,7 +124,7 @@ func checkVectorDependencies(t *testing.T, file *File, arch string) {
 				t.Errorf("%s: no effects for %s", fn.Name(), ix.NativeText)
 			}
 			for _, in := range inputs {
-				if strings.HasPrefix(in.Name, prefix) {
+				if in.Register >= first && in.Register < first+32 {
 					edges++
 				}
 			}

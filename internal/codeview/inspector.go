@@ -2,6 +2,7 @@ package codeview
 
 import (
 	"fmt"
+	"iter"
 	"slices"
 	"strings"
 
@@ -214,14 +215,13 @@ func (sel inspected) details(cpu string) []detail {
 		}
 		add("Operands · decoder order", strings.Join(operands, "\n"), true)
 		var flags []string
-		for i, names := range [][]string{e.Reads, e.Writes} {
+		for i, each := range []iter.Seq[disasm.Register]{e.ReadRegisters, e.WriteRegisters} {
 			var registers, bits []string
-			for _, name := range names {
-				switch name {
-				case "ZF", "SF", "OF", "CF", "AF", "PF", "NZCV":
-					bits = append(bits, name)
-				default:
-					registers = append(registers, name)
+			for reg := range each {
+				if reg.IsFlag() {
+					bits = append(bits, reg.String())
+				} else {
+					registers = append(registers, reg.String())
 				}
 			}
 			action := []string{"Reads", "Writes"}[i]
@@ -230,12 +230,16 @@ func (sel inspected) details(cpu string) []detail {
 				flags = append(flags, action+" "+strings.Join(bits, ", "))
 			}
 		}
-		if len(e.Undefined) > 0 {
+		if !e.Undefined.Empty() {
 			label := "Undefined "
 			if e.Partial != "" {
 				label = "Unknown "
 			}
-			flags = append(flags, label+strings.Join(e.Undefined, ", "))
+			var undefined []string
+			for reg := range e.Undefined.All {
+				undefined = append(undefined, reg.String())
+			}
+			flags = append(flags, label+strings.Join(undefined, ", "))
 		}
 		add("Condition flags", strings.Join(flags, "\n"), false)
 		memory := "No data access"

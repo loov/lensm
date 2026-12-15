@@ -10,9 +10,9 @@ import (
 
 func TestCriticalPath(t *testing.T) {
 	insts := []disasm.Inst{
-		{Effects: &disasm.Effects{Writes: []string{"A"}}},
-		{Effects: &disasm.Effects{Writes: []string{"B"}}},
-		{Effects: &disasm.Effects{Reads: []string{"A", "B"}}},
+		{Effects: &disasm.Effects{Writes: disasm.Registers(disasm.RAX)}},
+		{Effects: &disasm.Effects{Writes: disasm.Registers(disasm.RBX)}},
+		{Effects: &disasm.Effects{Reads: disasm.Registers(disasm.RAX, disasm.RBX)}},
 	}
 	inputs := Dependencies(insts)
 	perf := []Measurement{
@@ -53,7 +53,7 @@ func TestZeroIdiomBreaksCriticalPath(t *testing.T) {
 }
 
 func TestZeroLatencyPath(t *testing.T) {
-	insts := []disasm.Inst{{Effects: &disasm.Effects{Writes: []string{"A"}}}, {Effects: &disasm.Effects{Reads: []string{"A"}}}}
+	insts := []disasm.Inst{{Effects: &disasm.Effects{Writes: disasm.Registers(disasm.RAX)}}, {Effects: &disasm.Effects{Reads: disasm.Registers(disasm.RAX)}}}
 	perf := []Measurement{{cpucost.Perf{HasLatency: true}, true}, {cpucost.Perf{HasLatency: true}, true}}
 	for _, cycles := range []int{0, 1} {
 		perf[1].Latency = cycles

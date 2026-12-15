@@ -20,9 +20,9 @@ import (
 
 func TestDependenciesFollowHover(t *testing.T) {
 	insts := []disasm.Inst{
-		{Text: "MOVQ $1, CX", Effects: &disasm.Effects{Writes: []string{"RCX"}}},
-		{Text: "ADDQ CX, AX", Effects: &disasm.Effects{Reads: []string{"RCX"}, Writes: []string{"RAX"}}},
-		{Text: "MOVQ AX, BX", Effects: &disasm.Effects{Reads: []string{"RAX"}}},
+		{Text: "MOVQ $1, CX", Effects: &disasm.Effects{Writes: disasm.Registers(disasm.RCX)}},
+		{Text: "ADDQ CX, AX", Effects: &disasm.Effects{Reads: disasm.Registers(disasm.RCX), Writes: disasm.Registers(disasm.RAX)}},
+		{Text: "MOVQ AX, BX", Effects: &disasm.Effects{Reads: disasm.Registers(disasm.RAX)}},
 	}
 	ui := Style{UI: &UI{Code: &disasm.Code{Arch: "amd64", Insts: insts}, SelectedAsm: 2}, ShowDependencies: true}
 	c := codeColumns{asm: bounds{0, 120}, native: bounds{120, 240}, lineHeight: 16}
@@ -32,7 +32,7 @@ func TestDependenciesFollowHover(t *testing.T) {
 		return ui.dependencies(c, hover, 0, len(insts))
 	}
 	got := trace(50, 21)
-	if got.view != ViewGoAsm || len(got.edges) != 2 || got.edges[0].name != "RCX" || got.edges[1].name != "RAX" || ui.SelectedAsm != 2 {
+	if got.view != ViewGoAsm || len(got.edges) != 2 || got.edges[0].reg != disasm.RCX || got.edges[1].reg != disasm.RAX || ui.SelectedAsm != 2 {
 		t.Fatalf("hover changed selection or missed an edge: %+v", got)
 	}
 	if got := trace(140, 5); got.view != ViewNativeAsm || len(got.edges) != 1 || got.edges[0].to != 1 {
@@ -54,22 +54,23 @@ func TestDependenciesFollowHover(t *testing.T) {
 
 func TestDependencyAnchors(t *testing.T) {
 	for _, tc := range []struct {
-		arch          string
-		view          View
-		name, operand string
-		first         bool
+		arch    string
+		view    View
+		reg     disasm.Register
+		operand string
+		first   bool
 	}{
-		{"amd64", ViewGoAsm, "RCX", "CX", false},
-		{"386", ViewGoAsm, "ECX", "CL", false},
-		{"amd64", ViewNativeAsm, "RCX", "%ECX", false},
-		{"amd64", ViewNativeAsm, "R9", "%R9D", false},
-		{"amd64", ViewNativeAsm, "X2", "%YMM2", false},
-		{"arm64", ViewGoAsm, "X1", "R1", false},
-		{"arm64", ViewNativeAsm, "X1", "W1", true},
-		{"arm64", ViewNativeAsm, "V1", "D1", true},
+		{"amd64", ViewGoAsm, disasm.RCX, "CX", false},
+		{"386", ViewGoAsm, disasm.ECX, "CL", false},
+		{"amd64", ViewNativeAsm, disasm.RCX, "%ECX", false},
+		{"amd64", ViewNativeAsm, disasm.R9, "%R9D", false},
+		{"amd64", ViewNativeAsm, disasm.X0 + 2, "%YMM2", false},
+		{"arm64", ViewGoAsm, disasm.X0 + 1, "R1", false},
+		{"arm64", ViewNativeAsm, disasm.X0 + 1, "W1", true},
+		{"arm64", ViewNativeAsm, disasm.V0 + 1, "D1", true},
 	} {
 		t.Run(tc.operand, func(t *testing.T) {
-			trace := dependencyTrace{view: tc.view, edges: []dependencyEdge{{from: 0, to: 1, name: tc.name, mask: ^uint64(0)}, {from: 0, to: 1, name: "ZF"}}}
+			trace := dependencyTrace{view: tc.view, edges: []dependencyEdge{{from: 0, to: 1, reg: tc.reg, mask: disasm.AllBytes}, {from: 0, to: 1, reg: disasm.ZF}}}
 			op, a, b := image.Rect(0, 0, 40, 16), image.Rect(50, 0, 70, 16), image.Rect(90, 0, 110, 16)
 			for i := range 2 {
 				capture := trace.capture(tc.arch, tc.view, i)
