@@ -20,7 +20,6 @@ import (
 
 // LoopInfo describes one backward jump in the listing.
 type LoopInfo struct {
-	Carried      []analysis.LoopValue
 	Flat         int64
 	Tip          string
 	LimitingRows []int // relative to the header

@@ -10,8 +10,18 @@ func LoopStatsFor(insts []disasm.Inst, row disasm.LineRange) LoopStats {
 	return loopStatsFor(insts, row, nil)
 }
 
+// LoopStats returns read-only results for this loop and CPU.
 func (f *Function) LoopStats(cpu string, span disasm.LineRange) LoopStats {
-	return loopStatsFor(f.code.Insts, span, f.Costs(cpu)[span.From:span.To])
+	costs := f.Costs(cpu)
+	if stats, ok := f.loopStats[span]; ok {
+		return stats
+	}
+	if f.loopStats == nil {
+		f.loopStats = make(map[disasm.LineRange]LoopStats)
+	}
+	stats := loopStatsFor(f.code.Insts, span, costs[span.From:span.To])
+	f.loopStats[span] = stats
+	return stats
 }
 
 func loopStatsFor(insts []disasm.Inst, row disasm.LineRange, costs []Measurement) LoopStats {

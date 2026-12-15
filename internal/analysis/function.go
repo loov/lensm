@@ -12,16 +12,18 @@ import (
 // Function caches results for one immutable disassembly. It belongs to
 // its caller and is not shared between goroutines.
 type Function struct {
-	code    *disasm.Code
-	profile *pprof.Profile
-	samples Samples
-	loops   []disasm.LineRange
-	stats   *Stats
-	inputs  [][]Dependency
-	idioms  []Idiom
-	cpu     string
-	costs   []Measurement
-	hints   map[int]Hint
+	code      *disasm.Code
+	profile   *pprof.Profile
+	samples   Samples
+	loops     []disasm.LineRange
+	loopRows  []int
+	loopStats map[disasm.LineRange]LoopStats
+	stats     *Stats
+	inputs    [][]Dependency
+	idioms    []Idiom
+	cpu       string
+	costs     []Measurement
+	hints     map[int]Hint
 }
 
 func New(code *disasm.Code) *Function  { return &Function{code: code} }

@@ -33,7 +33,19 @@ func TestLoops(t *testing.T) {
 		{"self", []disasm.Inst{{PC: 8, RefPC: 8, Text: "JMP", Effects: &disasm.Effects{Flow: "jump"}}}, []disasm.LineRange{{From: 0, To: 1}}},
 		{"data address", []disasm.Inst{op, {RefOffset: -1, Effects: &disasm.Effects{Load: true}}}, nil},
 	} {
-		if got := Loops(test.code); !slices.Equal(got, test.want) {
+		f := New(&disasm.Code{Insts: test.code})
+		for row := range test.code {
+			var want disasm.LineRange
+			for _, span := range test.want {
+				if span.From <= row && row < span.To {
+					want = span
+				}
+			}
+			if got, ok := f.LoopAt(row); got != want || ok != (want.To != 0) {
+				t.Errorf("%s row %d got %+v %v, want %+v", test.name, row, got, ok, want)
+			}
+		}
+		if got := f.Loops(); !slices.Equal(got, test.want) {
 			t.Errorf("%s: got %v, want %v", test.name, got, test.want)
 		}
 	}

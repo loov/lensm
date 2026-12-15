@@ -90,9 +90,16 @@ func (ui LoopStyle) update() {
 func (p *Loops) inspect(i int) {
 	p.Current = i
 	p.details = layout.List{Axis: layout.Vertical}
-	p.stats = p.fn.LoopStats(p.cpu, p.rows[i].LineRange)
-	p.values = p.describe(p.rows[i].From, p.stats)
+	p.values = nil
 	p.Trace = nil
+}
+
+func (p *Loops) prepare() {
+	if p.values == nil {
+		span := p.rows[p.Current].LineRange
+		p.stats = p.fn.LoopStats(p.cpu, span)
+		p.values = p.describe(span.From, p.stats)
+	}
 }
 
 func loopSummary(s analysis.LoopStats) string {
@@ -189,12 +196,14 @@ func (ui LoopStyle) Info(header, branch int, details bool) codeview.LoopInfo {
 		return codeview.LoopInfo{Flat: row.Flat}
 	}
 	if row.Tip == "" {
+		if i == p.Current {
+			p.prepare()
+		}
 		stats, values := p.stats, p.values
 		if i != p.Current {
 			stats = p.fn.LoopStats(p.cpu, row.LineRange)
 			values = p.describe(header, stats)
 		}
-		row.Carried = stats.Carried
 		row.LimitingRows = stats.Throughput.LimitingRows
 		row.Tip = fmt.Sprintf("Loop at %#x\n%s%s\n\n%s\n\nLoop-carried values\n%s",
 			p.code.Insts[header].PC, p.share(*row), loopSummary(stats), throughputText(stats, values), carriedText(stats, values))
@@ -235,6 +244,7 @@ func (ui LoopStyle) Layout(gtx layout.Context) layout.Dimensions {
 			ui.Select(i)
 			gtx.Execute(op.InvalidateCmd{})
 		}
+		p.prepare()
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(gui.PanelNote(th, "Select a loop. Amber marks its estimated limit.")),
 			layout.Rigid(layout.Spacer{Height: 8}.Layout),

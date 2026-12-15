@@ -63,8 +63,11 @@ func TestCarriedLabelsFollowSyntax(t *testing.T) {
 		if native {
 			name = "X3"
 		}
+		if style.Count() != 1 || style.Info(0, 1, false).Tip != "" || style.values != nil {
+			t.Fatal("computed details before hover")
+		}
 		info := style.Info(0, 1, true)
-		if len(info.Carried) != 1 || !strings.Contains(info.Tip, name+"  ADD → ADD") {
+		if len(style.values) != 1 || !strings.Contains(info.Tip, name+"  ADD → ADD") {
 			t.Fatal(info)
 		}
 	}

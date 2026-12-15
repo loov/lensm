@@ -57,6 +57,14 @@ func TestTiedLoopHints(t *testing.T) {
 	}
 	r[2].RefOffset = -2
 	f := New(&disasm.Code{Arch: "amd64", Insts: r})
+	span, ok := f.LoopAt(0)
+	if !ok {
+		t.Fatal("missing loop")
+	}
+	f.LoopStats("", span)
+	if n := testing.AllocsPerRun(30, func() { s, _ := f.LoopAt(1); f.LoopStats("", s) }); n != 0 {
+		t.Fatalf("warm hover: %g allocations", n)
+	}
 	for i, reg := range []string{"X0", "X1"} {
 		h := f.OptimizationHint("", i)
 		if h.Title != "Loop dependency" || !strings.Contains(h.Check, reg) || strings.Count(h.Check, "independent accumulators") != 1 {

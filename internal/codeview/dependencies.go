@@ -69,17 +69,11 @@ func (ui Style) dependencies(c codeColumns, hover codeHover, first, last int) de
 	if !ui.keyboardRow {
 		trace.pointer = hover.position.Round()
 		trace.effects = ui.Insts[row].Effects
-		if ui.LoopInfo != nil {
-			for _, span := range slices.Backward(ui.Analysis().Loops()) {
-				if row < span.From || row >= span.To {
-					continue
+		if span, ok := ui.Analysis().LoopAt(row); ok {
+			for _, v := range ui.Analysis().LoopStats(ui.CPU, span).Carried {
+				if v.Writer == row-span.From || slices.ContainsFunc(v.Reads, func(r analysis.LoopRead) bool { return r.Row == row-span.From }) {
+					trace.carry(span.From, v)
 				}
-				for _, v := range ui.LoopInfo(span.From, span.To-1, true).Carried {
-					if v.Writer == row-span.From || slices.ContainsFunc(v.Reads, func(r analysis.LoopRead) bool { return r.Row == row-span.From }) {
-						trace.carry(span.From, v)
-					}
-				}
-				break
 			}
 		}
 	}

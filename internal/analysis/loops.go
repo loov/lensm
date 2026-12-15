@@ -92,3 +92,32 @@ func (f *Function) Loops() []disasm.LineRange {
 	}
 	return f.loops
 }
+
+// LoopAt returns the innermost loop at row. Build the hover index on demand.
+func (f *Function) LoopAt(row int) (disasm.LineRange, bool) {
+	spans := f.Loops()
+	if len(spans) == 0 || row < 0 || row >= len(f.code.Insts) {
+		return disasm.LineRange{}, false
+	}
+	if f.loopRows == nil {
+		f.loopRows = make([]int, len(f.code.Insts))
+		var stack []int
+		next := 0
+		for i := range f.loopRows {
+			for len(stack) > 0 && spans[stack[len(stack)-1]].To <= i {
+				stack = stack[:len(stack)-1]
+			}
+			if next < len(spans) && spans[next].From == i {
+				stack = append(stack, next)
+				next++
+			}
+			if len(stack) > 0 {
+				f.loopRows[i] = stack[len(stack)-1] + 1
+			}
+		}
+	}
+	if i := f.loopRows[row]; i != 0 {
+		return spans[i-1], true
+	}
+	return disasm.LineRange{}, false
+}

@@ -46,6 +46,7 @@ func (ui LoopStyle) LayoutAccumulators(gtx layout.Context, names []string) layou
 	if len(ui.rows) == 0 || len(names) == 0 || gtx.Constraints.Max.Y < gtx.Dp(180) || gtx.Constraints.Max.X < len(names)*gtx.Dp(100) {
 		return layout.Dimensions{}
 	}
+	ui.prepare()
 	var sums []layout.FlexChild
 	for i, name := range names {
 		row := ui.accumulator(name)
