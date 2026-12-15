@@ -230,7 +230,7 @@ func (sel inspected) details(cpu string) []detail {
 	}
 	if e := ix.Effects; e != nil {
 		add("Dependencies · partial", e.Partial, false)
-		flow := sel.LaneFlow()
+		flow := sel.laneFlow()
 		if len(flow.Outputs) > 0 {
 			rows = append(rows, detail{flow: &flow})
 		}

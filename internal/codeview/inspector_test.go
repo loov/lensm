@@ -382,3 +382,33 @@ func TestLaneAddressWraps(t *testing.T) {
 		t.Fatal("long address did not wrap")
 	}
 }
+
+func TestArm64LaneLabelsFollowView(t *testing.T) {
+	for _, tc := range []struct {
+		data                []byte
+		op                  string
+		text                string
+		goIn, goOut         string
+		nativeIn, nativeOut string
+	}{
+		{[]byte{0x20, 0x60, 0, 0x0c}, "ST1", "VST1 [V0.B8, V1.B8, V2.B8], (R1)", "V0", "(R1)", "V0", "[X1]"},
+		{[]byte{0xe0, 7, 0x40, 0xf9}, "LDR", "MOVD 8(RSP), R0", "8(RSP)", "R0", "[SP + 8]", "X0"},
+		{[]byte{0x7f, 0xa4, 0xdf, 0x4c}, "LD1", "VLD1.P 32(R3), [V31.H8, V0.H8]", "(R3)", "V31", "[X3]", "V31"},
+	} {
+		ix := disasm.Inst{Text: tc.text, Mnemonic: tc.op, NativeText: tc.op, Effects: disasm.DecodeEffects("arm64", tc.data)}
+		code := &disasm.Code{Arch: "arm64", Insts: []disasm.Inst{ix}}
+		ui := Style{UI: &UI{Code: code}, ShowGo: true, ShowNative: true}
+		for _, native := range []bool{false, true} {
+			view := ViewGoAsm
+			input, output := tc.goIn, tc.goOut
+			if native {
+				view = ViewNativeAsm
+				input, output = tc.nativeIn, tc.nativeOut
+			}
+			flow := inspectedRow(ui, 0, view).laneFlow()
+			if flow.Inputs[0].Name != input || flow.Outputs[0].Name != output {
+				t.Errorf("%s native=%v: %+v", tc.op, native, flow)
+			}
+		}
+	}
+}

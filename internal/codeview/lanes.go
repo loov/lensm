@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 	"strconv"
+	"strings"
 	"unicode/utf8"
 
 	"gioui.org/f32"
@@ -16,8 +17,52 @@ import (
 	"gioui.org/unit"
 
 	"loov.dev/lensm/internal/analysis"
+	"loov.dev/lensm/internal/asmref"
 	"loov.dev/lensm/internal/gui"
 )
+
+// Keep the decoder names in the analysis and use the spelling of the
+// inspected assembly column for ARM64 addresses and general registers.
+func (sel inspected) laneFlow() analysis.LaneFlow {
+	flow := sel.LaneFlow()
+	ix := sel.Inst
+	if sel.native || sel.Arch != "arm64" || ix.Text == ix.NativeText || len(flow.Outputs) == 0 {
+		return flow
+	}
+	e := ix.Effects
+	var address string
+	if e.Load || e.Store {
+		_, args := asmref.SplitInstruction(ix.Text)
+		if len(args) > 0 {
+			address = args[0]
+			if e.Store {
+				address = args[len(args)-1]
+			}
+			// Post-index offsets update the base after the transfer.
+			if e.Address != nil && e.Address.PostIndex {
+				if _, rest, ok := strings.Cut(address, "("); ok {
+					base, _, _ := strings.Cut(rest, ")")
+					address = "(" + base + ")"
+				}
+			}
+		}
+	}
+	for _, groups := range [][]analysis.LaneGroup{flow.Inputs, flow.Outputs} {
+		for j, g := range groups {
+			switch {
+			case address != "" && strings.HasPrefix(g.Name, "["):
+				groups[j].Name = address
+			case g.Name == "SP" || g.Name == "WSP":
+				groups[j].Name = "RSP"
+			case g.Name == "XZR" || g.Name == "WZR":
+				groups[j].Name = "ZR"
+			case strings.HasPrefix(g.Name, "X") || strings.HasPrefix(g.Name, "W"):
+				groups[j].Name = "R" + g.Name[1:]
+			}
+		}
+	}
+	return flow
+}
 
 func layoutLaneFlow(gtx layout.Context, th *gui.Theme, flow *analysis.LaneFlow) layout.Dimensions {
 	heading := flow.Title
