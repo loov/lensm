@@ -43,3 +43,17 @@ func TestRunLibrary(t *testing.T) {
 		t.Error("built a library package")
 	}
 }
+
+func TestModTimesAssembly(t *testing.T) {
+	dir, err := filepath.Abs("../../testdata/testprog")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := ModTimes(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := files[filepath.Join(dir, "rgb_arm64.s")]; !ok {
+		t.Fatal("missing assembly input")
+	}
+}

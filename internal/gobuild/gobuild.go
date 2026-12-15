@@ -202,8 +202,14 @@ func ModTimes(dir string) (map[string]time.Time, error) {
 			}
 			return nil
 		}
-		if filepath.Ext(name) != ".go" && name != "go.mod" && name != "go.sum" {
-			return nil
+		switch filepath.Ext(name) {
+		case ".go", ".s", ".S", ".sx", ".syso",
+			".c", ".cc", ".cpp", ".cxx", ".C", ".m", ".h", ".hh", ".hpp", ".hxx",
+			".f", ".F", ".for", ".f90", ".swig", ".swigcxx":
+		default:
+			if name != "go.mod" && name != "go.sum" {
+				return nil
+			}
 		}
 		info, err := d.Info()
 		if err != nil {
