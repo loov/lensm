@@ -211,6 +211,19 @@ func TestNativeAssemblyInstructionHelpUsesNativeRewrite(t *testing.T) {
 	}
 }
 
+func TestNativeScaledAddress(t *testing.T) {
+	for _, tc := range []struct{ text, want string }{
+		{"lea (%rdx,%rdx,2),%rax", "%rax := %rdx + %rdx * 2"},
+		{"leaq 8(,%rcx,4),%rax", "%rax := %rcx * 4 + 8"},
+		{"movq (%rax,%rcx),%rbx", "%rbx := memory[%rax + %rcx]"},
+	} {
+		h, ok := ForNative("amd64", "", tc.text)
+		if !ok || h.Explanation != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.text, h.Explanation, tc.want)
+		}
+	}
+}
+
 func TestNativeARMAssemblyInstructionExplanation(t *testing.T) {
 	help, ok := ForNative("", "", "add x0, x1, #8")
 	if !ok {

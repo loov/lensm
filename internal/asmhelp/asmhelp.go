@@ -971,6 +971,16 @@ func formatAddress(operand string) string {
 	base := strings.TrimSpace(match[2])
 	index := strings.TrimSpace(match[3])
 
+	// AT&T puts the index and scale inside the base parentheses,
+	// where Go assembly uses a separate (index*scale) group.
+	if b, rest, ok := strings.Cut(base, ","); ok && index == "" && strings.Contains(rest, "%") {
+		reg, scale, _ := strings.Cut(rest, ",")
+		base, index = strings.TrimSpace(b), strings.TrimSpace(reg)
+		if scale = strings.TrimSpace(scale); scale != "" && scale != "1" {
+			index += "*" + scale
+		}
+	}
+
 	var terms []string
 	if base != "" && base != "SB" {
 		terms = append(terms, base)
