@@ -179,7 +179,7 @@ func (ui *FileUI) listing() sidebar.Listing {
 }
 
 func (ui *FileUI) loopStyle() sidebar.LoopStyle {
-	return sidebar.LoopStyle{Loops: &ui.side.Loops, Listing: ui.listing()}
+	return sidebar.LoopStyle{CPU: ui.Settings.CPU, Loops: &ui.side.Loops, Listing: ui.listing()}
 }
 
 func (ui *FileUI) inspectorStyle() codeview.Style {

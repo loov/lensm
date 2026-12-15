@@ -5,7 +5,15 @@ import (
 )
 
 func LoopStatsFor(insts []disasm.Inst, row disasm.LineRange) LoopStats {
-	stats := inspectLoop(insts[row.From:row.To])
+	return loopStatsFor(insts, row, nil)
+}
+
+func (f *Function) LoopStats(cpu string, span disasm.LineRange) LoopStats {
+	return loopStatsFor(f.code.Insts, span, f.Costs(cpu)[span.From:span.To])
+}
+
+func loopStatsFor(insts []disasm.Inst, row disasm.LineRange, costs []Measurement) LoopStats {
+	stats := inspectLoop(insts[row.From:row.To], costs)
 	// The repeat branch can fall straight into the bounds failure.
 	if e := insts[row.To-1].Effects; e != nil && e.Flow == disasm.FlowBranch && insts[row.To-1].Marks&disasm.MarkBoundsCheck == 0 {
 		for _, next := range insts[row.To:] {
@@ -21,15 +29,20 @@ func LoopStatsFor(insts []disasm.Inst, row disasm.LineRange) LoopStats {
 }
 
 type LoopStats struct {
-	Instructions, Bytes, Known, Branches, Loads, Stores int
-	Marks                                               [len(disasm.Marks)]int
-	Carried                                             []LoopLink
-	Linear, BoundsExit                                  bool
+	Throughput         LoopThroughput
+	Instructions       int
+	Bytes              int
+	Known              int
+	Branches           int
+	Loads, Stores      int
+	Marks              [len(disasm.Marks)]int
+	Carried            []LoopLink
+	Linear, BoundsExit bool
 }
 
 // A register used before its first definition can take its value from
 // the previous iteration. Only infer this on a single path around the loop.
-func inspectLoop(body []disasm.Inst) LoopStats {
+func inspectLoop(body []disasm.Inst, costs []Measurement) LoopStats {
 	st := LoopStats{Linear: true}
 	for i, ix := range body {
 		if ix.Text == "" {
@@ -71,7 +84,7 @@ func inspectLoop(body []disasm.Inst) LoopStats {
 		}
 	}
 	if st.Linear {
-		st.Carried = loopLinks(body)
+		st.Carried, st.Throughput = loopLinks(body, costs)
 	}
 	return st
 }
@@ -82,7 +95,9 @@ type LoopLink struct {
 	From, To uint64
 }
 
-func loopLinks(body []disasm.Inst) []LoopLink {
+func loopLinks(body []disasm.Inst, costs []Measurement) ([]LoopLink, LoopThroughput) {
+	var timing LoopThroughput
+	var edges []loopEdge
 	last := registerWriters{}
 	// Negative positions distinguish previous-pass writers.
 	for i, ix := range body {
@@ -98,11 +113,24 @@ func loopLinks(body []disasm.Inst) []LoopLink {
 		}
 		inputs = last.inputs(ix.Effects, inputs[:0])
 		for _, in := range inputs {
+			if costs != nil {
+				p := costs[i]
+				if p.Known && p.HasLatency {
+					cycles, upper, exact := p.InputLatency(ix.Effects, in.Register)
+					edges = append(edges, loopEdge{in.From, i, cycles, in.Register})
+					timing.Approximate = timing.Approximate || upper || !exact
+				} else if !ix.Effects.Writes.Empty() {
+					timing.Incomplete = true
+				}
+			}
 			if in.From < 0 {
 				links = append(links, LoopLink{in.Register, body[len(body)+in.From].PC, ix.PC})
 			}
 		}
 		last.write(ix.Effects, i, nil)
 	}
-	return links
+	if costs != nil {
+		timing.estimate(body, costs, edges)
+	}
+	return links, timing
 }

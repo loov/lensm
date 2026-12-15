@@ -18,6 +18,7 @@ import (
 )
 
 type LoopStyle struct {
+	CPU string
 	*Loops
 	Listing
 }
@@ -29,6 +30,9 @@ type loopRow struct {
 }
 
 type Loops struct {
+	fn       *analysis.Function
+	cpu      string
+	details  layout.List
 	code     *disasm.Code
 	profile  *pprof.Profile
 	rows     []loopRow
@@ -38,16 +42,16 @@ type Loops struct {
 	stats    analysis.LoopStats
 }
 
-func (p *Loops) update(fn *analysis.Function, profile *pprof.Profile) {
+func (p *Loops) update(fn *analysis.Function, profile *pprof.Profile, cpu string) {
 	code := fn.Code()
-	if code == p.code && profile == p.profile {
+	if code == p.code && profile == p.profile && p.cpu == cpu {
 		return
 	}
 	var keep disasm.LineRange
 	if p.code == code && len(p.rows) > 0 {
 		keep = p.rows[p.Current].LineRange
 	}
-	*p = Loops{code: code, profile: profile}
+	*p = Loops{code: code, profile: profile, fn: fn, cpu: cpu}
 	ranges := fn.Loops()
 	if len(ranges) == 0 {
 		return
@@ -80,7 +84,8 @@ func (p *Loops) update(fn *analysis.Function, profile *pprof.Profile) {
 
 func (p *Loops) inspect(i int) {
 	p.Current = i
-	p.stats = analysis.LoopStatsFor(p.code.Insts, p.rows[i].LineRange)
+	p.details = layout.List{Axis: layout.Vertical}
+	p.stats = p.fn.LoopStats(p.cpu, p.rows[i].LineRange)
 }
 
 func loopSummary(s analysis.LoopStats) string {
@@ -96,6 +101,35 @@ func loopSummary(s analysis.LoopStats) string {
 		if n > 0 {
 			lines = append(lines, fmt.Sprintf("%s  %d", codeview.MarkTitles[i], n))
 		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+func throughputText(s analysis.LoopStats) string {
+	t := s.Throughput
+	if !s.Linear {
+		return "Throughput needs a single path with known effects."
+	}
+	if t.Cycles() == 0 {
+		return "No throughput measurements for this loop."
+	}
+	title := fmt.Sprintf("~%.3g cycles/iteration\n%s", t.Cycles(), t.CPU)
+	if t.Incomplete {
+		title += " (partial)"
+	}
+	lines := []string{title}
+	if t.Recurrence > 0 {
+		label := "Chain"
+		if t.Approximate {
+			label += " ≈"
+		}
+		lines = append(lines, fmt.Sprintf("%s %.3gc · %s", label, t.Recurrence, t.Register))
+	}
+	if t.Pressure > 0 {
+		lines = append(lines, fmt.Sprintf("Ports %s · %.3gc", t.Group, t.Pressure))
+	}
+	if t.Issue > 0 {
+		lines = append(lines, fmt.Sprintf("%s issue · %.3gc", t.Form, t.Issue))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -129,7 +163,7 @@ func (p *Loops) share(row loopRow) string {
 // The header identifies the loop even when a nested loop extends its span.
 func (ui LoopStyle) Info(header, branch int, hovered bool) (int64, string) {
 	p := ui.Loops
-	p.update(ui.Code.Analysis(), ui.Profile)
+	p.update(ui.Code.Analysis(), ui.Profile, ui.CPU)
 	i, ok := p.byHeader[header]
 	if !ok || branch >= p.rows[i].To {
 		return 0, ""
@@ -139,15 +173,15 @@ func (ui LoopStyle) Info(header, branch int, hovered bool) (int64, string) {
 		return row.flat, ""
 	}
 	if row.tip == "" {
-		stats := analysis.LoopStatsFor(p.code.Insts, p.rows[i].LineRange)
-		row.tip = fmt.Sprintf("Loop at %#x\n%s%s\n\nLoop-carried values\n%s",
-			p.code.Insts[header].PC, p.share(*row), loopSummary(stats), carriedText(stats))
+		stats := p.fn.LoopStats(p.cpu, p.rows[i].LineRange)
+		row.tip = fmt.Sprintf("Loop at %#x\n%s%s\n\n%s\n\nLoop-carried values\n%s",
+			p.code.Insts[header].PC, p.share(*row), loopSummary(stats), throughputText(stats), carriedText(stats))
 	}
 	return row.flat, row.tip
 }
 
 func (ui LoopStyle) Count() int {
-	ui.update(ui.Code.Analysis(), ui.Profile)
+	ui.update(ui.Code.Analysis(), ui.Profile, ui.CPU)
 	return len(ui.rows)
 }
 
@@ -171,7 +205,7 @@ func (ui LoopStyle) Layout(gtx layout.Context) layout.Dimensions {
 			return gui.PanelNote(th, "Loop analysis is available for x86 and ARM64.")(gtx)
 		}
 		p := ui.Loops
-		p.update(code.Analysis(), ui.Profile)
+		p.update(code.Analysis(), ui.Profile, ui.CPU)
 		if len(p.rows) == 0 {
 			return gui.PanelNote(th, "No loops found among decoded branches.")(gtx)
 		}
@@ -196,16 +230,19 @@ func (ui LoopStyle) Layout(gtx layout.Context) layout.Dimensions {
 			}),
 			layout.Rigid(gui.HorizontalLine{Height: 1, Color: th.Colors.Divider}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return layout.Inset{Top: 12, Bottom: 14, Left: 16, Right: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-						layout.Rigid(th.Muted("ESTIMATED LOOP BODY", 0.82).Layout),
-						layout.Rigid(layout.Spacer{Height: 5}.Layout),
-						layout.Rigid(th.Label(loopSummary(p.stats), 0.95).Layout),
-						layout.Rigid(layout.Spacer{Height: 12}.Layout),
-						layout.Rigid(th.Muted("LOOP-CARRIED VALUES", 0.82).Layout),
-						layout.Rigid(layout.Spacer{Height: 5}.Layout),
-						layout.Rigid(th.Label(carriedText(p.stats), 0.95).Layout),
-					)
+				gtx.Constraints.Max.Y = gtx.Constraints.Max.Y * 2 / 3
+				sections := []struct{ title, text string }{
+					{"THROUGHPUT", throughputText(p.stats)},
+					{"ESTIMATED LOOP BODY", loopSummary(p.stats)},
+					{"LOOP-CARRIED VALUES", carriedText(p.stats)},
+				}
+				return p.details.Layout(gtx, len(sections), func(gtx layout.Context, i int) layout.Dimensions {
+					return layout.Inset{Top: 10, Bottom: 4, Left: 16, Right: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+							layout.Rigid(th.Muted(sections[i].title, 0.82).Layout),
+							layout.Rigid(layout.Spacer{Height: 5}.Layout),
+							layout.Rigid(th.Label(sections[i].text, 0.95).Layout))
+					})
 				})
 			}),
 		)

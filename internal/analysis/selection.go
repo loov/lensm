@@ -3,9 +3,11 @@ package analysis
 import "loov.dev/lensm/internal/disasm"
 
 type Selection struct {
-	Instructions, Bytes, Sized, Measured, Uops int
-	CPU                                        string
-	Path                                       *CriticalPath
+	Instructions   int
+	Bytes, Sized   int
+	Measured, Uops int
+	CPU            string
+	Path           *CriticalPath
 }
 
 // Selection summarizes an inclusive row range, ignoring visual spacers.

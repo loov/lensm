@@ -279,6 +279,14 @@ For single-path loops it lists register dependencies from each write
 to the reads it supplies on the next pass, by instruction address. Calls, internal
 branches and missing effects prevent that inference.
 
+The throughput estimate combines register dependencies across iterations,
+pressure on measured port groups and the busiest instruction form. These
+limits overlap, so the largest sets the estimated cycles per iteration.
+A partial estimate omits missing costs. The ≈ sign on the chain line
+indicates an upper bound or instruction-wide latency. This model assumes
+steady execution and ignores cache misses, branch misses, memory aliases
+and front-end limits. Compare it with a benchmark before changing code.
+
 Hover over a loop's backward jump line beside the assembly to see its
 stats without changing the selection. With a profile, the line shows
 the loop's share of flat samples vertically when there is room. For

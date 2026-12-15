@@ -10,13 +10,15 @@ import (
 
 // Analyze only a selected run in one block.
 type CriticalPath struct {
-	Upper, Fallback     bool
-	Incomplete          string // first instruction with missing or partial effects
-	Rows                []int
-	Cycles              int
-	Count, Timed, Ports int
-	Pressure            float64
-	Group               string
+	Upper, Fallback bool
+	Incomplete      string // first instruction with missing or partial effects
+	Rows            []int
+	Cycles          int
+	Count           int
+	Timed           int
+	Ports           int
+	Pressure        float64
+	Group           string
 }
 
 func estimate(insts []disasm.Inst, inputs [][]Dependency, perf []Measurement, first, last int) CriticalPath {
@@ -51,20 +53,7 @@ func estimate(insts []disasm.Inst, inputs [][]Dependency, perf []Measurement, fi
 	if path.Incomplete != "" {
 		return CriticalPath{Incomplete: path.Incomplete}
 	}
-	// Each micro-op restricted to a subset of a group must use one of
-	// that group's ports. Consider the observed groups and their subsets.
-	for group := range groups {
-		used := 0
-		for ports, count := range groups {
-			if strings.Trim(ports, group) == "" {
-				used += count
-			}
-		}
-		demand := float64(used) / float64(len(group))
-		if demand > path.Pressure || demand == path.Pressure && group < path.Group {
-			path.Pressure, path.Group = demand, group
-		}
-	}
+	path.Pressure, path.Group = portPressure(groups)
 	// Never mix cycles and instruction counts. If timings are incomplete,
 	// weight every instruction equally and show only the chain length.
 	scores := make([]int, path.Count)
@@ -127,4 +116,22 @@ func addPorts(groups map[string]int, expr string) bool {
 		groups[ports] += n
 	}
 	return true
+}
+
+func portPressure(groups map[string]int) (pressure float64, bottleneck string) {
+	// Each micro-op restricted to a subset of a group must use one of
+	// that group's ports. Consider the observed groups and their subsets.
+	for group := range groups {
+		used := 0
+		for ports, count := range groups {
+			if strings.Trim(ports, group) == "" {
+				used += count
+			}
+		}
+		demand := float64(used) / float64(len(group))
+		if demand > pressure || demand == pressure && group < bottleneck {
+			pressure, bottleneck = demand, group
+		}
+	}
+	return pressure, bottleneck
 }

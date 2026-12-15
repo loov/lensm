@@ -29,3 +29,13 @@ func TestInspectLoop(t *testing.T) {
 		}
 	}
 }
+
+func TestThroughputText(t *testing.T) {
+	stats := analysis.LoopStats{Linear: true, Throughput: analysis.LoopThroughput{CPU: "SKL", Pressure: 1.5, Group: "01", Recurrence: 3, Register: disasm.RAX, Incomplete: true}}
+	text := throughputText(stats)
+	for _, want := range []string{"3 cycles/iteration", "SKL", "partial", "Ports 01", "RAX"} {
+		if !strings.Contains(text, want) {
+			t.Fatal(text)
+		}
+	}
+}
