@@ -33,7 +33,7 @@ func TestLoopPartialRegister(t *testing.T) {
 		carried bool
 	}{{"0fb6c8", false}, {"0fb7c8", true}} {
 		rows := decodedRows(t, "amd64", tc.read, "b401")
-		if got := inspectLoop(rows, nil).Carried; slices.ContainsFunc(got, func(link LoopLink) bool { return link.Register == disasm.RAX }) != tc.carried {
+		if got := inspectLoop(rows, nil).Carried; slices.ContainsFunc(got, func(link LoopValue) bool { return link.Register == disasm.RAX }) != tc.carried {
 			t.Errorf("%s carried %v", tc.read, got)
 		}
 	}
@@ -104,5 +104,51 @@ func TestLoopCycleExcludesDownstreamWriter(t *testing.T) {
 	got.recurrence(3, []loopEdge{{-2, 0, 9, disasm.RBX}, {-2, 1, 2, disasm.RBX}, {-3, 2, 1, disasm.RAX}})
 	if got.Writer != 1 || got.Register != disasm.RBX || got.Recurrence != 2 || !slices.Equal(got.LimitingRows, []int{1}) {
 		t.Fatal(got)
+	}
+}
+
+func TestCarriedValues(t *testing.T) {
+	// ADDQ (AX)(CX*8), DX; ADDQ 8(AX)(CX*8), SI; ADDQ $2, CX.
+	rows := decodedRows(t, "amd64", "480314c8", "480374c808", "4883c102")
+	for i := range rows {
+		rows[i].Mnemonic = "ADD"
+	}
+	costs := make([]Measurement, len(rows))
+	for i := range costs {
+		costs[i] = Measurement{Known: true, Perf: cpucost.Perf{Latency: 1, HasLatency: true, NoTP: true}}
+	}
+	s := inspectLoop(rows, costs)
+	if len(s.Carried) != 3 || !slices.Equal(s.Throughput.LimitingRows, []int{0, 1, 2}) {
+		t.Fatal(s)
+	}
+	for _, v := range s.Carried {
+		if !v.Limiting(s.Throughput) || v.Cycles != 1 || !v.Approximate {
+			t.Fatal(v)
+		}
+		if v.Register == disasm.RCX {
+			if v.Role != "Index" || len(v.Reads) != 3 {
+				t.Fatal(v)
+			}
+		} else if v.Role != "Accumulator" || len(v.Reads) != 1 {
+			t.Fatal(v)
+		}
+	}
+	// A two-instruction feedback path and a load carried into a different register.
+	rows = decodedRows(t, "amd64", "4889c1", "4889c8", "4889da", "488b1f")
+	for i := range rows {
+		rows[i].Mnemonic = "MOV"
+	}
+	costs = append(costs, costs[0])
+	s = inspectLoop(rows, costs)
+	if len(s.Carried) != 2 {
+		t.Fatal(s)
+	}
+	a, b := s.Carried[0], s.Carried[1]
+	if a.Cycles != 2 || !slices.Equal(a.Path, []int{0, 1}) || b.Role != "Loaded value" || len(b.Path) != 0 {
+		t.Fatal(s.Carried)
+	}
+	costs[1].Known = false
+	if v := inspectLoop(rows, costs).Carried[0]; len(v.Path) > 0 {
+		t.Fatal(v)
 	}
 }

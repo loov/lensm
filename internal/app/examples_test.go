@@ -14,6 +14,7 @@ import (
 	"gioui.org/op"
 	"gioui.org/unit"
 
+	"loov.dev/lensm/internal/analysis"
 	"loov.dev/lensm/internal/codeview"
 	"loov.dev/lensm/internal/disasm"
 )
@@ -32,6 +33,22 @@ func TestBuildExamples(t *testing.T) {
 				code := codes[i]
 				if code.Arch != arch || code.Name != "main."+ex.name || len(code.Insts) == 0 || len(code.Source) == 0 {
 					t.Fatalf("incomplete listing for %s", ex.name)
+				}
+				if want := map[string]int{"sumInts": 1, "sumPairs": 2, "sumQuads": 4}[ex.name]; want > 0 {
+					f := analysis.New(code)
+					if len(f.Loops()) == 0 {
+						t.Fatalf("%s: no loop", ex.name)
+					}
+					stats := f.LoopStats("", f.Loops()[0])
+					n := 0
+					for _, v := range stats.Carried {
+						if v.Role == "Accumulator" && v.Cycles > 0 {
+							n++
+						}
+					}
+					if n != want {
+						t.Errorf("%s: expected %d accumulators, got %+v", ex.name, want, stats.Carried)
+					}
 				}
 				var source []string
 				for _, block := range code.Source[0].Blocks {

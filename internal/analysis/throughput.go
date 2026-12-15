@@ -84,6 +84,28 @@ type loopEdge struct {
 	reg      disasm.Register
 }
 
+const maxCarried = 256
+
+// Follow previous-pass edges and then the forward edges in reader order.
+// A negative score means the instruction is unreachable from these inputs.
+func advanceLoop(edges []loopEdge, scores, via []int, previous func(loopEdge) int) {
+	for i := range scores {
+		scores[i] = -1
+	}
+	for j, e := range edges {
+		var score int
+		if e.from < 0 {
+			score = previous(e)
+		} else {
+			score = scores[e.from]
+		}
+		if score >= 0 && score+e.latency > scores[e.to] {
+			scores[e.to] = score + e.latency
+			via[e.to] = j
+		}
+	}
+}
+
 // Karp's maximum cycle mean on the carried writes. One step follows
 // a previous-pass edge, then any number of forward edges. This counts
 // the passes around a cycle, including cycles spanning multiple passes.
@@ -101,7 +123,7 @@ func (t *LoopThroughput) recurrence(rows int, edges []loopEdge) {
 		return
 	}
 	// Avoid quadratic scratch space for unusually large generated loops.
-	if n > 256 {
+	if n > maxCarried {
 		t.Incomplete = true
 		return
 	}
@@ -114,21 +136,7 @@ func (t *LoopThroughput) recurrence(rows int, edges []loopEdge) {
 		for j, e := range carried {
 			prev[rows+e.from] = history[(k-1)*n+j]
 		}
-		for i := range next {
-			next[i] = -1
-		}
-		for j, e := range edges {
-			var score int
-			if e.from < 0 {
-				score = prev[rows+e.from]
-			} else {
-				score = next[e.from]
-			}
-			if score >= 0 && score+e.latency > next[e.to] {
-				next[e.to] = score + e.latency
-				via[e.to] = j
-			}
-		}
+		advanceLoop(edges, next, via, func(e loopEdge) int { return prev[rows+e.from] })
 	}
 	for k := 1; k <= n; k++ {
 		step(k)

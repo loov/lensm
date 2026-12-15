@@ -19,8 +19,16 @@ func TestInspectLoop(t *testing.T) {
 	}
 	body[0].PC, body[2].PC = 0x40, 0x44
 	got := analysis.LoopStatsFor(body, disasm.LineRange{From: 0, To: len(body)})
-	if got.Instructions != 4 || got.Bytes != 16 || got.Loads != 1 || got.Stores != 1 || got.Branches != 1 || !strings.Contains(loopSummary(got), "Spills  1") || !slices.Equal(got.Carried, []analysis.LoopLink{{Register: disasm.X0 + 2, From: 0x44, To: 0x40}, {Register: disasm.X0 + 2, From: 0x44, To: 0x44}}) || !strings.Contains(carriedText(got), "X2  0x44 → 0x40") {
+	if got.Instructions != 4 || got.Bytes != 16 || got.Loads != 1 || got.Stores != 1 || got.Branches != 1 || !strings.Contains(loopSummary(got), "Spills  1") {
 		t.Fatalf("loop %+v", got)
+	}
+	if len(got.Carried) != 1 {
+		t.Fatal(got.Carried)
+	}
+	v := got.Carried[0]
+	want := []analysis.LoopRead{{Row: 0, Mask: disasm.AllBytes}, {Row: 2, Mask: disasm.AllBytes}}
+	if v.Register != disasm.X0+2 || v.Writer != 2 || !slices.Equal(v.Reads, want) {
+		t.Fatal(v)
 	}
 	for _, effects := range []*disasm.Effects{nil, {Flow: "call"}, {Flow: "branch"}} {
 		body[3].Effects = effects

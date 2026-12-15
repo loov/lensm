@@ -1,6 +1,8 @@
 package analysis
 
 import (
+	"slices"
+
 	"loov.dev/lensm/internal/disasm"
 )
 
@@ -36,7 +38,7 @@ type LoopStats struct {
 	Branches           int
 	Loads, Stores      int
 	Marks              [len(disasm.Marks)]int
-	Carried            []LoopLink
+	Carried            []LoopValue
 	Linear, BoundsExit bool
 }
 
@@ -89,13 +91,7 @@ func inspectLoop(body []disasm.Inst, costs []Measurement) LoopStats {
 	return st
 }
 
-// LoopLink joins a write to a read on the next pass, by instruction PC.
-type LoopLink struct {
-	Register disasm.Register
-	From, To uint64
-}
-
-func loopLinks(body []disasm.Inst, costs []Measurement) ([]LoopLink, LoopThroughput) {
+func loopLinks(body []disasm.Inst, costs []Measurement) ([]LoopValue, LoopThroughput) {
 	var timing LoopThroughput
 	var edges []loopEdge
 	last := registerWriters{}
@@ -105,7 +101,7 @@ func loopLinks(body []disasm.Inst, costs []Measurement) ([]LoopLink, LoopThrough
 			last.write(ix.Effects, i-len(body), nil)
 		}
 	}
-	var links []LoopLink
+	var values []LoopValue
 	var inputs []Dependency
 	for i, ix := range body {
 		if ix.Text == "" {
@@ -124,7 +120,7 @@ func loopLinks(body []disasm.Inst, costs []Measurement) ([]LoopLink, LoopThrough
 				}
 			}
 			if in.From < 0 {
-				links = append(links, LoopLink{in.Register, body[len(body)+in.From].PC, ix.PC})
+				values = addLoopRead(values, len(body)+in.From, i, in)
 			}
 		}
 		last.write(ix.Effects, i, nil)
@@ -132,5 +128,18 @@ func loopLinks(body []disasm.Inst, costs []Measurement) ([]LoopLink, LoopThrough
 	if costs != nil {
 		timing.estimate(body, costs, edges)
 	}
-	return links, timing
+	describeLoopValues(body, values, edges, costs)
+	// Independent accumulators often share the same limiting rate.
+	extra := false
+	for _, v := range values {
+		if v.Limiting(timing) && v.Writer != timing.Writer {
+			extra = true
+			timing.LimitingRows = append(timing.LimitingRows, v.Path...)
+		}
+	}
+	if extra {
+		slices.Sort(timing.LimitingRows)
+		timing.LimitingRows = slices.Compact(timing.LimitingRows)
+	}
+	return values, timing
 }

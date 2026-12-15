@@ -147,13 +147,27 @@ func carriedText(s analysis.LoopStats) string {
 	case !s.Linear:
 		return "Unknown across calls, internal branches or incomplete effects."
 	case len(s.Carried) > 0:
-		lines := []string{"Write → read on next pass"}
-		for i, link := range s.Carried {
+		var lines []string
+		for i, v := range s.Carried {
 			if i == 6 {
 				lines = append(lines, fmt.Sprintf("+ %d more", len(s.Carried)-i))
 				break
 			}
-			lines = append(lines, fmt.Sprintf("%s  %#x → %#x", link.Register, link.From, link.To))
+			line := v.Register.String()
+			if v.Role != "" {
+				line += " · " + v.Role
+			}
+			if len(v.Path) > 0 {
+				prefix := " · "
+				if v.Approximate {
+					prefix += "≈"
+				}
+				line += fmt.Sprintf("%s%dc", prefix, v.Cycles)
+				if v.Limiting(s.Throughput) {
+					line += " · limit"
+				}
+			}
+			lines = append(lines, line)
 		}
 		return strings.Join(lines, "\n")
 	}
