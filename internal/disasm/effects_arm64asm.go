@@ -83,7 +83,7 @@ func armEffects(in arm.Inst) *Effects {
 		e.access(NZCV, false, true)
 	case "CNEG", "CINC", "CINV", "CSEL", "CSET", "CSETM", "CSINC", "CSINV", "CSNEG", "FCSEL", "ADC", "SBC":
 		e.access(NZCV, true, false)
-	case "LDR", "LDUR", "LDRB", "LDRH", "LDRSB", "LDRSH", "LDRSW", "LDURB", "LDURH", "LDURSW", "LDAR", "LDARB", "LDARH", "LDXR", "LDXRB", "LDXRH", "LDAXR", "LDAXRB", "LDAXRH":
+	case "LDR", "LDUR", "LDRB", "LDRH", "LDRSB", "LDRSH", "LDRSW", "LDURB", "LDURH", "LDURSB", "LDURSH", "LDURSW", "LDAR", "LDARB", "LDARH", "LDXR", "LDXRB", "LDXRH", "LDAXR", "LDAXRB", "LDAXRH":
 		e.Load = true
 	case "LDP", "LDPSW", "LDXP", "LDAXP":
 		e.Load = true
@@ -197,9 +197,9 @@ func armEffects(in arm.Inst) *Effects {
 				a.Bits = vectorMemoryBits
 			}
 			switch op {
-			case "LDRB", "LDRSB", "LDURB", "STRB", "STURB", "LDARB", "STLRB", "LDXRB", "LDAXRB", "STXRB", "STLXRB":
+			case "LDRB", "LDRSB", "LDURB", "LDURSB", "STRB", "STURB", "LDARB", "STLRB", "LDXRB", "LDAXRB", "STXRB", "STLXRB":
 				a.Bits = 8
-			case "LDRH", "LDRSH", "LDURH", "STRH", "STURH", "LDARH", "STLRH", "LDXRH", "LDAXRH", "STXRH", "STLXRH":
+			case "LDRH", "LDRSH", "LDURH", "LDURSH", "STRH", "STURH", "LDARH", "STLRH", "LDXRH", "LDAXRH", "STXRH", "STLXRH":
 				a.Bits = 16
 			case "LDRSW", "LDURSW":
 				a.Bits = 32

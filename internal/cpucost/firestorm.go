@@ -35,6 +35,9 @@ func firestorm(ix disasm.Inst) (Perf, bool) {
 		c = Perf{TP: 1, Uops: 1}
 	case len(a) == 0:
 		return Perf{}, false
+	case op == "LDR" && e.Load && e.Address == nil && len(a) == 2 && a[0].Register < disasm.V0 && a[1].Kind == disasm.OperandMemory:
+		form = "LDR (literal)"
+		c = Perf{TP: 0.333, Uops: 1}
 	case e.Load || e.Store:
 		if e.Address == nil || len(a) < 2 {
 			return Perf{}, false
@@ -108,6 +111,12 @@ func firestormInteger(op string, a []disasm.Operand, shifted bool) Perf {
 		}
 		return Perf{Latency: latency, TP: 2, Uops: 1, Upper: true}
 	case "MOV", "MOVZ", "MOVN":
+		if len(a) == 2 && a[1].Register == disasm.SP {
+			if a[0].Bits == 32 {
+				return Perf{TP: 0.167, Uops: 1}
+			}
+			return Perf{TP: 0.125, Uops: 1}
+		}
 		if a[len(a)-1].Kind == disasm.OperandImmediate {
 			return Perf{TP: 0.125, Uops: 1}
 		}
@@ -233,7 +242,10 @@ func firestormMemory(op string, e *disasm.Effects) Perf {
 			}
 			return Perf{TP: 0.51, Uops: 1}
 		case "LDR":
-			if !vector && reg.Bits == 64 {
+			if !vector {
+				if reg.Bits == 32 && !addr.PostIndex {
+					return Perf{TP: 0.366, Uops: 2}
+				}
 				return Perf{TP: 0.368, Uops: 2}
 			}
 		}
@@ -255,7 +267,7 @@ func firestormMemory(op string, e *disasm.Effects) Perf {
 			}
 		}
 		return c
-	case "LDUR", "LDURB", "LDURH", "LDURSW":
+	case "LDUR", "LDURB", "LDURH", "LDURSB", "LDURSH", "LDURSW":
 		return Perf{TP: 0.333, Uops: 1}
 	case "STR", "STUR", "STRB", "STRH", "STURB", "STURH", "STP":
 		if vector && op == "STP" {

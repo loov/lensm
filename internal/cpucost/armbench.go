@@ -20,15 +20,22 @@ func measureARM(cpu string, ix disasm.Inst) (Perf, bool) {
 	if cpu == "" {
 		cpu = Firestorm
 	}
-	if cpu == Firestorm {
-		// Firestorm has more specific forms, upper bounds and micro-op counts.
-		if p, ok := firestorm(ix); ok {
-			return p, true
-		}
-	}
 	i := slices.Index(armCPUs[:], cpu)
 	if i < 0 || ix.Effects == nil || ix.Effects.Partial != "" {
 		return Perf{}, false
+	}
+	if cpu == Firestorm {
+		// Firestorm has more specific forms, upper bounds and micro-op counts.
+		if p, ok := firestorm(ix); ok {
+			// Some load forms only have a latency in the second M1 dataset.
+			if !p.HasLatency && ix.Effects.Load {
+				rate := armRates[armForm(ix.Mnemonic, ix.Effects)][i]
+				if rate.latency > 0 {
+					p.HasLatency, p.Latency = true, rate.latency
+				}
+			}
+			return p, true
+		}
 	}
 	form := armForm(ix.Mnemonic, ix.Effects)
 	sample := armRates[form][i]

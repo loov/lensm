@@ -74,7 +74,9 @@ stay blank. No execution ports are inferred.
 The other ARM64 processors and additional M1 forms come from
 [Hajime Suzuki's insn_bench_aarch64 reports](https://github.com/ocxtal/insn_bench_aarch64/tree/2f093eb694b1c418c92641d6968604df7ed59313/results)
 (MIT, copyright 2021-2022 Hajime Suzuki). Firestorm measurements above
-take precedence for matching M1 forms. Lensm never borrows timings
+take precedence for matching M1 forms. When only throughput and
+micro-op counts are available for a load, the same M1 form in the
+reports can supply its latency. Lensm never borrows timings
 from another processor.
 
 To regenerate the table, check out revision
