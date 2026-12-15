@@ -55,6 +55,37 @@ the source files.
 | `-profile path` | show a pprof profile of the binary next to the code |
 | `-cpuprofile path` | write a CPU profile of lensm itself |
 
+## Trying the app from a checkout
+
+Run `make help` in the repository root to list the targets. Each
+`run` target launches the current checkout on your machine.
+
+```sh
+make run/amd64
+make run/arm64
+make run/profile
+make run/wasm
+make run/watch
+make run INPUT=./my-binary ARGS="-filter dot"
+```
+
+The architecture targets cross-compile `testdata/testprog` for Linux.
+Try `make run/386`, `make run/arm` or `make run/riscv64` for other
+CPUs. `make run/wasm` builds the same program for WASI. The TinyGo
+and C targets, such as `make run/pico` and `make run/c-wasm`, open
+checked-in binaries.
+
+`make run` opens the sample package for the host architecture.
+`make run/watch` rebuilds it on edits. Both accept `INPUT` for a
+different Go main package directory or binary. Use `ARGS` to pass
+Lensm flags to any run target.
+
+`make run/profile` records a fresh CPU profile of the host benchmarks
+and opens the matching test binary. Try
+`make run/profile BENCH=BenchmarkDot BENCHTIME=2s` for a single loop.
+To prepare the inputs in `tmp/` without opening a window, run
+`make fixtures` and `make profile`.
+
 ## Assembly examples
 
 Choose **Assembly Examples** in Help on macOS, in the lensm menu on
