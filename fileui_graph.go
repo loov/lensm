@@ -231,9 +231,9 @@ func measureDp(gtx layout.Context, th *gui.Theme, line string, size unit.Sp) flo
 	return float32(dims.Size.X) / gtx.Metric.PxPerDp
 }
 
-// layoutGraphPanel draws the call graph of the open function; a click
+// layoutGraph draws the call graph of the open function; a click
 // on a function opens it.
-func (ui *FileUI) layoutGraphPanel(gtx layout.Context) layout.Dimensions {
+func (ui *FileUI) layoutGraph(gtx layout.Context) layout.Dimensions {
 	th := ui.Theme
 	tab := ui.activeTab()
 	prof := ui.graphProfile()
@@ -246,21 +246,19 @@ func (ui *FileUI) layoutGraphPanel(gtx layout.Context) layout.Dimensions {
 	case prof.Funcs[tab.Name].Cum == 0:
 		empty = "The profile has no samples in this function."
 	}
-	return gui.PanelFrame{Theme: ui.Theme, Title: "CALL GRAPH"}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		if empty != "" {
-			return gui.PanelNote(th, empty)(gtx)
-		}
-		g := &ui.Graph
-		g.build(gtx, th, prof, tab.Name)
-		if g.layout == nil {
-			return layout.Dimensions{}
-		}
-		if name, ok := g.draw(gtx, th, prof); ok && name != tab.Name {
-			ui.openTab(ui.findFunc(name), true)
-			gtx.Execute(op.InvalidateCmd{})
-		}
-		return layout.Dimensions{Size: gtx.Constraints.Max}
-	})
+	if empty != "" {
+		return gui.PanelNote(th, empty)(gtx)
+	}
+	g := &ui.Graph
+	g.build(gtx, th, prof, tab.Name)
+	if g.layout == nil {
+		return layout.Dimensions{}
+	}
+	if name, ok := g.draw(gtx, th, prof); ok && name != tab.Name {
+		ui.openTab(ui.findFunc(name), true)
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	return layout.Dimensions{Size: gtx.Constraints.Max}
 }
 
 // layoutProfileGraph draws the whole profile's graph beside the code;

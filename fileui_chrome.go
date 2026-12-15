@@ -31,9 +31,8 @@ const (
 	panelComments
 	panelHistory
 	panelPerformance
-	panelCallers
+	panelCalls
 	panelLoops
-	panelGraph
 	panelInspector
 	panelCount
 )
@@ -373,8 +372,7 @@ func (ui *FileUI) layoutStrip(gtx layout.Context) layout.Dimensions {
 
 			// Follow calls between functions.
 			th.StripDivider,
-			tool(panelCallers, CallersIcon, "Callers"),
-			tool(panelGraph, GraphIcon, "Call graph for this function"),
+			tool(panelCalls, GraphIcon, "Calls"),
 		},
 		Bottom: []layout.Widget{
 			gui.ToolButton{Theme: th, Clickable: &ui.WatchButton, Tip: &ui.WatchTip, Icon: WatchIcon, Description: watch, Selected: ui.Config.Watch}.Layout,
@@ -395,12 +393,10 @@ func (ui *FileUI) layoutPanel(gtx layout.Context) layout.Dimensions {
 		return ui.layoutHistoryPanel(gtx)
 	case panelPerformance:
 		return ui.layoutPerformancePanel(gtx)
-	case panelGraph:
-		return ui.layoutGraphPanel(gtx)
 	case panelLoops:
 		return ui.layoutLoopsPanel(gtx)
-	case panelCallers:
-		return ui.layoutCallersPanel(gtx)
+	case panelCalls:
+		return ui.layoutCallsPanel(gtx)
 	}
 	return ui.layoutFunctionsPanel(gtx)
 }

@@ -47,8 +47,29 @@ func (ui *FileUI) setIndex(res indexResult) {
 	}
 }
 
-// layoutCallersPanel lists the functions that call the open one.
-func (ui *FileUI) layoutCallersPanel(gtx layout.Context) layout.Dimensions {
+// layoutCallsPanel shares the function selection between the static
+// callers and the edges observed in the profile.
+func (ui *FileUI) layoutCallsPanel(gtx layout.Context) layout.Dimensions {
+	if ui.callersView.Update(gtx) {
+		ui.graphView.Value = false
+	}
+	if ui.graphView.Update(gtx) {
+		ui.graphView.Value = true
+	}
+	ui.callersView.Value = !ui.graphView.Value
+	views := gui.Segmented{Theme: ui.Theme, Segments: []gui.Segment{
+		{Label: "Callers", Value: &ui.callersView},
+		{Label: "Graph", Value: &ui.graphView},
+	}}
+	body := ui.layoutCallers
+	if ui.graphView.Value {
+		body = ui.layoutGraph
+	}
+	return gui.PanelFrame{Theme: ui.Theme, Title: "CALLS", Action: views.Layout}.Layout(gtx, body)
+}
+
+// layoutCallers lists the functions that call the open one.
+func (ui *FileUI) layoutCallers(gtx layout.Context) layout.Dimensions {
 	th := ui.Theme
 	tab := ui.activeTab()
 	var callers []string
@@ -67,29 +88,27 @@ func (ui *FileUI) layoutCallersPanel(gtx layout.Context) layout.Dimensions {
 		ui.openTab(ui.findFunc(callers[i]), true)
 		gtx.Execute(op.InvalidateCmd{})
 	}
-	return gui.PanelFrame{Theme: ui.Theme, Title: "CALLERS"}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		var empty string
-		switch {
-		case tab == nil:
-			empty = "Open a function to see what calls it."
-		case ui.Index == nil && ui.File != nil:
-			empty = "Looking for callers..."
-		case len(callers) == 0:
-			empty = "No function calls this one directly."
-		}
-		if empty != "" {
-			return gui.PanelNote(th, empty)(gtx)
-		}
-		return ui.CallersList.Layout(gtx, th, len(callers), -1, func(i int) (string, string) {
-			pkg, name := gui.SplitPackage(callers[i])
-			detail := strings.TrimSuffix(pkg, ".")
-			if sent != nil {
-				if v := sent(callers[i]); v > 0 {
-					detail += "  " + percentOf(v, ui.Profile.Total)
-				}
+	var empty string
+	switch {
+	case tab == nil:
+		empty = "Open a function to see what calls it."
+	case ui.Index == nil && ui.File != nil:
+		empty = "Looking for callers..."
+	case len(callers) == 0:
+		empty = "No function calls this one directly."
+	}
+	if empty != "" {
+		return gui.PanelNote(th, empty)(gtx)
+	}
+	return ui.CallersList.Layout(gtx, th, len(callers), -1, func(i int) (string, string) {
+		pkg, name := gui.SplitPackage(callers[i])
+		detail := strings.TrimSuffix(pkg, ".")
+		if sent != nil {
+			if v := sent(callers[i]); v > 0 {
+				detail += "  " + percentOf(v, ui.Profile.Total)
 			}
-			return name, detail
-		})
+		}
+		return name, detail
 	})
 }
 

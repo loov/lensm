@@ -300,7 +300,7 @@ func TestPreviewAcrossWatchReload(t *testing.T) {
 func TestShortSidebar(t *testing.T) {
 	ui := FileUI{Theme: gui.NewTheme(material.NewTheme(), false), Funcs: gui.NewFilterList[disasm.Func]()}
 	var router input.Router
-	const height = 260
+	const height = 180
 	draw := func(focusFilter bool) {
 		gtx := layout.Context{
 			Source: router.Source(), Ops: new(op.Ops), Now: time.Now(),
@@ -322,15 +322,15 @@ func TestShortSidebar(t *testing.T) {
 	router.Queue(pointer.Event{Source: pointer.Mouse, Kind: pointer.Scroll, Position: f32.Pt(20, 100), Scroll: f32.Pt(0, 1000)})
 	draw(false)
 	draw(false)
-	// At the end of the list, Call graph sits just above Watch.
+	// At the end of the list, Calls sits just above Watch.
 	const button = 34 // 30 dp button with 2 dp padding above and below
 	const watchY = height - 6 - button/2
 	click(watchY - button)
-	if ui.Panel != panelGraph || ui.Settings.HideSidebar {
-		t.Fatal("could not reach the call graph in a short window")
+	if ui.Panel != panelCalls || ui.Settings.HideSidebar {
+		t.Fatal("could not reach Calls in a short window")
 	}
 	click(watchY)
-	if !ui.Config.Watch || ui.Panel != panelGraph {
+	if !ui.Config.Watch || ui.Panel != panelCalls {
 		t.Fatal("Watch should stay at the bottom and leave the panel alone")
 	}
 	draw(true)
@@ -393,5 +393,28 @@ func TestReloadMovesEntryWithoutVisit(t *testing.T) {
 	ui.navigateForward()
 	if got := ui.activeTab().Name; got != "end" {
 		t.Fatalf("Forward after relocation reached %q", got)
+	}
+}
+
+func TestCallsViews(t *testing.T) {
+	ui := FileUI{Theme: gui.NewTheme(material.NewTheme(), false), Panel: panelCalls}
+	var router input.Router
+	draw := func() {
+		gtx := layout.Context{Source: router.Source(), Ops: new(op.Ops), Now: time.Now(), Constraints: layout.Exact(image.Pt(240, 400))}
+		ui.layoutPanel(gtx)
+		router.Frame(gtx.Ops)
+	}
+	draw()
+	for _, step := range []struct {
+		x     float32
+		graph bool
+	}{{210, true}, {210, true}, {145, false}} {
+		p := f32.Pt(step.x, 22)
+		router.Queue(pointer.Event{Source: pointer.Mouse, Kind: pointer.Press, Buttons: pointer.ButtonPrimary, Position: p},
+			pointer.Event{Source: pointer.Mouse, Kind: pointer.Release, Position: p})
+		draw()
+		if ui.graphView.Value != step.graph || ui.callersView.Value == step.graph || ui.ShowGraph {
+			t.Fatalf("clicked at %v, callers %v, graph %v, whole profile %v", p, ui.callersView.Value, ui.graphView.Value, ui.ShowGraph)
+		}
 	}
 }

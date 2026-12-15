@@ -119,15 +119,16 @@ type FileUI struct {
 	filterList   widget.List
 	observations observationPanel
 	// ClearComments deletes every comment on its second click in a row.
-	ClearComments      widget.Clickable
-	clearCommentsArmed bool
-	HistoryList        gui.ClickList
-	CallersList        gui.ClickList
-	funcSort           gui.Select
-	funcSortKey        int
-	funcOrder          functionOrder
-	Inspector          codeview.Inspector
-	Loops              loopPanel
+	ClearComments          widget.Clickable
+	clearCommentsArmed     bool
+	HistoryList            gui.ClickList
+	CallersList            gui.ClickList
+	callersView, graphView widget.Bool
+	funcSort               gui.Select
+	funcSortKey            int
+	funcOrder              functionOrder
+	Inspector              codeview.Inspector
+	Loops                  loopPanel
 
 	// Column toggles and settings.
 	ShowGoAsm     widget.Bool
@@ -927,7 +928,7 @@ func (ui *FileUI) layoutMain(gtx layout.Context, colors gui.UIColors) layout.Dim
 		return content(gtx)
 	}
 	sidebar := unit.Dp(120)
-	if ui.Panel == panelInspector || ui.Panel == panelPerformance || ui.Panel == panelFunctions && ui.funcSortKey != sortName {
+	if ui.Panel == panelInspector || ui.Panel == panelPerformance || ui.Panel == panelCalls || ui.Panel == panelFunctions && ui.funcSortKey != sortName {
 		sidebar = 216
 	}
 	width := gtx.Constraints.Max.X
