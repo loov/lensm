@@ -18,10 +18,13 @@ func TestSelectionStats(t *testing.T) {
 		t.Fatal("expected to compute the selection once")
 	}
 	rows := ui.stats.rows
-	if len(rows) != 3 || rows[0].value != "2 instructions · 6 B · 2 uops (SKL)" ||
+	if len(rows) != 4 || rows[0].value != "2 instructions · 6 B · 2 uops (SKL)" ||
 		rows[1].label != "Critical path" || rows[1].value != "≈2 cycles · 2 instructions" ||
-		rows[2].label != "Port demand" || !strings.Contains(rows[2].value, "0.50 cycles") {
+		rows[3].label != "Execution timeline · estimated cycles" || rows[2].label != "Port demand" || !strings.Contains(rows[2].value, "0.50 cycles") {
 		t.Fatalf("selection in Inspect: %+v", rows)
+	}
+	if name, span := ui.timingLabels(1); name != "2  ADD %RAX,%RBX" || span != "1–2  RBX ← 1" {
+		t.Fatal(name, span)
 	}
 	ui.ShowDependencies = true
 	if ui.updateSelectionStats() || !slices.Equal(ui.stats.rows, rows) {
@@ -29,7 +32,7 @@ func TestSelectionStats(t *testing.T) {
 	}
 	ui.CPU = "unknown"
 	ui.updateSelectionStats()
-	if rows := ui.stats.rows; len(rows) != 2 || rows[1].label != "Longest chain" || strings.Contains(rows[0].value, "SKL") {
+	if rows := ui.stats.rows; len(rows) != 3 || rows[2].label != "Dependency steps · untimed" || rows[1].label != "Longest chain" || strings.Contains(rows[0].value, "SKL") {
 		t.Fatalf("stats after CPU change: %+v", rows)
 	}
 	ui.Selection.View = ViewSource

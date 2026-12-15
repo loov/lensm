@@ -120,8 +120,12 @@ func (s *Inspector) Layout(gtx layout.Context, ui Style) layout.Dimensions {
 		panel.Action = gui.Checkbox{Theme: th, Value: &s.pin, Label: "Pin"}.Layout
 	}
 	var selection []detail
+	var timeline []analysis.Timing
 	if ui.UI != nil && ui.Code != nil && ui.hl.code == ui.Code && ui.stats.selection == ui.Selection && ui.stats.cpu == ui.CPU {
 		selection = ui.stats.rows
+		if len(selection) > 0 && ui.stats.path != nil {
+			timeline = ui.stats.path.Timeline
+		}
 	}
 	if !slices.Equal(s.selection, selection) {
 		s.selection = selection
@@ -135,12 +139,16 @@ func (s *Inspector) Layout(gtx layout.Context, ui Style) layout.Dimensions {
 		list := material.List(th.Theme, &s.list)
 		th.StyleScrollbar(&list.ScrollbarStyle)
 		list.AnchorStrategy = material.Overlay
-		return list.Layout(gtx, len(selection)+len(s.rows), func(gtx layout.Context, i int) layout.Dimensions {
+		offset := len(selection) + len(timeline)
+		return list.Layout(gtx, offset+len(s.rows), func(gtx layout.Context, i int) layout.Dimensions {
+			if i >= len(selection) && i < offset {
+				return ui.layoutTiming(gtx, i-len(selection))
+			}
 			var row detail
 			if i < len(selection) {
 				row = selection[i]
 			} else {
-				row = s.rows[i-len(selection)]
+				row = s.rows[i-offset]
 			}
 			return layout.Inset{Left: 16, Right: 12, Bottom: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				if row.flow != nil {
@@ -158,13 +166,13 @@ func (s *Inspector) Layout(gtx layout.Context, ui Style) layout.Dimensions {
 				if row.mono {
 					body.Font.Typeface = gui.Monospace
 				}
-				if i == len(selection) || i == 0 {
+				if i == offset || i == 0 {
 					body.Color = th.Colors.Accent
 					body.Font.Weight = font.SemiBold
 				}
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						if i == 0 || i != len(selection) {
+						if i == 0 || i != offset {
 							return layout.Dimensions{}
 						}
 						return layout.Inset{Bottom: 12}.Layout(gtx, gui.HorizontalLine{Height: 1, Color: th.Colors.Divider}.Layout)
@@ -187,6 +195,13 @@ func (s selectionStats) details(function string) []detail {
 		rows = append(rows, detail{label: title, value: value})
 		if ports := portDemand(*s.path); ports != "" {
 			rows = append(rows, detail{label: "Port demand", value: ports})
+		}
+		if len(s.path.Timeline) > 0 {
+			label := "Execution timeline · estimated cycles"
+			if s.path.Count != s.path.Timed {
+				label = "Dependency steps · untimed"
+			}
+			rows = append(rows, detail{label: label, value: "Blue marks a longest chain. Dots show waits. Arrows point to the input’s producer."})
 		}
 	}
 	return rows
