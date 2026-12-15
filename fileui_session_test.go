@@ -138,3 +138,11 @@ func TestCPUSetting(t *testing.T) {
 		}
 	}
 }
+
+func TestCloseProfileDropsComparison(t *testing.T) {
+	ui := FileUI{Document: Document{Profile: &pprof.Profile{}, BaseProfile: &pprof.Profile{}, ProfileFlat: []int64{3}}}
+	ui.loadProfile()
+	if ui.Profile != nil || ui.BaseProfile != nil || ui.ProfileFlat != nil {
+		t.Fatal("closed profile still contributes data")
+	}
+}

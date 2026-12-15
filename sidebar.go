@@ -204,3 +204,12 @@ func (ui *FileUI) revealAssembly(first, last int) {
 	code.Reveal(comments.Coord{View: view, PC: ix.PC, File: ix.File, Line: ix.Line})
 	ui.keepActiveTab()
 }
+
+// Clear references to the old listing, but keep the panel and filter choices.
+func (s *sidebarState) resetDocument() {
+	s.Inspector = codeview.Inspector{}
+	s.Loops = sidebar.Loops{}
+	s.Comments = sidebar.Comments{}
+	s.Functions = sidebar.Functions{SortKey: s.Functions.SortKey}
+	s.Performance = sidebar.Performance{ShowFilters: s.Performance.ShowFilters, MarkedOnly: widget.Bool{Value: s.Performance.MarkedOnly.Value}}
+}

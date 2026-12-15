@@ -2,6 +2,8 @@ package main
 
 import (
 	"slices"
+	"strconv"
+	"strings"
 
 	"gioui.org/layout"
 	"gioui.org/widget"
@@ -183,4 +185,15 @@ func (ui *FileUI) layoutCodeTabs(gtx layout.Context) layout.Dimensions {
 		tabs[i] = gui.Tab{Tab: &tab.Tab, Close: &tab.Close, Label: gui.ShortName(tab.Name), Italic: tab.Preview}
 	}
 	return ui.Tabs.Layout(gtx, ui.Theme, tabs, ui.ActiveTab)
+}
+
+// parseAddress reads a hex address such as 0x4a2f10, as stack traces
+// and profiles print them.
+func parseAddress(s string) (uint64, bool) {
+	s, ok := strings.CutPrefix(strings.TrimSpace(s), "0x")
+	if !ok {
+		return 0, false
+	}
+	pc, err := strconv.ParseUint(s, 16, 64)
+	return pc, err == nil
 }

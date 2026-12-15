@@ -1,18 +1,9 @@
 package main
 
 import (
-	"loov.dev/lensm/internal/sidebar"
-
-	"loov.dev/lensm/internal/comparison"
-
-	"loov.dev/lensm/internal/graphs"
-
-	"errors"
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -35,10 +26,10 @@ import (
 	"loov.dev/lensm/internal/codeview"
 	"loov.dev/lensm/internal/comments"
 	"loov.dev/lensm/internal/disasm"
-	"loov.dev/lensm/internal/pprof"
-
+	"loov.dev/lensm/internal/graphs"
 	"loov.dev/lensm/internal/gui"
 	"loov.dev/lensm/internal/mcp"
+	"loov.dev/lensm/internal/sidebar"
 	"loov.dev/lensm/internal/syntax"
 )
 
@@ -55,19 +46,6 @@ type FileUIConfig struct {
 	// ProfileSample names the profile's value to show, such as
 	// "alloc_space bytes"; empty is the profile's default.
 	ProfileSample string
-}
-
-// Document owns the successfully opened file and everything derived
-// from it. The window and MCP each hold a reference to File.
-type Document struct {
-	loadedPath           string
-	loadedInfo           os.FileInfo
-	File                 *disasm.Shared
-	Comments             *comments.Store
-	Index                *disasm.Index
-	Profile, BaseProfile *pprof.Profile
-	ProfileFlat          []int64 // in File.Funcs order
-	profileModTime       time.Time
 }
 
 type FileUI struct {
@@ -172,33 +150,6 @@ type FileUI struct {
 	pickerOpen    bool
 }
 
-// What a file pick is for.
-type pickKind uint8
-
-const (
-	pickBinary pickKind = iota
-	pickProfile
-	// pickCompare loads a binary to compare the open one with.
-	pickCompare
-	pickBaseline
-	pickBefore
-	pickAfter
-	// pickBaseProfile loads a profile to compare the profile with.
-	pickBaseProfile
-)
-
-type pickerResult struct {
-	kind pickKind
-	path string
-
-	bench  comparison.BenchmarkSet
-	origin *disasm.Shared
-	// file holds a comparison build or a pinned snapshot.
-	file disasm.File
-	ok   bool
-	err  error
-}
-
 func NewFileUI(windows *gui.Windows, theme *material.Theme) *FileUI {
 	ui := &FileUI{}
 	ui.Windows = windows
@@ -254,12 +205,7 @@ func (ui *FileUI) Run(w *app.Window) error {
 		if ui.MCP != nil {
 			_ = ui.MCP.Close()
 		}
-		// A package build keeps its binary in a temporary directory
-		// until the file closes.
-		if ui.File != nil {
-			_ = ui.File.Close()
-			ui.File = nil
-		}
+		ui.Document.close()
 		ui.setCompare("", nil)
 	}()
 
@@ -271,7 +217,7 @@ func (ui *FileUI) Run(w *app.Window) error {
 	ui.picker = picker
 	invalidate := make(chan struct{}, 1)
 	ui.invalidate = invalidate
-	pickerResults := make(chan pickerResult, 1)
+	pickerResults := make(chan pickerResult)
 	ui.pickerResults = pickerResults
 	codeResults := make(chan codeResult)
 	ui.codeResults = codeResults
@@ -349,28 +295,7 @@ func (ui *FileUI) Run(w *app.Window) error {
 			ui.flushPending()
 			w.Invalidate()
 		case res := <-pickerResults:
-			ui.pickerOpen = false
-			if res.kind == pickBefore || res.kind == pickAfter {
-				if ui.Compare.File != nil && (res.kind == pickBefore || ui.File == res.origin) {
-					ui.Compare.Benchmarks.Set(res.kind == pickBefore, res.bench, res.err)
-				}
-			} else if res.kind == pickBaseline {
-				ui.finishBaseline(res)
-			} else if res.err != nil {
-				ui.LoadError = res.err
-			} else if res.ok && res.kind == pickProfile {
-				ui.Config.ProfilePath, ui.Config.ProfileSample = res.path, ""
-				ui.loadProfile()
-			} else if res.ok && res.kind == pickBaseProfile {
-				ui.Config.BaseProfilePath = res.path
-				ui.loadBaseProfile()
-			} else if res.ok && res.kind == pickCompare {
-				ui.setCompare(res.path, res.file)
-			} else if res.ok {
-				ui.LoadError = nil
-				ui.copyStatus = ""
-				ui.requestLoad(res.path)
-			}
+			ui.finishPick(res)
 			w.Invalidate()
 		case e := <-events:
 			picker.ListenEvents(e)
@@ -395,85 +320,6 @@ func (ui *FileUI) Run(w *app.Window) error {
 			acks <- struct{}{}
 		}
 	}
-}
-
-func (ui *FileUI) finishLoad(result fileLoadResult) {
-	if result.generation != ui.requested.generation || result.err != nil {
-		if result.file != nil {
-			_ = result.file.Close()
-		}
-		if result.generation == ui.requested.generation {
-			ui.LoadError = result.err
-		}
-		return
-	}
-	ui.Config.Path = ui.requested.path
-	ui.SetFile(result.file)
-}
-
-func (ui *FileUI) SetFile(file disasm.File) {
-	path := comments.CleanPath(ui.Config.Path)
-	reload := ui.File != nil && ui.loadedPath == path
-	session, _ := ui.Settings.session(path)
-	if !reload {
-		ui.saveSessionState()
-		// The first binary keeps a profile given on the command line.
-		if ui.File != nil || ui.Config.ProfilePath == "" {
-			ui.Config.ProfilePath, ui.Config.ProfileSample = session.Profile, session.ProfileSample
-			ui.Config.BaseProfilePath = session.BaseProfile
-		}
-	}
-
-	previous := ui.File
-	ui.loadCommentsForPath(path)
-	ui.side.Inspector = codeview.Inspector{}
-	ui.Document = Document{loadedPath: path, File: disasm.Share(file), Comments: ui.Comments}
-	if disk, ok := file.(diskFile); ok {
-		ui.loadedInfo = disk.info
-	}
-	ui.Compare.Benchmarks.ClearAfter()
-	ui.LoadError = nil
-	ui.Funcs.SetItems(file.Funcs())
-	ui.side.Functions = sidebar.Functions{SortKey: ui.side.Functions.SortKey}
-	ui.QuickOpen.SetItems(file.Funcs())
-	ui.Navigation.restore(ui.File, session, reload, ui.Funcs.SelectedItem)
-	if previous != nil {
-		_ = previous.Close()
-	}
-	for _, tab := range ui.CodeTabs {
-		ui.loadTabCode(tab)
-	}
-	ui.syncNavigation()
-	ui.afterFileLoaded()
-}
-
-func (ui *FileUI) loadOptions() disasm.Options {
-	return disasm.Options{Context: ui.Config.Context}
-}
-
-func (ui *FileUI) findFunc(name string) disasm.Func {
-	if ui.File == nil {
-		return nil
-	}
-	return disasm.FindFunc(ui.File, name)
-}
-
-func (ui *FileUI) findPC(pc uint64) disasm.Func {
-	if ui.File == nil {
-		return nil
-	}
-	return disasm.FindPC(ui.File, pc)
-}
-
-// parseAddress reads a hex address such as 0x4a2f10, as stack traces
-// and profiles print them.
-func parseAddress(s string) (uint64, bool) {
-	s, ok := strings.CutPrefix(strings.TrimSpace(s), "0x")
-	if !ok {
-		return 0, false
-	}
-	pc, err := strconv.ParseUint(s, 16, 64)
-	return pc, err == nil
 }
 
 func (ui *FileUI) Layout(gtx layout.Context) {
@@ -549,36 +395,6 @@ func (ui *FileUI) Layout(gtx layout.Context) {
 	}
 }
 
-// scheduleFlush arranges for buffered comment and settings changes to
-// reach disk once the user pauses, instead of on every keystroke or tab
-// switch. Main event loop only.
-func (ui *FileUI) scheduleFlush() {
-	if ui.flushTimer == nil {
-		ui.flushPending()
-		return
-	}
-	ui.flushTimer.Reset(time.Second)
-}
-
-func (ui *FileUI) flushPending() {
-	ui.saveError = ""
-	// A FileUI without a settings path, as in tests, doesn't save.
-	if ui.sessionDirty && ui.settingsPath != "" {
-		if err := SaveAppSettings(ui.settingsPath, ui.Settings); err != nil {
-			ui.saveError = "settings not saved: " + err.Error()
-			fmt.Fprintf(os.Stderr, "unable to save settings: %v\n", err)
-		} else {
-			ui.sessionDirty = false
-		}
-	}
-	for path, store := range ui.unsavedComments {
-		if ui.flushComments(store) {
-			delete(ui.unsavedComments, path)
-		}
-	}
-	ui.flushComments(ui.Comments)
-}
-
 func (ui *FileUI) invalidateMain() {
 	if ui.invalidate == nil {
 		return
@@ -587,61 +403,6 @@ func (ui *FileUI) invalidateMain() {
 	case ui.invalidate <- struct{}{}:
 	default:
 	}
-}
-
-func (ui *FileUI) chooseFile() { ui.pick(pickBinary) }
-
-// chooseProfile picks a pprof profile of the open binary.
-func (ui *FileUI) chooseProfile() {
-	if ui.File != nil {
-		ui.pick(pickProfile)
-	}
-}
-
-func (ui *FileUI) pick(kind pickKind) {
-	if ui.pickerOpen || ui.picker == nil || ui.pickerResults == nil {
-		return
-	}
-	// The native picker blocks until dismissed; running it here would
-	// stall the frame in progress and freeze the window.
-	ui.pickerOpen = true
-	picker, results, exited := ui.picker, ui.pickerResults, ui.exited
-	origin := ui.File
-	go func() {
-		res := pickerResult{kind: kind, origin: origin}
-		// No extension filter: Go executables usually have none.
-		file, err := picker.ChooseFile()
-		switch {
-		case err == nil:
-			// The disassembler needs a path, not a reader; on desktop
-			// platforms the explorer hands back an *os.File.
-			if f, ok := file.(*os.File); ok {
-				res.path, res.ok = f.Name(), true
-			} else {
-				res.err = errors.New("file picker did not return a local file path")
-			}
-			if res.ok && (kind == pickBefore || kind == pickAfter) {
-				res.bench, res.err = comparison.ReadBenchmarks(file, res.path)
-				res.ok = res.err == nil
-			}
-			_ = file.Close()
-		case errors.Is(err, explorer.ErrUserDecline):
-		default:
-			res.err = err
-		}
-		// Load a binary to compare with here, off the UI goroutine.
-		if res.ok && kind == pickCompare {
-			res.file, res.err = loadFile(res.path)
-			res.ok = res.err == nil
-		}
-		select {
-		case results <- res:
-		case <-exited:
-			if res.file != nil {
-				_ = res.file.Close()
-			}
-		}
-	}()
 }
 
 func (ui *FileUI) layoutContent(gtx layout.Context, colors gui.UIColors) layout.Dimensions {
@@ -825,92 +586,6 @@ func (ui *FileUI) layoutEmptyState(gtx layout.Context) layout.Dimensions {
 			layout.Rigid(gui.Button{Theme: ui.Theme, Clickable: &ui.EmptyExamples, Text: "Assembly examples"}.Layout),
 		)
 	})
-}
-
-func (ui *FileUI) requestLoad(path string) {
-	if ui.loader == nil {
-		return
-	}
-	ui.requested = fileLoadRequest{generation: ui.requested.generation + 1, path: path}
-	ui.loader.Request(ui.requested.generation, path)
-}
-
-// currentPath identifies the code on screen while the next file is
-// loading or after that load fails.
-func (ui *FileUI) currentPath() string {
-	if ui.File != nil {
-		return ui.loadedPath
-	}
-	if ui.requested.path != "" {
-		return ui.requested.path
-	}
-	return ui.Config.Path
-}
-
-func (ui *FileUI) afterFileLoaded() {
-	ui.startIndex()
-	ui.loadProfile()
-	ui.saveSessionState()
-	if ui.MCP != nil {
-		ui.MCP.SetFile(ui.currentPath(), ui.File.Acquire(), ui.Comments)
-	}
-}
-
-func (ui *FileUI) saveSessionState() {
-	if ui.File == nil || ui.loadedPath == "" {
-		return
-	}
-	old, _ := ui.Settings.session(ui.loadedPath)
-	oldRows := map[string]TabSession{}
-	for _, tab := range old.Tabs {
-		oldRows[tab.Func] = tab
-	}
-	session := Session{Path: ui.loadedPath, ProfileSample: ui.Config.ProfileSample}
-	if ui.Config.ProfilePath != "" {
-		session.Profile, _ = filepath.Abs(ui.Config.ProfilePath)
-	}
-	if ui.Config.BaseProfilePath != "" {
-		session.BaseProfile, _ = filepath.Abs(ui.Config.BaseProfilePath)
-	}
-	for _, tab := range ui.CodeTabs {
-		if tab.Name == "" || tab.Preview {
-			continue
-		}
-		saved, ok := selectedRow(tab)
-		if !ok {
-			// Not shown since it reopened, or nothing selected.
-			saved = oldRows[tab.Name]
-		}
-		saved.Func = tab.Name
-		saved.Entry = disasm.Ref(tab.Func).Entry
-		session.Tabs = append(session.Tabs, saved)
-	}
-	if tab := ui.activeTab(); tab != nil && !tab.Preview {
-		session.Active = tab.Name
-	}
-	if ui.Settings.LastPath == ui.loadedPath && old.Active == session.Active && slices.Equal(old.Tabs, session.Tabs) &&
-		old.Profile == session.Profile && old.ProfileSample == session.ProfileSample && old.BaseProfile == session.BaseProfile {
-		return
-	}
-
-	settings := ui.Settings.withSession(session)
-	settings.LastPath = ui.loadedPath
-	ui.Settings = settings
-	ui.sessionDirty = true
-	ui.scheduleFlush()
-}
-
-// selectedRow is the row selected in tab, if any.
-func selectedRow(tab *CodeTab) (TabSession, bool) {
-	code := &tab.Code
-	switch {
-	case code.Code == nil:
-	case code.SelectedView == codeview.ViewSource && code.SelectedLine > 0:
-		return TabSession{View: code.SelectedView, File: code.SelectedFile, Line: code.SelectedLine}, true
-	case 0 <= code.SelectedAsm && code.SelectedAsm < len(code.Code.Insts):
-		return TabSession{View: code.SelectedView, PC: code.Code.Insts[code.SelectedAsm].PC}, true
-	}
-	return TabSession{}, false
 }
 
 func (ui *FileUI) writeClipboardText(gtx layout.Context, text, status string) {

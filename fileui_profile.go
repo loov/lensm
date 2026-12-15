@@ -1,16 +1,14 @@
 package main
 
 import (
-	"cmp"
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"time"
 
 	"gioui.org/layout"
 
-	"loov.dev/lensm/internal/disasm"
+	"loov.dev/lensm/internal/analysis"
 	"loov.dev/lensm/internal/gui"
 	"loov.dev/lensm/internal/pprof"
 )
@@ -19,7 +17,7 @@ import (
 // the profile when there is none. Profiles are small enough to read
 // on the UI goroutine; move it to the loader if one is ever slow.
 func (ui *FileUI) loadProfile() {
-	ui.Profile, ui.ProfileFlat = nil, nil
+	ui.Profile, ui.BaseProfile, ui.ProfileFlat = nil, nil, nil
 	defer ui.saveSessionState()
 	if ui.Config.ProfilePath == "" || ui.File == nil {
 		return
@@ -27,55 +25,14 @@ func (ui *FileUI) loadProfile() {
 	if info, err := os.Stat(ui.Config.ProfilePath); err == nil {
 		ui.profileModTime = info.ModTime()
 	}
-	funcs := ui.File.Funcs()
-	type span struct {
-		addr, size uint64
-		i          int
-	}
-	byName := pprof.Lookup{}
-	var spans []span
-	for i, fn := range funcs {
-		r, ok := fn.(disasm.Ranged)
-		if !ok {
-			continue
-		}
-		addr, size := r.Range()
-		if size == 0 {
-			continue
-		}
-		s := span{addr, size, i}
-		byName[fn.Name()] = append(byName[fn.Name()], pprof.Range{Addr: addr, Size: size})
-		spans = append(spans, s)
-	}
-	slices.SortFunc(spans, func(a, b span) int { return cmp.Compare(a.addr, b.addr) })
-	// spanAt is the index into spans of the function holding pc, or -1.
-	spanAt := func(pc uint64) int {
-		k, _ := slices.BinarySearchFunc(spans, pc, func(s span, pc uint64) int { return cmp.Compare(s.addr, pc+1) })
-		if k > 0 && pc-spans[k-1].addr < spans[k-1].size {
-			return k - 1
-		}
-		return -1
-	}
-	prof, err := pprof.Load(ui.Config.ProfilePath, ui.Config.ProfileSample, byName, func(pc uint64) string {
-		if k := spanAt(pc); k >= 0 {
-			return funcs[spans[k].i].Name()
-		}
-		return ""
-	})
+	prof, flat, err := analysis.LoadProfile(ui.File.Funcs(), ui.Config.ProfilePath, ui.Config.ProfileSample)
 	if err != nil {
 		ui.LoadError = fmt.Errorf("profile: %w", err)
 		ui.Config.ProfilePath = ""
 		return
 	}
-	ui.Profile = prof
-	defer ui.loadBaseProfile()
-	// Sum the samples per function for the function list.
-	ui.ProfileFlat = make([]int64, len(funcs))
-	for pc, v := range prof.Flat {
-		if k := spanAt(pc); k >= 0 {
-			ui.ProfileFlat[spans[k].i] += v
-		}
-	}
+	ui.Profile, ui.ProfileFlat = prof, flat
+	ui.loadBaseProfile()
 }
 
 // loadBaseProfile reads Config.BaseProfilePath, a profile to compare
