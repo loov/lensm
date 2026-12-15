@@ -17,6 +17,7 @@ func (f *Function) Costs(cpu string) []Measurement {
 		return f.costs
 	}
 	f.cpu = cpu
+	f.hints = nil
 	f.costs = make([]Measurement, len(f.code.Insts))
 	if !f.code.Statements && asmref.IsX86(f.code.Arch) {
 		for i, ix := range f.code.Insts {

@@ -21,6 +21,7 @@ type Function struct {
 	idioms  []Idiom
 	cpu     string
 	costs   []Measurement
+	hints   map[int]Hint
 }
 
 func New(code *disasm.Code) *Function  { return &Function{code: code} }

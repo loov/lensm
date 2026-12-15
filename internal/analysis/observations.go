@@ -39,6 +39,13 @@ func (fn *Function) Observations(profile *pprof.Profile, cpu string, filter Perf
 			o.Flat, o.Below = samples.Flat[i], samples.Below[i]
 		}
 		o.Title, o.Check = investigation(ix, costs[i])
+		if h := fn.OptimizationHint(cpu, i); h.Title != "" {
+			if o.Title == "" {
+				o.Title, o.Check = h.Title, h.Check
+			} else {
+				o.Check += " " + h.Check
+			}
+		}
 		if o.Title == "" {
 			if o.Weight() <= 0 {
 				continue

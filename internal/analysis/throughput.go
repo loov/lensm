@@ -36,7 +36,8 @@ func (t *LoopThroughput) estimate(body []disasm.Inst, costs []Measurement, edges
 		}
 		t.CPU = m.Arch
 		ports := addPorts(groups, m.Ports)
-		if !m.NoTP && m.TP > 0 {
+		// An isolated branch benchmark does not model this loop's taken pattern.
+		if ix.Effects.Flow == "" && !m.NoTP && m.TP > 0 {
 			forms[m.Form] += m.TP
 			if forms[m.Form] > t.Issue {
 				t.Issue, t.Form = forms[m.Form], ix.Mnemonic

@@ -1,0 +1,50 @@
+package analysis
+
+import (
+	"strings"
+	"testing"
+
+	"loov.dev/lensm/internal/disasm"
+)
+
+func TestOptimizationHints(t *testing.T) {
+	for _, tc := range []struct {
+		ops  []string
+		enc  []string
+		want string
+	}{
+		{[]string{"MOV"}, []string{"4889c0"}, "Self-copy"},
+		{[]string{"MOV"}, []string{"89c0"}, ""},
+		{[]string{"MOV"}, []string{"88c4"}, ""},
+		{[]string{"MOV", "MOV"}, []string{"48890424", "488b0c24"}, "Stack round trip"},
+		{[]string{"MOV", "MOV", "MOV"}, []string{"48890424", "488910", "488b0c24"}, ""},
+		{[]string{"MULSD", "ADDSD"}, []string{"f20f59c1", "f20f58d0"}, "Multiply then add"},
+		{[]string{"MULSD", "ADDSS"}, []string{"f20f59c1", "f30f58d0"}, ""},
+		{[]string{"MULSD", "ADDSD"}, []string{"f20f59c1", "f20f58d3"}, ""},
+	} {
+		rows := decodedRows(t, "amd64", tc.enc...)
+		for i := range rows {
+			rows[i].Mnemonic = tc.ops[i]
+		}
+		f := New(&disasm.Code{Arch: "amd64", Insts: rows})
+		if h := f.OptimizationHint("SKL", len(rows)-1); h.Title != tc.want {
+			t.Errorf("%v: %+v", tc.enc, h)
+		}
+		if got := f.Observations(nil, "SKL", PerformanceFilter{MarkedOnly: true}); len(got) != 0 {
+			t.Fatal(got)
+		}
+	}
+}
+
+func TestLoopHintChangesCPU(t *testing.T) {
+	rows := decodedRows(t, "amd64", "f20f58c1", "75fa")
+	rows[0].Mnemonic, rows[0].NativeText = "ADDSD", "addsd %xmm1,%xmm0"
+	rows[1].Mnemonic, rows[1].RefOffset = "JNE", -1
+	f := New(&disasm.Code{Arch: "amd64", Insts: rows})
+	for _, cpu := range []string{"SKL", "ADL-P"} {
+		got := f.Observations(nil, cpu, PerformanceFilter{})
+		if len(got) != 1 || got[0].Title != "Loop dependency" || !strings.Contains(got[0].Check, cpu) {
+			t.Fatalf("%s: %+v", cpu, got)
+		}
+	}
+}

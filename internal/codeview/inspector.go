@@ -249,6 +249,9 @@ func (sel inspected) details(cpu string) []detail {
 			}
 			operands = append(operands, op)
 		}
+		if hint := sel.fn.OptimizationHint(cpu, sel.row); hint.Title != "" {
+			add("Check · "+hint.Title, hint.Check, false)
+		}
 		add("Operands · decoder order", strings.Join(operands, "\n"), true)
 		var flags []string
 		firstRegister := len(rows)

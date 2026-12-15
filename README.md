@@ -341,6 +341,11 @@ bounds checks, allocations, indirect calls and other candidates. The
 panel flags x86 instructions with a reference latency of at least eight
 cycles. Use this threshold to find instructions worth measuring.
 
+Performance and Inspect also flag self-copies, matching stack stores
+and reloads, multiply-add opportunities and loop dependency chains.
+Check the source before acting on a hint. A move can serve as padding,
+and fusing a multiply and add can change floating-point rounding.
+
 Open Filters to see counts and choose which cost marks and compiler
 notes appear in the code. Marked instructions only narrows the list to
 the enabled cost marks.

@@ -1,0 +1,78 @@
+package analysis
+
+import (
+	"fmt"
+	"strings"
+
+	"loov.dev/lensm/internal/disasm"
+)
+
+type Hint struct {
+	Title string
+	Check string
+}
+
+// OptimizationHint returns a question to investigate, never a rewrite.
+func (f *Function) OptimizationHint(cpu string, row int) Hint {
+	if !disasm.SupportsEffects(f.code.Arch) {
+		return Hint{}
+	}
+	if f.hints != nil && f.cpu == cpu {
+		return f.hints[row]
+	}
+	f.Costs(cpu)
+	f.hints = make(map[int]Hint)
+	inputs := f.Dependencies()
+	for i, ix := range f.code.Insts {
+		e := ix.Effects
+		if e == nil || e.Partial != "" || ix.Text == "" {
+			continue
+		}
+		if ix.Mnemonic == "MOV" && len(e.Operands) == 2 {
+			dst, src := e.Operands[0], e.Operands[1]
+			// A 32-bit copy may clear the upper half. AH and AL share RAX.
+			if dst.IsScalarRegister() && dst.Register != disasm.NoRegister && dst.Text == src.Text && dst.Register == src.Register && (dst.Bits == 64 || e.ReadMask(src.Register) == e.WriteMask(dst.Register)) {
+				f.hints[i] = Hint{"Self-copy", "The source and destination cover the same bytes. Check whether this move only serves as padding."}
+			}
+		}
+		for _, in := range inputs[i] {
+			prev := f.code.Insts[in.From]
+			if prev.Effects == nil || prev.Effects.Partial != "" {
+				continue
+			}
+			if in.Register == disasm.NoRegister && ix.Operation() == disasm.OpMove && prev.Operation() == disasm.OpMove {
+				f.hints[i] = Hint{"Stack round trip", fmt.Sprintf("This load reads the bytes stored at %#x. Check whether the value could stay in a register.", prev.PC)}
+			}
+			if in.Register != disasm.NoRegister && multiplyAddPair(prev, ix) {
+				f.hints[i] = Hint{"Multiply then add", fmt.Sprintf("Product from %#x. Consider a fused multiply-add if one rounding is acceptable.", prev.PC)}
+			}
+		}
+	}
+	for _, span := range f.Loops() {
+		t := f.LoopStats(cpu, span).Throughput
+		if t.Recurrence <= 1 || t.Recurrence < t.Cycles() || t.Register.IsFlag() {
+			continue
+		}
+		i := span.From + t.Writer
+		h := f.hints[i]
+		check := fmt.Sprintf("%s carries a chain estimated at %.3g cycles per iteration on %s. Try independent accumulators where reordering is valid.", t.Register, t.Recurrence, t.CPU)
+		if h.Title == "" {
+			h = Hint{"Loop dependency", check}
+		} else {
+			h.Check += "\n\n" + check
+		}
+		f.hints[i] = h
+	}
+	return f.hints[row]
+}
+
+func multiplyAddPair(mul, add disasm.Inst) bool {
+	switch mul.Mnemonic {
+	case "MULSD", "MULSS", "MULPS", "MULPD", "VMULSD", "VMULSS", "VMULPS", "VMULPD":
+		return add.Mnemonic == strings.Replace(mul.Mnemonic, "MUL", "ADD", 1)
+	case "FMUL":
+		a, b := mul.Effects.Operands, add.Effects.Operands
+		return add.Mnemonic == "FADD" && len(a) > 0 && len(b) > 0 && a[0].Bits == b[0].Bits && a[0].LaneBits == b[0].LaneBits
+	}
+	return false
+}
