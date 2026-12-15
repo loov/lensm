@@ -109,7 +109,7 @@ func (ui Style) layoutRelations(gtx layout.Context, c codeColumns, hover codeHov
 
 // layoutAssembly draws the Go and native assembly columns: selection
 // highlights, instruction text, inline comments, and jump lines.
-func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHover, highlightRanges []disasm.LineRange) {
+func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHover, highlightRanges []disasm.LineRange) string {
 	hl := &ui.UI.hl
 	lineHeight := c.lineHeight
 	pad, jumpStep := c.pad, c.jumpStep
@@ -212,6 +212,11 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 	lineWidth := gtx.Metric.Dp(1)
 	align := float32(lineWidth%2) / 2
 	third := float32(lineHeight) / 3
+	var loops loopLines
+	showLoops := ui.LoopInfo != nil && disasm.SupportsEffects(ui.Arch)
+	labels := showLoops && c.profile.Width() > 0 && ui.ProfileTotal > 0
+	canHover := showLoops && !ui.selecting && !ui.keyboardRow && !hover.inAsm &&
+		(ui.CommentEditor == nil || !gtx.Focused(&ui.CommentEditor.Editor))
 	// arrive draws the arrow into the target row, at y, from column x.
 	arrive := func(path *clip.Path, x, y float32) {
 		path.LineTo(f32.Pt(x, y))
@@ -236,9 +241,34 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 			continue
 		}
 
+		x := float32(-jumpStep * ix.RefStack)
+		in := x
+		if ix.RefFar {
+			in = float32(-jumpStep * ui.Code.Insts[target].InStack)
+		}
+		leave := f32.Pt(jump.Max+align+x, float32(i*lineHeight)+align+ui.asm.Offset+2*third)
+		arriveAt := f32.Pt(jump.Max+align+in, float32(target*lineHeight)+align+ui.asm.Offset+third)
+		if labels {
+			loops.ends = append(loops.ends, leave, arriveAt)
+		}
+		hovered := false
+		if ix.RefOffset < 0 && showLoops {
+			line := loopLine{top: arriveAt, bottom: leave}
+			hit := canHover && line.hit(hover.position, c, ix.RefFar)
+			if hit || labels && !ix.RefFar {
+				flat, text := ui.LoopInfo(target, i, hit)
+				if text != "" {
+					loops.tip = text
+					hovered = true
+				}
+				if labels && !ix.RefFar && flat > 0 {
+					loops.add(target, line, flat)
+				}
+			}
+		}
 		width := float32(lineWidth)
 		alpha := float32(0.7)
-		if highlightAsmIndex >= 0 && (highlightAsmIndex == i || highlightAsmIndex == target) {
+		if hovered || highlightAsmIndex >= 0 && (highlightAsmIndex == i || highlightAsmIndex == target) {
 			width *= 3
 			alpha = 1
 		} else if disasm.LineRangesContain(highlightRanges, i, target) {
@@ -257,7 +287,6 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 			stack.Pop()
 		}
 
-		x := float32(-jumpStep * ix.RefStack)
 		dir := float32(1)
 		if ix.RefOffset < 0 {
 			dir = -1
@@ -280,15 +309,16 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 			})
 		}
 		if showArrive {
-			in := float32(-jumpStep * ui.Code.Insts[target].InStack)
 			stroke(target, func(path *clip.Path) {
 				path.MoveTo(f32.Pt(in, third-dir*2*third))
 				arrive(path, in, third)
 			})
 		}
 	}
+	ui.layoutLoopLabels(gtx, c, loops)
 	trace.draw(gtx, c, ui.Theme.Colors.Dependencies)
 	asmClip.Pop()
+	return loops.tip
 }
 
 // layoutSource draws the source column: file headers, source lines,

@@ -83,7 +83,7 @@ func (ui Style) layoutHeat(gtx layout.Context, lane bounds, top, height int, v, 
 	if v <= 0 || most <= 0 || ui.ProfileTotal <= 0 {
 		return
 	}
-	ui.layoutBarLabel(gtx, lane, top, height, float32(v)/float32(most), col, prefix+percent(v, ui.ProfileTotal))
+	ui.layoutBarLabel(gtx, lane, top, height, float32(v)/float32(most), col, prefix+ProfilePercent(v, ui.ProfileTotal))
 }
 
 func (ui Style) layoutBarLabel(gtx layout.Context, lane bounds, top, height int, frac float32, col color.NRGBA, label string) {
@@ -100,10 +100,10 @@ func (ui Style) layoutBarLabel(gtx layout.Context, lane bounds, top, height int,
 	text.Layout(ui.Theme.Theme, gtx)
 }
 
-// percent spells v of total for a narrow lane.
-func percent(v, total int64) string {
+// ProfilePercent spells v of a positive total for a narrow lane.
+func ProfilePercent(v, total int64) string {
 	p := 100 * float64(v) / float64(total)
-	if p < 0.1 {
+	if p > 0 && p < 0.1 {
 		return "<0.1%"
 	}
 	return fmt.Sprintf("%.1f%%", p)

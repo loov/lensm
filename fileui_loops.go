@@ -20,15 +20,17 @@ import (
 type loopRow struct {
 	disasm.LineRange
 	flat int64
+	tip  string
 }
 
 type loopPanel struct {
-	code    *disasm.Code
-	profile *pprof.Profile
-	rows    []loopRow
-	list    gui.ClickList
-	current int
-	stats   loopStats
+	code     *disasm.Code
+	profile  *pprof.Profile
+	rows     []loopRow
+	byHeader map[int]int
+	list     gui.ClickList
+	current  int
+	stats    loopStats
 }
 
 func (p *loopPanel) update(code *disasm.Code, profile *pprof.Profile) {
@@ -63,10 +65,11 @@ func (p *loopPanel) update(code *disasm.Code, profile *pprof.Profile) {
 		p.rows = append(p.rows, row)
 	}
 	slices.SortStableFunc(p.rows, func(a, b loopRow) int { return cmp.Compare(b.flat, a.flat) })
+	p.byHeader = make(map[int]int, len(p.rows))
 	for i, row := range p.rows {
+		p.byHeader[row.From] = i
 		if row.LineRange == keep {
 			p.current = i
-			break
 		}
 	}
 	p.inspect(p.current)
@@ -74,20 +77,25 @@ func (p *loopPanel) update(code *disasm.Code, profile *pprof.Profile) {
 
 func (p *loopPanel) inspect(i int) {
 	p.current = i
+	p.stats = p.statsFor(i)
+}
+
+func (p *loopPanel) statsFor(i int) loopStats {
 	row := p.rows[i]
 	insts := p.code.Insts
-	p.stats = inspectLoop(insts[row.From:row.To])
+	stats := inspectLoop(insts[row.From:row.To])
 	// The repeat branch can fall straight into the bounds failure.
 	if e := insts[row.To-1].Effects; e.Flow == disasm.FlowBranch && insts[row.To-1].Marks&disasm.MarkBoundsCheck == 0 {
 		for _, next := range insts[row.To:] {
 			if next.Text != "" {
 				if next.Marks&disasm.MarkBoundsCheck != 0 {
-					p.stats.boundsExit = true
+					stats.boundsExit = true
 				}
 				break
 			}
 		}
 	}
+	return stats
 }
 
 type loopStats struct {
@@ -177,6 +185,44 @@ func (s loopStats) summary() string {
 	return strings.Join(lines, "\n")
 }
 
+func (s loopStats) carriedText() string {
+	switch {
+	case !s.linear:
+		return "Unknown across calls, internal branches or missing effects."
+	case len(s.carried) > 0:
+		return strings.Join(s.carried, ", ") + "\nRead before the next write on each pass."
+	}
+	return "None found"
+}
+
+func (p *loopPanel) share(row loopRow) string {
+	if p.profile == nil || p.profile.Total <= 0 {
+		return ""
+	}
+	return codeview.ProfilePercent(row.flat, p.profile.Total) + " flat samples\n"
+}
+
+// loopInfo looks up the backward jump without changing the sidebar selection.
+// The header identifies the loop even when a nested loop extends its span.
+func (ui *FileUI) loopInfo(header, branch int, hovered bool) (int64, string) {
+	p := &ui.Loops
+	p.update(ui.activeCode().Code, ui.Profile)
+	i, ok := p.byHeader[header]
+	if !ok || branch >= p.rows[i].To {
+		return 0, ""
+	}
+	row := &p.rows[i]
+	if !hovered {
+		return row.flat, ""
+	}
+	if row.tip == "" {
+		stats := p.statsFor(i)
+		row.tip = fmt.Sprintf("Loop at %#x\n%s%s\n\nLoop-carried values\n%s",
+			p.code.Insts[header].PC, p.share(*row), stats.summary(), stats.carriedText())
+	}
+	return row.flat, row.tip
+}
+
 func (ui *FileUI) selectLoop(i int) {
 	p := &ui.Loops
 	span := p.rows[i]
@@ -217,13 +263,6 @@ func (ui *FileUI) layoutLoopsPanel(gtx layout.Context) layout.Dimensions {
 			ui.selectLoop(i)
 			gtx.Execute(op.InvalidateCmd{})
 		}
-		carried := "None found"
-		switch {
-		case !p.stats.linear:
-			carried = "Unknown across calls, internal branches or missing effects."
-		case len(p.stats.carried) > 0:
-			carried = strings.Join(p.stats.carried, ", ") + "\nRead before the next write on each pass."
-		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(gui.PanelNote(th, "Choose a loop to select its assembly.")),
 			layout.Rigid(layout.Spacer{Height: 8}.Layout),
@@ -236,10 +275,7 @@ func (ui *FileUI) layoutLoopsPanel(gtx layout.Context) layout.Dimensions {
 						title = fmt.Sprintf("%s:%d", filepath.Base(start.File), start.Line)
 					}
 					detail := fmt.Sprintf("%#x  ·  %d B", start.PC, end.PC-start.PC+uint64(end.Size))
-					if ui.Profile != nil && ui.Profile.Total > 0 {
-						detail = fmt.Sprintf("%.1f%% flat samples\n%s", 100*float64(row.flat)/float64(ui.Profile.Total), detail)
-					}
-					return title, detail
+					return title, p.share(row) + detail
 				})
 			}),
 			layout.Rigid(gui.HorizontalLine{Height: 1, Color: th.Colors.Divider}.Layout),
@@ -252,7 +288,7 @@ func (ui *FileUI) layoutLoopsPanel(gtx layout.Context) layout.Dimensions {
 						layout.Rigid(layout.Spacer{Height: 12}.Layout),
 						layout.Rigid(th.Muted("LOOP-CARRIED VALUES", 0.82).Layout),
 						layout.Rigid(layout.Spacer{Height: 5}.Layout),
-						layout.Rigid(th.Label(carried, 0.95).Layout),
+						layout.Rigid(th.Label(p.stats.carriedText(), 0.95).Layout),
 					)
 				})
 			}),

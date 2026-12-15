@@ -44,7 +44,8 @@ func TestLoopSelection(t *testing.T) {
 	ui.activeCode().Code = code
 	ui.ShowNativeAsm.Value = true
 	p := &ui.Loops
-	p.update(code, &pprof.Profile{Flat: map[uint64]int64{16: 3, 24: 2, 28: 5}, Total: 10})
+	ui.Profile = &pprof.Profile{Flat: map[uint64]int64{16: 3, 24: 2, 28: 5}, Total: 10}
+	p.update(code, ui.Profile)
 	if len(p.rows) != 2 || p.rows[0].flat != 7 || !strings.Contains(p.stats.summary(), "Bounds checks  1") {
 		t.Fatalf("loops %+v", p)
 	}
@@ -53,7 +54,22 @@ func TestLoopSelection(t *testing.T) {
 	if from, to, ok := sel.Range(); !ok || from != 3 || to != 4 || sel.View != codeview.ViewNativeAsm {
 		t.Fatal(sel)
 	}
-	p.update(code, nil)
+	if flat, tip := ui.loopInfo(0, 1, false); flat != 3 || tip != "" {
+		t.Fatalf("label got %d, %q", flat, tip)
+	}
+	if _, tip := ui.loopInfo(0, 1, true); !strings.Contains(tip, "30.0% flat samples") || !strings.Contains(tip, "2 instructions") || strings.Contains(tip, "Bounds checks") {
+		t.Fatalf("wrong loop on hover: %q", tip)
+	}
+	if p.current != 0 || !p.stats.boundsExit || ui.activeCode().Selection != sel {
+		t.Fatal("hover changed the sidebar or assembly selection")
+	}
+	if flat, tip := ui.loopInfo(0, 4, true); flat != 0 || tip != "" {
+		t.Fatal("jump outside loop got a label or tooltip")
+	}
+	ui.Profile = nil
+	if flat, tip := ui.loopInfo(0, 1, true); flat != 0 || strings.Contains(tip, "samples") || !strings.Contains(tip, "2 instructions") {
+		t.Fatalf("hover after clearing profile got %d, %q", flat, tip)
+	}
 	if p.current != 1 {
 		t.Fatal("profile change lost current loop")
 	}

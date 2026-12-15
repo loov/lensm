@@ -144,6 +144,11 @@ It lists registers read before their first write and produced for the
 next pass when the loop has a single path around it. Calls, internal
 branches and missing effects prevent that inference.
 
+Hover over a loop's backward jump line beside the assembly to see its
+stats without changing the selection. With a profile, the line shows
+the loop's share of flat samples vertically when there is room. For
+long jumps, hover over either end of the split arrow.
+
 These are approximate ranges. A backward branch must lie on a cycle,
 but its span can include cold instructions or nested loops. With a
 profile, ranges sort by flat samples in the current function. Their

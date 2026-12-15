@@ -388,6 +388,9 @@ type Style struct {
 	// PC, shown as a share of ProfileTotal.
 	Profile      map[uint64]int64
 	ProfileTotal int64
+	// LoopInfo returns the flat samples for a backward jump and, on
+	// hover, a description of its loop. Non-loop jumps return zero and "".
+	LoopInfo func(header, branch int, hovered bool) (int64, string)
 	// ProfileCalls are the samples passing through each call, sorted
 	// by the address inside the call that the stacks hold.
 	ProfileCalls []pprof.Sample
@@ -449,8 +452,9 @@ func (ui Style) Layout(gtx layout.Context) layout.Dimensions {
 	if ui.ShowSource && (ui.ShowGo || ui.ShowNative) {
 		highlightRanges = ui.layoutRelations(gtx, c, hover)
 	}
+	var loopTip string
 	if ui.ShowGo || ui.ShowNative {
-		ui.layoutAssembly(gtx, c, hover, highlightRanges)
+		loopTip = ui.layoutAssembly(gtx, c, hover, highlightRanges)
 	}
 	sourceContentHeight := 0
 	if ui.ShowSource {
@@ -458,7 +462,11 @@ func (ui Style) Layout(gtx layout.Context) layout.Dimensions {
 	}
 	ui.layoutScrollbars(gtx, c, sourceContentHeight)
 	ui.layoutSelectionPerf(gtx, c)
-	ui.layoutHelp(gtx, c, hover)
+	if loopTip != "" {
+		ui.layoutLoopTip(gtx, c, hover.position, loopTip)
+	} else {
+		ui.layoutHelp(gtx, c, hover)
+	}
 
 	return layout.Dimensions{Size: gtx.Constraints.Max}
 }

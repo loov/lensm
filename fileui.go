@@ -878,6 +878,7 @@ func (ui *FileUI) layoutMain(gtx layout.Context, colors gui.UIColors) layout.Dim
 							Profile:          profileFlat(ui.Profile),
 							ProfileTotal:     profileTotal(ui.Profile),
 							ProfileCalls:     profileCalls(ui.Profile),
+							LoopInfo:         ui.loopInfo,
 						}.Layout(gtx)
 					}),
 				)

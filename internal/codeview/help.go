@@ -163,7 +163,10 @@ func (ui Style) layoutAssemblyHelp(gtx layout.Context, help instructionHelp, per
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 	})
 	call := macro.Stop()
+	ui.drawTooltip(gtx, position, avoid, dims, call)
+}
 
+func (ui Style) drawTooltip(gtx layout.Context, position f32.Point, avoid bounds, dims layout.Dimensions, call op.CallOp) {
 	left := int(position.X) + gtx.Metric.Dp(12)
 	top := int(position.Y) + gtx.Metric.Dp(18)
 	if avoid.Width() > 0 {

@@ -92,6 +92,11 @@ func (ui Style) columns(gtx layout.Context) codeColumns {
 	lineHeight := codeLineHeightPx(gtx, ui.TextHeight)
 	pad := lineHeight
 	jumpStep := lineHeight / 2
+	showProfile := ui.profileShown()
+	if showProfile && ui.LoopInfo != nil && disasm.SupportsEffects(ui.Arch) {
+		// Leave room between adjacent lines for vertical percentages.
+		jumpStep = lineHeight * 3 / 4
+	}
 	showAsm := ui.ShowGo || ui.ShowNative
 	jumpWidth, gutterWidth := 0, 0
 	if showAsm {
@@ -116,7 +121,6 @@ func (ui Style) columns(gtx layout.Context) codeColumns {
 	}
 	costWidth := lineHeight * 4
 	showMarks := perRow > 0
-	showProfile := ui.profileShown()
 	profileWidth := lineHeight * 3
 	marksWidth := lineHeight * perRow
 
