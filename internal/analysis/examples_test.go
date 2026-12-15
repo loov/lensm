@@ -9,6 +9,10 @@ import (
 
 func TestWorkedExample(t *testing.T) {
 	for _, tc := range []struct{ arch, hex, op, want string }{
+		{"amd64", "4989f0", "MOV", "RSI = 42\nR8 ← 42"},
+		{"amd64", "89c1", "MOV", "RCX = 0x0000000000001234"},
+		{"arm64", "e0031faa", "MOV", ""},
+		{"arm64", "e003012a", "MOV", "X0 = 0x0000000000001234"},
 		{"amd64", "b4ff", "MOV", "RAX = 0xff34"},
 		{"amd64", "b001", "MOV", "RAX = 0x1201"},
 		{"amd64", "488d44cb08", "LEA", "RAX = 1032"},

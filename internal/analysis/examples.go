@@ -32,6 +32,12 @@ func (i Instruction) WorkedExample() string {
 		result := uint64(0x1234)&^(mask<<shift) | value<<shift
 		return fmt.Sprintf("%s = 0x1234\n%s ← %#x\n%s = %#x", dst.Register, dst.Text, value, dst.Register, result)
 	}
+	if i.Inst.Mnemonic == "MOV" && len(a) == 2 && src.IsScalarRegister() && src.Register != disasm.NoRegister && src.Bits == dst.Bits {
+		if dst.Bits == 32 && (i.Arch == "amd64" || i.Arch == "arm64") {
+			return fmt.Sprintf("%s = 0x1234\n%s ← 0x1234\n%s = 0x0000000000001234", src.Text, dst.Text, dst.Register)
+		}
+		return fmt.Sprintf("%s = 42\n%s ← 42", src.Text, dst.Text)
+	}
 	if i.Inst.Operation() == disasm.OpAddress {
 		addr := e.Address
 		if addr != nil && addr.Base != disasm.NoRegister && addr.Index != disasm.NoRegister && addr.Base != addr.Index {
