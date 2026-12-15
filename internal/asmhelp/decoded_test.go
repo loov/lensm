@@ -58,3 +58,20 @@ func TestAddressAndBranchHelp(t *testing.T) {
 		}
 	}
 }
+
+func TestRISCVExtensions(t *testing.T) {
+	for _, tc := range []struct{ op, goText, native, want string }{
+		{"LR.D.AQ", "LRD (X10), X31", "lr.d.aq x31,(x10)", "reserve"},
+		{"SC.W.RL", "SCW X13, (X10), X16", "sc.w.rl x16,x13,(x10)", "success"},
+		{"ADDIW", "ADDIW $-1, X31, X31", "addiw x31,x31,-1", "sign-extend"},
+		{"VSRL.VI", "VSRLVI $16, V12, V12", "vsrl.vi v12,v12,16", "zero fill"},
+	} {
+		ix := disasm.Inst{Text: tc.goText, NativeText: tc.native, Mnemonic: tc.op}
+		for _, native := range []bool{false, true} {
+			h, ok := ForDecoded("", "riscv64", ix, native)
+			if !ok || !strings.Contains(h.Description, tc.want) || h.Note != "" {
+				t.Fatal(tc, h)
+			}
+		}
+	}
+}

@@ -114,7 +114,7 @@ func ForNative(arch, canonical, text string) (Help, bool) {
 func ForNativeCPU(cpu, arch, canonical, text string) (Help, bool) {
 	mnemonic, operands := asmref.SplitInstruction(text)
 	if arch == "riscv64" {
-		if h, ok := riscvHelp(mnemonic, operands, true); ok {
+		if h, ok := riscvHelp(mnemonic, canonical, operands, true); ok {
 			return h, true
 		}
 	}
@@ -147,7 +147,7 @@ func ForInstruction(arch, canonical, text string) (Help, bool) {
 func ForInstructionCPU(cpu, arch, canonical, text string) (Help, bool) {
 	display, operands := asmref.SplitInstruction(text)
 	if arch == "riscv64" {
-		if h, ok := riscvHelp(display, operands, false); ok {
+		if h, ok := riscvHelp(display, canonical, operands, false); ok {
 			return h, true
 		}
 	}
