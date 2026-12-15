@@ -196,7 +196,7 @@ func (ui *FileUI) layoutToolbarRow(gtx layout.Context) layout.Dimensions {
 			Theme:       th,
 			Clickable:   &ui.GoToButton,
 			Placeholder: "Go to function…",
-			Shortcut:    shortcut("P"),
+			Shortcut:    commandShortcut(menuGoTo),
 		}.Layout),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			return layout.E.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
@@ -519,7 +519,7 @@ func (ui *FileUI) layoutStatus(gtx layout.Context) layout.Dimensions {
 	th := ui.Theme
 	var left, right []layout.Widget
 	if ui.showShortcutHints() && (ui.Panel != panelFunctions || ui.Settings.HideSidebar || ui.GraphFull) {
-		left = append(left, th.StatusText(shortcut("S")+"  Sort functions"))
+		left = append(left, th.StatusText(commandShortcut(menuSort)+"  Sort functions"))
 	}
 	if code := ui.activeCode(); code != nil && code.Code != nil {
 		instructions, jumps := 0, 0

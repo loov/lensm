@@ -1,8 +1,10 @@
 package main
 
 import (
+	"strings"
 	"sync"
 
+	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/widget"
 
@@ -21,6 +23,9 @@ const (
 	menuGoTo
 	menuFilter
 	menuSidebar
+	menuSort
+	menuCloseTab
+	menuFindNext
 )
 
 // Reserve a range of menu tags for each submenu, in settings order.
@@ -66,63 +71,109 @@ type nativeMenuItem struct {
 	Submenu  func() []nativeMenuItem
 }
 
+// Tags cross the native menu boundary. The same binding drives key
+// filters, the shortcut sheet and both menus.
+type command struct{ label, key string }
+
+var commands = [...]command{
+	menuOpen:             {"Open…", "O"},
+	menuReload:           {"Reload", "R"},
+	menuWatch:            {"Watch for Changes", ""},
+	menuOpenProfile:      {"Open Profile…", ""},
+	menuCloseProfile:     {"Close Profile", ""},
+	menuBaseProfile:      {"Compare Profile With…", ""},
+	menuCloseBaseProfile: {"Stop Comparing Profiles", ""},
+	menuPinBaseline:      {"Pin as Baseline", ""},
+	menuCompare:          {"Compare With…", ""},
+	menuStopCompare:      {"Stop Comparing", ""},
+	menuProfileGraph:     {"Profile Graph", ""},
+	menuInstructionCost:  {"Instruction Cost", ""},
+	menuX86CPU:           {"x86 CPU", ""},
+	menuDependencies:     {"Dependencies", ""},
+	menuCopy:             {"Copy Selection", ""},
+	menuBack:             {"Back", "["},
+	menuForward:          {"Forward", "]"},
+	menuSettings:         {"Settings…", ","},
+	menuExamples:         {"Assembly Examples", ""},
+	menuShortcuts:        {"Keyboard Shortcuts", ""},
+	menuQuit:             {"Quit", "Q"},
+	menuSidebar:          {"Sidebar", "B"},
+	menuGoAsm:            {"Go Assembly", ""},
+	menuNativeAsm:        {"Native Assembly", ""},
+	menuSource:           {"Source", ""},
+	menuDiagnostics:      {"Diagnostics", ""},
+	menuSyncScroll:       {"Sync Scroll", ""},
+	menuGoTo:             {"Go to Function…", "P"},
+	menuFilter:           {"Filter Functions", "F"},
+	menuFindNext:         {"Next match", "G"},
+	menuCloseTab:         {"Close tab", "W"},
+	menuSort:             {"Sort by", "S"},
+}
+
+func commandShortcut(tag int) string { return shortcut(commands[tag].key) }
+
+func nativeCommand(tag int) nativeMenuItem {
+	c := commands[tag]
+	return nativeMenuItem{Label: c.label, Key: strings.ToLower(c.key), Tag: tag}
+}
+
 // menuBar lists the menu bar. Copy has no shortcut: the menu would
 // take Command-C from the text fields too.
 var menuBar = []nativeMenuDef{
 	{"lensm", []nativeMenuItem{
-		{Label: "Settings…", Key: ",", Tag: menuSettings},
+		nativeCommand(menuSettings),
 		{},
 		{Label: "Hide lensm", Key: "h", Selector: "hide:"},
 		{Label: "Hide Others", Key: "h", Alt: true, Selector: "hideOtherApplications:"},
 		{Label: "Show All", Selector: "unhideAllApplications:"},
 		{},
-		{Label: "Quit lensm", Key: "q", Tag: menuQuit},
+		{Label: "Quit lensm", Key: strings.ToLower(commands[menuQuit].key), Tag: menuQuit},
 	}},
 	{"File", []nativeMenuItem{
-		{Label: "Open…", Key: "o", Tag: menuOpen},
-		{Label: "Reload", Key: "r", Tag: menuReload},
-		{Label: "Watch for Changes", Tag: menuWatch},
+		nativeCommand(menuOpen),
+		nativeCommand(menuReload),
+		nativeCommand(menuWatch),
 		{},
-		{Label: "Open Profile…", Tag: menuOpenProfile},
-		{Label: "Close Profile", Tag: menuCloseProfile},
-		{Label: "Compare Profile With…", Tag: menuBaseProfile},
-		{Label: "Stop Comparing Profiles", Tag: menuCloseBaseProfile},
+		nativeCommand(menuOpenProfile),
+		nativeCommand(menuCloseProfile),
+		nativeCommand(menuBaseProfile),
+		nativeCommand(menuCloseBaseProfile),
 		{},
-		{Label: "Pin as Baseline", Tag: menuPinBaseline},
-		{Label: "Compare With…", Tag: menuCompare},
-		{Label: "Stop Comparing", Tag: menuStopCompare},
+		nativeCommand(menuPinBaseline),
+		nativeCommand(menuCompare),
+		nativeCommand(menuStopCompare),
 	}},
 	{"Edit", []nativeMenuItem{
-		{Label: "Copy Selection", Tag: menuCopy},
+		nativeCommand(menuCopy),
 	}},
 	{"View", []nativeMenuItem{
-		{Label: "Sidebar", Key: "b", Tag: menuSidebar},
+		nativeCommand(menuSidebar),
 		{},
-		{Label: "Go Assembly", Tag: menuGoAsm},
-		{Label: "Native Assembly", Tag: menuNativeAsm},
-		{Label: "Source", Tag: menuSource},
-		{Label: "Diagnostics", Tag: menuDiagnostics},
-		{Label: "Instruction Cost", Submenu: nativeCostItems},
-		{Label: "x86 CPU", Submenu: nativeCPUItems},
-		{Label: "Dependencies", Tag: menuDependencies},
+		nativeCommand(menuGoAsm),
+		nativeCommand(menuNativeAsm),
+		nativeCommand(menuSource),
+		nativeCommand(menuDiagnostics),
+		{Label: commands[menuInstructionCost].label, Submenu: nativeCostItems},
+		{Label: commands[menuX86CPU].label, Submenu: nativeCPUItems},
+		nativeCommand(menuDependencies),
 		{},
-		{Label: "Sync Scroll", Tag: menuSyncScroll},
-		{Label: "Profile Graph", Tag: menuProfileGraph},
+		nativeCommand(menuSyncScroll),
+		nativeCommand(menuProfileGraph),
 	}},
 	{"Go", []nativeMenuItem{
-		{Label: "Go to Function…", Key: "p", Tag: menuGoTo},
-		{Label: "Filter Functions", Key: "f", Tag: menuFilter},
+		nativeCommand(menuGoTo),
+		nativeCommand(menuFilter),
 		{},
-		{Label: "Back", Key: "[", Tag: menuBack},
-		{Label: "Forward", Key: "]", Tag: menuForward},
+		nativeCommand(menuBack),
+		nativeCommand(menuForward),
 	}},
 	{"Window", []nativeMenuItem{
 		{Label: "Minimize", Key: "m", Selector: "performMiniaturize:"},
 		{Label: "Zoom", Selector: "performZoom:"},
 	}},
 	{"Help", []nativeMenuItem{
-		{Label: "Assembly Examples", Tag: menuExamples},
-		{Label: "Keyboard Shortcuts", Tag: menuShortcuts},
+		nativeCommand(menuExamples),
+		nativeCommand(menuShortcuts),
 	}},
 }
 
@@ -194,7 +245,21 @@ func (ui *FileUI) runMenuItem(gtx layout.Context, item int) {
 	case menuGoTo:
 		ui.QuickOpen.Show(gtx)
 	case menuFilter:
-		ui.focusFilter(gtx)
+		if code := ui.activeCode(); code != nil && (gtx.Focused(code) || gtx.Focused(&ui.Find.Editor)) {
+			ui.openFind(gtx)
+		} else {
+			ui.focusFilter(gtx)
+		}
+	case menuCloseTab:
+		ui.closeTab(ui.ActiveTab)
+	case menuSort:
+		if !ui.QuickOpen.Open && !ui.Shortcuts.Open {
+			ui.showPanel(panelFunctions)
+			ui.funcSort.OpenNumbered()
+			gtx.Execute(key.FocusCmd{Tag: &ui.Funcs.List})
+		}
+	case menuFindNext:
+		ui.stepFind(1)
 	default:
 		if i := item - menuCostBase; i >= 0 && i < len(codeview.Costs) {
 			ui.saveSetting(func(s *AppSettings) { s.Cost = codeview.Costs[i].Key })
@@ -209,31 +274,27 @@ func (ui *FileUI) runMenuItem(gtx layout.Context, item int) {
 // toggleColumn flips a column, unless it is the last one showing.
 func (ui *FileUI) toggleColumn(b *widget.Bool) {
 	b.Value = !b.Value
+	ui.saveColumns(b)
+}
+
+func (ui *FileUI) saveColumns(b *widget.Bool) {
 	if !ui.ShowGoAsm.Value && !ui.ShowNativeAsm.Value && !ui.ShowSource.Value {
 		b.Value = true
 	}
-	ui.applySetting(func(s *AppSettings) {
+	ui.saveSetting(func(s *AppSettings) {
+		s.HideDiagnostics = !ui.ShowDiagnostics.Value
 		s.ShowGoAsm, s.ShowNativeAsm, s.ShowSource = ui.ShowGoAsm.Value, ui.ShowNativeAsm.Value, ui.ShowSource.Value
 	})
 }
 
-// handleMenuBar runs the items chosen in the menu bar since the last
-// frame and updates its checkmarks and disabled items.
-func (ui *FileUI) handleMenuBar(gtx layout.Context) {
-	if !nativeMenu {
-		return
-	}
-	for _, item := range ui.menuQueue {
-		ui.runMenuItem(gtx, item)
-	}
-	ui.menuQueue = ui.menuQueue[:0]
+type menuState struct{ checked, enabled bool }
 
+func (ui *FileUI) commandStates() map[int]menuState {
 	selection := ""
 	if code := ui.activeCode(); code != nil && code.Code != nil {
 		selection = code.SelectedText()
 	}
-	type state struct{ checked, enabled bool }
-	states := map[int]state{
+	return map[int]menuState{
 		menuReload:           {false, ui.currentPath() != ""},
 		menuWatch:            {ui.Config.Watch, true},
 		menuOpenProfile:      {false, ui.File != nil},
@@ -255,11 +316,25 @@ func (ui *FileUI) handleMenuBar(gtx layout.Context) {
 		menuSyncScroll:       {ui.Settings.SyncScroll, true},
 		menuDependencies:     {ui.ShowDependencies, true},
 	}
+}
+
+// handleMenuBar runs the items chosen in the menu bar since the last
+// frame and updates its checkmarks and disabled items.
+func (ui *FileUI) handleMenuBar(gtx layout.Context) {
+	if !nativeMenu {
+		return
+	}
+	for _, item := range ui.menuQueue {
+		ui.runMenuItem(gtx, item)
+	}
+	ui.menuQueue = ui.menuQueue[:0]
+
+	states := ui.commandStates()
 	for i, cost := range codeview.Costs {
-		states[menuCostBase+i] = state{cost.Key == ui.Settings.Cost, true}
+		states[menuCostBase+i] = menuState{cost.Key == ui.Settings.Cost, true}
 	}
 	for i, id := range cpuIDs() {
-		states[menuCPUBase+i] = state{id == ui.Settings.CPU, true}
+		states[menuCPUBase+i] = menuState{id == ui.Settings.CPU, true}
 	}
 	if ui.menuStates == nil {
 		ui.menuStates = map[int]uint8{}
@@ -322,36 +397,28 @@ func (ui *FileUI) appMenuItems() []gui.MenuItem {
 		}
 		return items
 	}
-	selection := ""
-	if code := ui.activeCode(); code != nil && code.Code != nil {
-		selection = code.SelectedText()
+
+	states := ui.commandStates()
+	items := make([]gui.MenuItem, menuQuit+1)
+	for tag := range items {
+		c := commands[tag]
+		item := gui.MenuItem{Label: c.label, Separator: c.label == ""}
+		if state, ok := states[tag]; ok {
+			item.Checked = state.checked
+			item.Disabled = !state.enabled
+		}
+		if c.key != "" {
+			item.Shortcut = commandShortcut(tag)
+		}
+		items[tag] = item
 	}
-	return []gui.MenuItem{
-		menuOpen:             {Label: "Open…", Shortcut: shortcut("O")},
-		menuReload:           {Label: "Reload", Shortcut: shortcut("R"), Disabled: ui.currentPath() == ""},
-		menuWatch:            {Label: "Watch for Changes", Checked: ui.Config.Watch},
-		menuOpenProfile:      {Label: "Open Profile…", Disabled: ui.File == nil},
-		menuCloseProfile:     {Label: "Close Profile", Disabled: ui.Profile == nil},
-		menuBaseProfile:      {Label: "Compare Profile With…", Disabled: ui.Profile == nil},
-		menuCloseBaseProfile: {Label: "Stop Comparing Profiles", Disabled: ui.BaseProfile == nil},
-		menuPinBaseline:      {Label: "Pin as Baseline", Disabled: ui.File == nil || ui.pickerOpen},
-		menuCompare:          {Label: "Compare With…", Disabled: ui.File == nil},
-		menuStopCompare:      {Label: "Stop Comparing", Disabled: !ui.Compare.canStop()},
-		menuProfileGraph:     {Label: "Profile Graph", Checked: ui.ShowGraph, Disabled: ui.Profile == nil},
-		menuInstructionCost:  {Label: "Instruction Cost", Shortcut: "›"},
-		menuX86CPU:           {Label: "x86 CPU", Shortcut: "›"},
-		menuDependencies:     {Label: "Dependencies", Checked: ui.ShowDependencies},
-		sepFile:              {Separator: true},
-		menuCopy:             {Label: "Copy Selection", Shortcut: shortcut("C"), Disabled: selection == ""},
-		menuBack:             {Label: "Back", Shortcut: altShortcut("←"), Disabled: !ui.Navigation.CanBack()},
-		menuForward:          {Label: "Forward", Shortcut: altShortcut("→"), Disabled: !ui.Navigation.CanForward()},
-		sepGo:                {Separator: true},
-		menuSettings:         {Label: "Settings…", Shortcut: shortcut(",")},
-		menuExamples:         {Label: "Assembly Examples"},
-		menuShortcuts:        {Label: "Keyboard Shortcuts", Shortcut: "?"},
-		sepApp:               {Separator: true},
-		menuQuit:             {Label: "Quit", Shortcut: shortcut("Q")},
-	}
+	items[menuInstructionCost].Shortcut = "›"
+	items[menuX86CPU].Shortcut = "›"
+	items[menuCopy].Shortcut = shortcut("C")
+	items[menuBack].Shortcut = altShortcut("←")
+	items[menuForward].Shortcut = altShortcut("→")
+	items[menuShortcuts].Shortcut = "?"
+	return items
 }
 
 func (ui *FileUI) handleAppMenu(gtx layout.Context) {

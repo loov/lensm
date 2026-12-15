@@ -228,7 +228,7 @@ func (ui *FileUI) layoutFunctionsPanel(gtx layout.Context) layout.Dimensions {
 	sortBy := func(gtx layout.Context) layout.Dimensions {
 		ui.funcSort.Menu.MaxHeight = max(1, gtx.Constraints.Max.Y-gtx.Dp(60))
 		return layout.Inset{Left: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			return ui.funcSortTip.Layout(gtx, th, "Sort by  "+shortcut("S"), func(gtx layout.Context) layout.Dimensions {
+			return ui.funcSortTip.Layout(gtx, th, "Sort by  "+commandShortcut(menuSort), func(gtx layout.Context) layout.Dimensions {
 				return ui.funcSort.Layout(gtx, th, keys, ui.funcSortKey)
 			})
 		})

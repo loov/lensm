@@ -60,20 +60,20 @@ func shortcutSections() []struct {
 	for i, panel := range sidebarPanels {
 		panels = append(panels, shortcutRow{panelShortcut(i), panel.name})
 	}
-	panels = append(panels, shortcutRow{shortcut("S"), "Open Sort by, then press a number or use ↑ ↓ and Enter"})
+	panels = append(panels, shortcutRow{commandShortcut(menuSort), "Open Sort by, then press a number or use ↑ ↓ and Enter"})
 	return []struct {
 		title string
 		rows  []shortcutRow
 	}{
 		{"Anywhere", []shortcutRow{
-			{shortcut("P"), "Go to a function by name or address"},
-			{shortcut("F"), "Filter the functions, outside the code"},
-			{shortcut("O"), "Open a binary"},
-			{shortcut("R"), "Reload the binary"},
-			{shortcut(","), "Settings"},
-			{shortcut("B"), "Show or hide the sidebar"},
+			{commandShortcut(menuGoTo), "Go to a function by name or address"},
+			{commandShortcut(menuFilter), "Filter the functions, outside the code"},
+			{commandShortcut(menuOpen), "Open a binary"},
+			{commandShortcut(menuReload), "Reload the binary"},
+			{commandShortcut(menuSettings), "Settings"},
+			{commandShortcut(menuSidebar), "Show or hide the sidebar"},
 			{"Ctrl+Tab", "Next tab, with Shift the previous one"},
-			{shortcut("W"), "Close the tab"},
+			{commandShortcut(menuCloseTab), "Close the tab"},
 			{altShortcut("←") + "  " + altShortcut("→"), "Back and forward between functions"},
 			{"?", "This list"},
 		}},
@@ -90,12 +90,12 @@ func shortcutSections() []struct {
 			{shortcut("C"), "Copy the selection"},
 			{shortcut("A"), "Select the whole column"},
 			{"Escape", "Clear the selection"},
-			{shortcut("F"), "Find in the function"},
+			{commandShortcut(menuFilter), "Find in the function"},
 			{"Right-click", "Line up the matching row in the other column"},
 		}},
 		{"Find", []shortcutRow{
-			{"Enter  " + shortcut("G"), "Next match"},
-			{shift + "Enter  " + shift + shortcut("G"), "Previous match"},
+			{"Enter  " + commandShortcut(menuFindNext), "Next match"},
+			{shift + "Enter  " + shift + commandShortcut(menuFindNext), "Previous match"},
 			{"Escape", "Close the find bar"},
 		}},
 	}

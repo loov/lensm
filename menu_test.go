@@ -174,3 +174,22 @@ func TestDependenciesMenu(t *testing.T) {
 		}
 	}
 }
+
+func TestCommandKeys(t *testing.T) {
+	seen := map[string]int{}
+	for tag, c := range commands {
+		if c.key == "" {
+			continue
+		}
+		if other, ok := seen[c.key]; ok {
+			t.Errorf("%q bound to %d and %d", c.key, other, tag)
+		}
+		seen[c.key] = tag
+	}
+	ui := FileUI{}
+	for i, it := range ui.appMenuItems() {
+		if it.Separator != (i == sepApp || i == sepGo || i == sepFile) {
+			t.Errorf("item %d: %+v", i, it)
+		}
+	}
+}
