@@ -31,6 +31,10 @@ type View struct {
 	code, other *disasm.Code
 	rows        []asmdiff.Row
 	summary     string
+	bodies      []disasm.Func
+	labels      []string
+	picker      gui.Select
+	selected    int
 }
 
 // update diffs the current function against the other build once per load.
@@ -41,11 +45,37 @@ func (c *View) update(current disasm.Func, fnData *analysis.Function, opts disas
 	}
 	c.code, c.other, c.rows = code, nil, nil
 	c.List.Position = layout.Position{}
-	fn := disasm.Resolve(c.File, disasm.Ref(current))
-	if fn == nil {
+	c.bodies, c.labels, c.selected = nil, []string{"Choose baseline"}, -1
+	c.picker.Menu.Open = false
+	ref := disasm.Ref(current)
+	for fn := range disasm.FindAll(c.File, ref.Name) {
+		entry := disasm.Ref(fn).Entry
+		if entry != 0 && entry == ref.Entry {
+			c.selected = len(c.bodies)
+		}
+		c.bodies = append(c.bodies, fn)
+		c.labels = append(c.labels, fmt.Sprintf("Baseline %#x", entry))
+	}
+	switch len(c.bodies) {
+	case 0:
 		c.summary = fmt.Sprintf("%s is not in %s", current.Name(), filepath.Base(c.Path))
 		return
 	}
+	if len(c.bodies) == 1 {
+		c.selected = 0
+	}
+	if c.selected < 0 {
+		c.summary = fmt.Sprintf("Multiple baseline bodies for %s. Choose an entry.", current.Name())
+		return
+	}
+	c.compare(current, fnData, opts)
+}
+
+func (c *View) compare(current disasm.Func, fnData *analysis.Function, opts disasm.Options) {
+	fn := c.bodies[c.selected]
+	code := fnData.Code()
+	c.other, c.rows = nil, nil
+	c.List.Position = layout.Position{}
 	other, err := fn.Load(opts)
 	if err != nil {
 		c.summary = err.Error()
@@ -90,6 +120,10 @@ func compareStats(before disasm.Func, a analysis.Stats, after disasm.Func, b ana
 // one's right, removed rows red and added rows green.
 func (c *View) Layout(gtx layout.Context, th *gui.Theme, current disasm.Func, fn *analysis.Function, opts disasm.Options, pick func(before bool)) layout.Dimensions {
 	c.update(current, fn, opts)
+	if i, ok := c.picker.Update(gtx); ok && i > 0 && i <= len(c.bodies) {
+		c.selected = i - 1
+		c.compare(current, fn, opts)
+	}
 	removedTint, addedTint := th.Colors.Error, th.Colors.Positive
 	removedTint.A, addedTint.A = 0x30, 0x30
 	c.List.Axis = layout.Vertical
@@ -100,6 +134,12 @@ func (c *View) Layout(gtx layout.Context, th *gui.Theme, current disasm.Func, fn
 				gtx.Constraints.Min.X = gtx.Constraints.Max.X
 				return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
 					layout.Flexed(1, th.Muted(c.summary, 0.9).Layout),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						if len(c.bodies) < 2 {
+							return layout.Dimensions{}
+						}
+						return c.picker.Layout(gtx, th, c.labels, c.selected+1)
+					}),
 					layout.Rigid(gui.Button{Theme: th, Clickable: &c.Stop, Text: "Stop comparing"}.Layout),
 				)
 			})

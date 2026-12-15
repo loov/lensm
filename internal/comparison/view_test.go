@@ -41,3 +41,24 @@ func TestCompareNamesakes(t *testing.T) {
 		t.Errorf("compared with entry %d", got)
 	}
 }
+
+func TestMovedNamesakes(t *testing.T) {
+	c := View{File: navigationTestFile{[]disasm.Func{sameNameFunc(16), sameNameFunc(32)}}}
+	fn := sameNameFunc(64)
+	code, _ := fn.Load(disasm.Options{})
+	data := analysis.New(code)
+	c.update(fn, data, disasm.Options{})
+	if c.other != nil || len(c.rows) != 0 || c.selected != -1 || len(c.bodies) != 2 {
+		t.Fatal(c.summary)
+	}
+	c.selected = 1
+	c.compare(fn, data, disasm.Options{})
+	if c.other.Insts[0].PC != 32 {
+		t.Fatal(c.other)
+	}
+	c = View{File: navigationTestFile{[]disasm.Func{sameNameFunc(16)}}}
+	c.update(fn, data, disasm.Options{})
+	if c.other.Insts[0].PC != 16 {
+		t.Fatal(c.other)
+	}
+}
