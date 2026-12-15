@@ -73,6 +73,13 @@ type callGraph struct {
 	center, reveal bool
 }
 
+func (g *callGraph) index(prof *pprof.Profile) *pprof.Calls {
+	if g.callsOf != prof {
+		g.calls, g.callsOf = prof.CallIndex(), prof
+	}
+	return g.calls
+}
+
 // build lays out the graph around focus.
 func (g *callGraph) build(gtx layout.Context, th *gui.Theme, prof *pprof.Profile, focus string) {
 	if g.prof == prof && g.textSize == th.TextSize && g.builtShare == g.minShare && (g.focus == focus || g.full && g.layout != nil) {
@@ -84,9 +91,8 @@ func (g *callGraph) build(gtx layout.Context, th *gui.Theme, prof *pprof.Profile
 	}
 	g.focus, g.prof, g.textSize, g.builtShare = focus, prof, th.TextSize, g.minShare
 	g.layout, g.offset, g.hover, g.center, g.zoom = nil, f32.Point{}, -1, true, 0
-	if g.callsOf != prof {
-		g.calls, g.callsOf = prof.CallIndex(), prof
-	}
+	g.graph, g.matches, g.target = nil, nil, ""
+	g.index(prof)
 
 	graph := glayout.NewDigraph()
 	fontSize := glayout.Length(float32(th.TextSize) * 0.85)
@@ -241,7 +247,7 @@ func (ui Style) LayoutCalls(gtx layout.Context) layout.Dimensions {
 		empty = "Open a profile to see the calls around a function."
 	case ui.Focus == "":
 		empty = "Open a function to see its calls."
-	case prof.Funcs[ui.Focus].Cum == 0:
+	case ui.calls.index(prof).Weight(ui.Focus) == 0:
 		empty = "The profile has no samples in this function."
 	}
 	if empty != "" {

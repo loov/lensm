@@ -77,3 +77,16 @@ func TestMinus(t *testing.T) {
 		t.Error("a base of another value type compares")
 	}
 }
+
+func TestChangedCallees(t *testing.T) {
+	p := &Profile{Total: 100, Stacks: []Stack{{[]string{"B", "f"}, 100}}}
+	diff, err := p.Minus(&Profile{Stacks: []Stack{{[]string{"A", "f"}, 100}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := diff.CallIndex()
+	names, edges := c.Hottest(.1, 10)
+	if c.Weight("f") != 100 || len(names) != 3 || len(edges) != 2 {
+		t.Fatal(names, edges)
+	}
+}

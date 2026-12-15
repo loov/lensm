@@ -58,19 +58,35 @@ func (c *Calls) Around(focus string, callers, callees, callees2 int, minShare fl
 	return edges
 }
 
+// Weight includes changes that cancel out in the cumulative total.
+// In and Out are sorted by absolute weight.
+func (c *Calls) Weight(name string) int64 {
+	f := c.prof.Funcs[name]
+	w := abs(f.Cum)
+	if c.prof.Diff {
+		w = max(w, abs(f.Flat))
+		for _, edges := range [][]Edge{c.In[name], c.Out[name]} {
+			if len(edges) > 0 {
+				w = max(w, abs(c.prof.Edges[edges[0]]))
+			}
+		}
+	}
+	return w
+}
+
 // Hottest returns at most limit functions with at least minShare of the
 // samples below them, the most first, and the calls between them with
 // at least a fifth of that.
 func (c *Calls) Hottest(minShare float64, limit int) ([]string, []Edge) {
 	p := c.prof
 	var names []string
-	for name, f := range p.Funcs {
-		if float64(abs(f.Cum)) >= minShare*float64(p.Total) {
+	for name := range p.Funcs {
+		if float64(c.Weight(name)) >= minShare*float64(p.Total) {
 			names = append(names, name)
 		}
 	}
 	slices.SortFunc(names, func(a, b string) int {
-		return cmp.Or(cmp.Compare(abs(p.Funcs[b].Cum), abs(p.Funcs[a].Cum)), cmp.Compare(a, b))
+		return cmp.Or(cmp.Compare(c.Weight(b), c.Weight(a)), cmp.Compare(a, b))
 	})
 	names = names[:min(len(names), limit)]
 	keep := map[string]bool{}

@@ -1,6 +1,16 @@
 package graphs
 
 import (
+	"image"
+
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/unit"
+	"gioui.org/widget/material"
+
+	"loov.dev/lensm/internal/gui"
+	"loov.dev/lensm/internal/pprof"
+
 	"testing"
 
 	"gioui.org/f32"
@@ -22,5 +32,21 @@ func TestSegmentDistance(t *testing.T) {
 	}
 	if got := segmentDistance(f32.Pt(3, 4), a, a); got != 5 {
 		t.Errorf("distance to a point = %v, want 5", got)
+	}
+}
+
+func TestRebuildSearch(t *testing.T) {
+	ui := Style{View: &View{}, Theme: gui.NewTheme(material.NewTheme(), false), Profile: &pprof.Profile{Total: 100, Funcs: map[string]pprof.FuncSamples{"small": {Cum: 2}, "big": {Cum: 98}}}}
+	ui.Tools.Find.SetText("small")
+	g := &ui.profileGraph
+	g.full = true
+	for _, share := range []float64{.01, .05, .01} {
+		gtx := layout.Context{Ops: new(op.Ops), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Constraints: layout.Exact(image.Pt(1000, 600))}
+		g.minShare = share
+		g.build(gtx, ui.Theme, ui.Profile, "")
+		ui.layoutGraphTools(gtx, g)
+		if g.matches["small"] != (share < .05) || (g.target == "small") != (share < .05) {
+			t.Fatal(share, g.matches, g.target)
+		}
 	}
 }
