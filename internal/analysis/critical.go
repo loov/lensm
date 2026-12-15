@@ -8,11 +8,21 @@ import (
 	"loov.dev/lensm/internal/disasm"
 )
 
+// Timing is the input that determines a result's earliest ready time.
+// Start and Ready are cycles when every latency is known, steps otherwise.
+type Timing struct {
+	Start, Ready int
+	From         int // absolute producer row, or -1 for an input available at entry
+	Input        disasm.Register
+	Critical     bool
+}
+
 // Analyze only a selected run in one block.
 type CriticalPath struct {
 	Upper, Fallback bool
 	Incomplete      string // first instruction with missing or partial effects
 	Rows            []int
+	Timeline        []Timing // in selection order
 	Cycles          int
 	Count           int
 	Timed           int
@@ -56,11 +66,12 @@ func estimate(insts []disasm.Inst, inputs [][]Dependency, perf []Measurement, fi
 	path.Pressure, path.Group = portPressure(groups)
 	// Never mix cycles and instruction counts. If timings are incomplete,
 	// weight every instruction equally and show only the chain length.
-	scores := make([]int, path.Count)
-	prev := make([]int, path.Count)
+	path.Timeline = make([]Timing, path.Count)
 	end := first
 	for i := first; i <= last; i++ {
-		parent, best := -1, 1
+		row := &path.Timeline[i-first]
+		row.From = -1
+		best := 1
 		timed := path.Timed == path.Count
 		if timed {
 			best = perf[i].Latency
@@ -78,19 +89,22 @@ func estimate(insts []disasm.Inst, inputs [][]Dependency, perf []Measurement, fi
 				path.Upper = path.Upper || upper
 				path.Fallback = path.Fallback || !exact
 			}
-			if score := scores[in.From-first] + cost; score > best || score == best && parent < 0 {
-				parent, best = in.From, score
+			start := path.Timeline[in.From-first].Ready
+			if score := start + cost; score > best || score == best && row.From < 0 {
+				row.Start, row.From, row.Input = start, in.From, in.Register
+				best = score
 			}
 		}
-		prev[i-first], scores[i-first] = parent, best
-		if scores[i-first] > scores[end-first] || parent >= 0 && scores[i-first] == scores[end-first] {
+		row.Ready = best
+		if longest := path.Timeline[end-first].Ready; best > longest || row.From >= 0 && best == longest {
 			end = i
 		}
 	}
 	if path.Timed == path.Count {
-		path.Cycles = scores[end-first]
+		path.Cycles = path.Timeline[end-first].Ready
 	}
-	for i := end; i >= first; i = prev[i-first] {
+	for i := end; i >= first; i = path.Timeline[i-first].From {
+		path.Timeline[i-first].Critical = true
 		path.Rows = append(path.Rows, i)
 	}
 	slices.Reverse(path.Rows)
