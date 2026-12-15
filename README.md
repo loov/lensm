@@ -231,6 +231,13 @@ shows the critical path and any available port estimates. Pinning
 holds the instruction details while the stats follow your selection.
 With Inspect closed, the stats appear below the assembly.
 
+For copies and supported SIMD shuffles, follow the arrows from the
+inputs above to the results below. Matching labels identify the same
+value. Lanes run from low to high, left to right. Wide operations may
+show a subset. For an RGB example, run `make run/arm64`, open
+`main.splitRGB` and hover over `VLD3`. The three output registers
+each take every third byte.
+
 Decoded operands use the decoder's order and register names. Reads
 and writes include implicit registers and address inputs, with aliases
 grouped by the containing register. Register widths describe storage,

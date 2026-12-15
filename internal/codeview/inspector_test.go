@@ -333,3 +333,30 @@ func TestPinBeforeReveal(t *testing.T) {
 		t.Fatal("pinned the old selection")
 	}
 }
+
+func TestInspectLaneFlow(t *testing.T) {
+	ix := disasm.Inst{Text: "VLD3", Mnemonic: "LD3", Effects: disasm.DecodeEffects("arm64", []byte{0x6b, 0x4b, 0x40, 0x4c})}
+	code := &disasm.Code{Arch: "arm64", Insts: []disasm.Inst{ix}}
+	var inspector Inspector
+	item := inspector.inspected(Style{UI: &UI{Code: code}, ShowGo: true})
+	inspector.show(item, "")
+	var flow *analysis.LaneFlow
+	for _, row := range inspector.rows {
+		if row.flow != nil {
+			flow = row.flow
+		}
+	}
+	if flow == nil || len(flow.Outputs) != 3 || len(inspector.registers.regs) != 4 {
+		t.Fatalf("flow %+v, registers %v", flow, inspector.registers.regs)
+	}
+	base := material.NewTheme()
+	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	for _, dark := range []bool{false, true} {
+		th := gui.NewTheme(base, dark)
+		gtx := layout.Context{Ops: new(op.Ops), Constraints: layout.Exact(image.Pt(185, 800)), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}
+		gtx.Constraints.Min.Y = 0
+		if size := layoutLaneFlow(gtx, th, flow).Size; size.X != 185 || size.Y <= 0 || size.Y > 220 {
+			t.Fatal(size)
+		}
+	}
+}

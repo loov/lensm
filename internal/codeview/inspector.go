@@ -43,6 +43,7 @@ type inspected struct {
 type detail struct {
 	label, value string
 	mono         bool
+	flow         *analysis.LaneFlow
 }
 
 func (s *Inspector) follow(gtx layout.Context, ui Style, row int, view View, pin bool) {
@@ -145,6 +146,9 @@ func (s *Inspector) Layout(gtx layout.Context, ui Style) layout.Dimensions {
 				row = s.rows[i-len(selection)]
 			}
 			return layout.Inset{Left: 16, Right: 12, Bottom: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				if row.flow != nil {
+					return layoutLaneFlow(gtx, th, row.flow)
+				}
 				if row.label == registerLabel {
 					return s.registers.layout(gtx, th, s.shown.Arch, s.shown.Inst.Effects)
 				}
@@ -177,12 +181,12 @@ func (s selectionStats) details(function string) []detail {
 	if s.summary == "" {
 		s.summary = "No measurements available."
 	}
-	rows := []detail{{"Selection · " + function, s.summary, false}}
+	rows := []detail{{label: "Selection · " + function, value: s.summary}}
 	if s.path != nil {
 		title, value := chain(*s.path)
-		rows = append(rows, detail{title, value, false})
+		rows = append(rows, detail{label: title, value: value})
 		if ports := portDemand(*s.path); ports != "" {
-			rows = append(rows, detail{"Port demand", ports, false})
+			rows = append(rows, detail{label: "Port demand", value: ports})
 		}
 	}
 	return rows
@@ -201,10 +205,10 @@ func (sel inspected) details(cpu string) ([]detail, []disasm.Register) {
 	if ix.Size > 0 {
 		where += fmt.Sprintf(" · %d B", ix.Size)
 	}
-	rows := []detail{{where, text, true}}
+	rows := []detail{{label: where, value: text, mono: true}}
 	add := func(label, value string, mono bool) {
 		if value != "" {
-			rows = append(rows, detail{label, value, mono})
+			rows = append(rows, detail{label: label, value: value, mono: mono})
 		}
 	}
 	if m := sel.Idiom; m != nil {
@@ -227,9 +231,15 @@ func (sel inspected) details(cpu string) ([]detail, []disasm.Register) {
 	var diagram []disasm.Register
 	if e := ix.Effects; e != nil {
 		add("Dependencies · partial", e.Partial, false)
+		flow := sel.LaneFlow()
+		if len(flow.Outputs) > 0 {
+			rows = append(rows, detail{flow: &flow})
+		}
 		if example := sel.WorkedExample(); example != "" {
 			add("Example", example, true)
-		} else if sel.Idiom == nil {
+		} else if len(flow.Outputs) == 3 {
+			add("Example", fmt.Sprintf("For RGB pixels, %s takes red, %s green and %s blue. Each register gets every third element.", flow.Outputs[0].Name, flow.Outputs[1].Name, flow.Outputs[2].Name), false)
+		} else if sel.Idiom == nil && len(flow.Outputs) == 0 {
 			add("Example", instructionExample(ix), false)
 		}
 		var operands []string

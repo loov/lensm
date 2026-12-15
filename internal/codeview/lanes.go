@@ -1,0 +1,125 @@
+package codeview
+
+import (
+	"image"
+	"image/color"
+	"strconv"
+
+	"gioui.org/f32"
+	"gioui.org/font"
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/op/paint"
+	"gioui.org/unit"
+
+	"loov.dev/lensm/internal/analysis"
+	"loov.dev/lensm/internal/gui"
+)
+
+func layoutLaneFlow(gtx layout.Context, th *gui.Theme, flow *analysis.LaneFlow) layout.Dimensions {
+	heading := flow.Title
+	if max(len(flow.Inputs), len(flow.Outputs)) == 3 {
+		heading += " · RGB example"
+	}
+	title := th.Muted(heading, 0.84)
+	title.Font.Weight = font.SemiBold
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(title.Layout),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return drawLanes(gtx, th, flow)
+		}),
+		layout.Rigid(th.Muted(flow.Caption, 0.82).Layout))
+}
+
+func drawLanes(gtx layout.Context, th *gui.Theme, flow *analysis.LaneFlow) layout.Dimensions {
+	streams := max(len(flow.Inputs), len(flow.Outputs))
+	letters := "ABCD"
+	if streams == 3 {
+		letters = "RGB"
+	}
+	width := gtx.Constraints.Max.X
+	if width < gtx.Dp(40) {
+		return layout.Dimensions{}
+	}
+	h, labelH := gtx.Dp(23), gtx.Dp(21)
+	gap := gtx.Dp(40)
+	cs := th.Colors
+	palette := [...]color.NRGBA{cs.Marks.BoundsCheck, cs.Dependencies[1], cs.Accent, cs.Dependencies[0]}
+	text := func(rect image.Rectangle, value string, mono bool) {
+		defer op.Offset(rect.Min).Push(gtx.Ops).Pop()
+		label := th.Label(value, 0.9)
+		if !mono && len(value) > 1 {
+			label.TextSize = min(label.TextSize, unit.Sp(float32(rect.Dx()-1)/(float32(len(value))*0.66*gtx.Metric.PxPerSp)))
+		}
+		label.MaxLines = 1
+		if mono {
+			label.Font.Typeface = gui.Monospace
+			label.Font.Weight = font.SemiBold
+		}
+		local := gtx
+		local.Constraints = layout.Exact(rect.Size())
+		layout.Center.Layout(local, label.Layout)
+	}
+	origins := make(map[analysis.Lane]int)
+	draw := func(groups []analysis.LaneGroup, top int, source bool) {
+		margin := min(gtx.Dp(7), width/12)
+		space := width - margin*(len(groups)-1)
+		for k, group := range groups {
+			left := space*k/len(groups) + k*margin
+			right := space*(k+1)/len(groups) + k*margin
+			y := top - labelH
+			if !source {
+				y = top + h
+			}
+			text(image.Rect(left, y, right, y+labelH), group.Name, true)
+			for i, lane := range group.Lanes {
+				x := left + (right-left)*i/len(group.Lanes)
+				end := left + (right-left)*(i+1)/len(group.Lanes)
+				id := lane.Stream
+				name := strconv.Itoa(lane.Index)
+				if streams > 1 {
+					name = letters[id:id+1] + name
+				} else {
+					id = lane.Index % len(palette)
+				}
+				col := palette[id]
+				center := (x + end) / 2
+				if source {
+					origins[lane] = center
+				} else {
+					laneArrow(gtx, image.Pt(origins[lane], top-gap), image.Pt(center, top), col, cs.Sidebar)
+				}
+				rect := image.Rect(x+1, top, end-1, top+h)
+				fill := col
+				fill.A = 54
+				paint.FillShape(gtx.Ops, fill, clip.UniformRRect(rect, gtx.Dp(3)).Op(gtx.Ops))
+				text(rect, name, false)
+			}
+		}
+	}
+	draw(flow.Inputs, labelH, true)
+	draw(flow.Outputs, labelH+h+gap, false)
+	return layout.Dimensions{Size: image.Pt(width, 2*(labelH+h)+gap)}
+}
+
+func laneArrow(gtx layout.Context, start, end image.Point, col, bg color.NRGBA) {
+	x, y := float32(start.X), float32(start.Y)
+	tx, ty := float32(end.X), float32(end.Y)
+	mid := (y + ty) / 2
+	size := float32(gtx.Dp(5))
+	var path clip.Path
+	path.Begin(gtx.Ops)
+	path.MoveTo(f32.Pt(x, y))
+	path.CubeTo(f32.Pt(x, mid), f32.Pt(tx, mid), f32.Pt(tx, ty-size*0.7))
+	line := path.End()
+	// A narrow gap keeps crossing arrows distinct.
+	paint.FillShape(gtx.Ops, bg, clip.Stroke{Path: line, Width: size * 0.8}.Op())
+	paint.FillShape(gtx.Ops, col, clip.Stroke{Path: line, Width: size * 0.34}.Op())
+	path.Begin(gtx.Ops)
+	path.MoveTo(f32.Pt(tx, ty))
+	path.LineTo(f32.Pt(tx-size*0.65, ty-size))
+	path.LineTo(f32.Pt(tx+size*0.65, ty-size))
+	path.Close()
+	paint.FillShape(gtx.Ops, col, clip.Outline{Path: path.End()}.Op())
+}
