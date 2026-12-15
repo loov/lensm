@@ -33,8 +33,9 @@ type LoopStats struct {
 // the previous iteration. Only infer this on a single path around the loop.
 func inspectLoop(body []disasm.Inst) LoopStats {
 	st := LoopStats{Linear: true}
-	live := map[string]bool{}
-	defined := map[string]bool{}
+	live := map[string]uint64{}
+	defined := map[string]uint64{}
+	invalid := map[string]bool{}
 	for i, ix := range body {
 		if ix.Text == "" {
 			continue
@@ -70,20 +71,22 @@ func inspectLoop(body []disasm.Inst) LoopStats {
 			st.Linear = false
 		}
 		for _, reg := range e.Reads {
-			if _, ok := defined[reg]; !ok {
-				live[reg] = true
+			if !invalid[reg] {
+				live[reg] |= e.ReadMask(reg) &^ defined[reg]
 			}
 		}
 		for _, reg := range e.Writes {
-			defined[reg] = true
+			defined[reg] |= e.WriteMask(reg)
+			delete(invalid, reg)
 		}
 		for _, reg := range e.Undefined {
-			defined[reg] = false
+			invalid[reg] = true
+			delete(defined, reg)
 		}
 	}
 	if st.Linear {
 		for reg := range live {
-			if defined[reg] {
+			if live[reg]&defined[reg] != 0 {
 				st.Carried = append(st.Carried, reg)
 			}
 		}

@@ -61,3 +61,35 @@ func decodedRows(t *testing.T, arch string, instructions ...string) []disasm.Ins
 	}
 	return rows
 }
+
+func TestRegisterOverlap(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		ops  []string
+		want []int
+	}{
+		{"read AL after AH", []string{"4889d8", "88cc", "0fb6d0"}, []int{0}},
+		{"read AH after AL", []string{"4889d8", "88c8", "0fb6d4"}, []int{0}},
+		{"read whole after AH and AL", []string{"4889d8", "88cc", "88c8", "4889c1"}, []int{0, 1, 2}},
+		{"read low word", []string{"4889d8", "88cc", "88c8", "0fb7c8"}, []int{1, 2}},
+		{"write AL only", []string{"4889d8", "b001"}, nil},
+		{"zero extend EAX", []string{"4889d8", "89c8", "4889c2"}, []int{1}},
+		{"read address and byte", []string{"4889d8", "b001", "8800"}, []int{0, 1}},
+		{"merge legacy XMM", []string{"c5fc1000", "0f1002", "c5fc1101"}, []int{0, 1}},
+		{"zero above VEX XMM", []string{"c5fc1000", "c5f81002", "c5fc1101"}, []int{1}},
+		{"read scalar after merge", []string{"0f1000", "f30f10c1", "f30f1100"}, []int{1}},
+		{"read packed after merge", []string{"0f1000", "f30f10c1", "0f1100"}, []int{0, 1}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rows := decodedRows(t, "amd64", tc.ops...)
+			var got []int
+			for _, in := range Dependencies(rows)[len(rows)-1] {
+				got = append(got, in.From)
+			}
+			slices.Sort(got)
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("inputs %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

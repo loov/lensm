@@ -1,6 +1,7 @@
 package analysis
 
 import (
+	"slices"
 	"testing"
 
 	"loov.dev/lensm/internal/disasm"
@@ -20,6 +21,19 @@ func TestLoopZeroDoesNotCarryOldValue(t *testing.T) {
 		}
 		if stats := inspectLoop(body); !stats.Linear || len(stats.Carried) != 0 {
 			t.Errorf("%s: %+v", tc.arch, stats)
+		}
+	}
+}
+
+func TestLoopPartialRegister(t *testing.T) {
+	// Read AL, then write AH. Only a read of the whole AX carries AH.
+	for _, tc := range []struct {
+		read    string
+		carried bool
+	}{{"0fb6c8", false}, {"0fb7c8", true}} {
+		rows := decodedRows(t, "amd64", tc.read, "b401")
+		if got := inspectLoop(rows).Carried; slices.Contains(got, "RAX") != tc.carried {
+			t.Errorf("%s carried %v", tc.read, got)
 		}
 	}
 }

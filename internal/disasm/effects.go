@@ -44,6 +44,7 @@ type Effects struct {
 	X86           X86Encoding
 	Operands      []Operand
 	Reads, Writes []string
+	parts         []registerPart
 	// Undefined flags stop a dependency without producing a usable value.
 	Undefined   []string
 	Load, Store bool
@@ -112,18 +113,6 @@ func DecodeEffects(arch string, data []byte) *Effects {
 	return nil
 }
 
-func (e *Effects) access(name string, read, write bool) {
-	if name == "" || name == "XZR" || name == "WZR" {
-		return
-	}
-	if read && !slices.Contains(e.Reads, name) {
-		e.Reads = append(e.Reads, name)
-	}
-	if write && !slices.Contains(e.Writes, name) {
-		e.Writes = append(e.Writes, name)
-	}
-}
-
 // x86Reg returns the register containing r and the operand width.
 func x86Reg(r x86.Reg, mode int) (string, int) {
 	base := x86.RAX
@@ -178,9 +167,11 @@ func x86Effects(in x86.Inst) *Effects {
 	op := in.Op.String()
 	e.X86.Opcode = in.Opcode
 	prefixes := 0
+	vectorPrefix := false
 	for _, p := range in.Prefix {
 		// VEX and EVEX payload bytes can look like legacy prefixes.
 		if p == 0 || p.IsVEX() || p.IsEVEX() {
+			vectorPrefix = p.IsVEX() || p.IsEVEX()
 			break
 		}
 		prefixes++
@@ -201,11 +192,7 @@ func x86Effects(in x86.Inst) *Effects {
 	case "MOV", "MOVZX", "MOVSX", "MOVSXD", "LEA", "MOVUPS", "MOVAPS", "MOVDQU", "MOVDQA", "MOVQ", "MOVD", "MOVAPD", "MOVUPD", "VMOVUPS", "VMOVAPS", "VMOVDQU", "VMOVDQA", "VMOVAPD", "VMOVUPD":
 		read, write = false, true
 	case "MOVSS", "MOVSD_XMM":
-		// Only a register-to-register move merges the scalar with the
-		// old destination. A memory load clears the high lanes.
-		_, dstReg := in.Args[0].(x86.Reg)
-		_, srcReg := in.Args[1].(x86.Reg)
-		read, write = dstReg && srcReg, true
+		read, write = false, true
 	case "ADD", "SUB", "AND", "OR", "XOR", "ADC", "SBB", "INC", "DEC", "NEG", "SHL", "SHR", "SAR":
 		write, flags = true, true
 		if op == "ADC" || op == "SBB" {
@@ -226,17 +213,30 @@ func x86Effects(in x86.Inst) *Effects {
 			e.Writes = []string{"CF", "OF"}
 		}
 		if in.Args[1] == nil {
-			e.access(acc, true, true)
 			r, _ := in.Args[0].(x86.Reg)
 			_, bits := x86Reg(r, in.Mode)
-			if bits != 8 && in.MemBytes != 1 {
-				e.access(high, div, true)
+			if bits == 0 {
+				bits = in.MemBytes * 8
+			}
+			if bits == 8 {
+				source := lowBytes(8)
+				if div {
+					source = lowBytes(16)
+				}
+				e.touch(acc, source, lowBytes(16))
+			} else {
+				dest := lowBytes(bits)
+				if bits >= 32 {
+					dest = allBytes
+				}
+				e.touch(acc, lowBytes(bits), dest)
+				e.touch(high, when(div, lowBytes(bits)), dest)
 			}
 		} else {
 			read, write = in.Args[2] == nil, true
 		}
 	case "CDQ", "CQO":
-		e.access(acc, true, false)
+		e.touch(acc, lowBytes(in.DataSize), 0)
 		e.access(high, false, true)
 	case "CALL", "RET", "PUSH", "POP":
 		e.access(stack, true, true)
@@ -325,8 +325,8 @@ func x86Effects(in x86.Inst) *Effects {
 				return nil
 			}
 			a.Kind, a.Bits = OperandRegister, bits
-			// An 8- or 16-bit write preserves the rest of the register.
-			e.access(name, a.Read || a.Write && bits < 32, a.Write)
+			readMask, writeMask := x86Masks(in, op, v, bits, i, vectorPrefix)
+			e.touch(name, when(a.Read, readMask), when(a.Write, writeMask))
 		case x86.Mem:
 			// A SIB byte can encode a scale without an index.
 			if v.Index == 0 {
@@ -341,11 +341,16 @@ func x86Effects(in x86.Inst) *Effects {
 				if reg == 0 || reg == x86.RIP || reg == x86.EIP {
 					continue
 				}
-				name, _ := x86Reg(reg, in.Mode)
+				name, width := x86Reg(reg, in.Mode)
 				if name == "" {
 					name = reg.String()
+					width = 64
 				}
-				e.access(name, true, false)
+				if width == 64 {
+					e.access(name, true, false)
+				} else {
+					e.touch(name, lowBytes(width), 0)
+				}
 			}
 			if op == "LEA" {
 				if v.Index != 0 && v.Index == v.Base && v.Disp == 0 && in.AddrSize == in.DataSize {

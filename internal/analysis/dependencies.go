@@ -21,7 +21,12 @@ func Dependencies(insts []disasm.Inst) [][]Dependency {
 			targets[j] = true
 		}
 	}
-	last := map[string]int{}
+	// Keep each writer while it still supplies at least one byte.
+	type writer struct {
+		row  int
+		mask uint64
+	}
+	last := map[string][]writer{}
 	for i, ix := range insts {
 		e := ix.Effects
 		if targets[i] || e == nil {
@@ -31,15 +36,26 @@ func Dependencies(insts []disasm.Inst) [][]Dependency {
 			continue
 		}
 		for _, name := range e.Reads {
-			if from, ok := last[name]; ok {
-				inputs[i] = append(inputs[i], Dependency{from, name})
+			wanted := e.ReadMask(name)
+			for _, w := range last[name] {
+				if w.mask&wanted != 0 {
+					inputs[i] = append(inputs[i], Dependency{w.row, name})
+				}
 			}
 		}
 		for _, name := range e.Undefined {
 			delete(last, name)
 		}
 		for _, name := range e.Writes {
-			last[name] = i
+			written := e.WriteMask(name)
+			keep := last[name][:0]
+			for _, w := range last[name] {
+				w.mask &^= written
+				if w.mask != 0 {
+					keep = append(keep, w)
+				}
+			}
+			last[name] = append(keep, writer{i, written})
 		}
 		// Call also links data symbols in the listing.
 		if e.Flow != "" {

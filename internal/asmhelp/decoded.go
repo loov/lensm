@@ -38,7 +38,7 @@ func ForDecoded(cpu, arch string, ix disasm.Inst, native bool) (Help, bool) {
 			h.Description = "Move the low " + width + " bits of a scalar floating-point value."
 			h.Explanation = dst + " := low" + width + "(" + src + ")"
 			switch {
-			case a[0].Read:
+			case a[0].Kind == disasm.OperandRegister && a[1].Kind == disasm.OperandRegister:
 				h.Description += " Keep the upper bits of the destination."
 				h.Explanation = "low" + width + "(" + dst + ") := low" + width + "(" + src + ")"
 			case ix.Effects.Load:
