@@ -31,8 +31,9 @@ type UI struct {
 	*disasm.Code
 	analysis *analysis.Function
 
-	asm scrollRegion
-	src scrollRegion
+	jumps jumpLayout
+	asm   scrollRegion
+	src   scrollRegion
 
 	hl     highlightCache
 	inputs [][]disasm.Dependency
@@ -427,7 +428,7 @@ func (ui Style) Layout(gtx layout.Context) layout.Dimensions {
 
 	// A jump longer than the view could not show both its ends, so it
 	// is drawn as stubs.
-	ui.Code.LayoutJumps(max(gtx.Constraints.Max.Y/codeLineHeightPx(gtx, ui.TextHeight)-1, 8))
+	ui.jumps.update(ui.Code, max(gtx.Constraints.Max.Y/codeLineHeightPx(gtx, ui.TextHeight)-1, 8))
 	c := ui.columns(gtx)
 	ui.placeNotes(gtx, c)
 	if ui.reveal != nil {

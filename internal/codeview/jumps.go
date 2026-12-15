@@ -1,36 +1,48 @@
-package disasm
+package codeview
 
 import (
 	"cmp"
 	"slices"
+
+	"loov.dev/lensm/internal/disasm"
 )
 
-// FarJump is the length in rows above which a jump is drawn as two
-// stubs, for a view whose height is not known yet.
-const FarJump = 40
+// Jump columns belong to the viewport. The same disassembly can be
+// shown simultaneously in windows with different heights.
+type jumpLayout struct {
+	code    *disasm.Code
+	far     int
+	rows    []jumpRow
+	columns int
+}
 
-// LayoutJumps gives each jump a column, so jumps whose spans overlap get
+type jumpRow struct {
+	outgoing, incoming int
+	far                bool
+}
+
+// update gives each jump a column, so jumps whose spans overlap get
 // separate lines. Near jumps to one target share a column and join into
 // one arrow. A jump over more than far rows gets a stub at each end
 // instead, as its line could not show both ends, and the far jumps to
 // one target share the stub there. It does nothing when the code is
 // already laid out for far.
-func (code *Code) LayoutJumps(far int) {
-	if code.jumpsFar == far {
+func (l *jumpLayout) update(code *disasm.Code, far int) {
+	if l.code == code && l.far == far {
 		return
 	}
-	code.jumpsFar = far
+	*l = jumpLayout{code: code, far: far, rows: make([]jumpRow, len(code.Insts))}
 	// A span covers rows in thirds: a jump leaves its row two thirds
 	// down and arrives one third down.
 	type span struct {
 		min, max int
-		insts    []*Inst
+		insts    []*jumpRow
 		in       bool // the incoming stub of far jumps
 	}
 	var spans, stubs []*span
 	near := map[int]*span{}
 	in := map[int]*span{}
-	grow := func(spans map[int]*span, target, lo, hi int, ix *Inst, isIn bool) *span {
+	grow := func(spans map[int]*span, target, lo, hi int, ix *jumpRow, isIn bool) *span {
 		s, ok := spans[target]
 		if !ok {
 			s = &span{min: lo, max: hi, in: isIn}
@@ -44,28 +56,28 @@ func (code *Code) LayoutJumps(far int) {
 	}
 	for i := range code.Insts {
 		ix := &code.Insts[i]
-		ix.RefFar = false
+		row := &l.rows[i]
 		if ix.RefOffset == 0 {
 			continue
 		}
 		target := i + ix.RefOffset
 		if target < 0 || target >= len(code.Insts) {
 			// The target was trimmed with the function's padding.
-			ix.RefOffset = 0
+
 			continue
 		}
 		from, to := 3*i+2, 3*target+1
-		if abs(ix.RefOffset) <= far {
-			grow(near, target, min(from, to), max(from, to), ix, false)
+		if -far <= ix.RefOffset && ix.RefOffset <= far {
+			grow(near, target, min(from, to), max(from, to), row, false)
 			continue
 		}
-		ix.RefFar = true
+		row.far = true
 		if ix.RefOffset > 0 {
-			stubs = append(stubs, &span{min: from, max: from + 2, insts: []*Inst{ix}})
-			grow(in, target, to-2, to, &code.Insts[target], true)
+			stubs = append(stubs, &span{min: from, max: from + 2, insts: []*jumpRow{row}})
+			grow(in, target, to-2, to, &l.rows[target], true)
 		} else {
-			stubs = append(stubs, &span{min: from - 2, max: from, insts: []*Inst{ix}})
-			grow(in, target, to, to+2, &code.Insts[target], true)
+			stubs = append(stubs, &span{min: from - 2, max: from, insts: []*jumpRow{row}})
+			grow(in, target, to, to+2, &l.rows[target], true)
 		}
 	}
 	for _, s := range near {
@@ -115,27 +127,17 @@ func (code *Code) LayoutJumps(far int) {
 		columns[k].spans = append(columns[k].spans, s)
 	}
 
-	for i := range code.Insts {
-		code.Insts[i].RefStack, code.Insts[i].InStack = 0, 0
-	}
 	for k, c := range columns {
 		for _, s := range c.spans {
 			for _, ix := range s.insts {
 				if s.in {
-					ix.InStack = k + 1
+					ix.incoming = k + 1
 				} else {
-					ix.RefStack = k + 1
+					ix.outgoing = k + 1
 				}
 			}
 		}
 	}
 	// Without jumps the code keeps the gap of one column.
-	code.MaxJump = max(len(columns), 1)
-}
-
-func abs(x int) int {
-	if x < 0 {
-		return -x
-	}
-	return x
+	l.columns = max(len(columns), 1)
 }

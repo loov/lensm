@@ -100,7 +100,7 @@ func (ui Style) columns(gtx layout.Context) codeColumns {
 	showAsm := ui.ShowGo || ui.ShowNative
 	jumpWidth, gutterWidth := 0, 0
 	if showAsm {
-		jumpWidth = jumpStep * ui.Code.MaxJump
+		jumpWidth = jumpStep * ui.jumps.columns
 	}
 	if ui.ShowSource {
 		gutterWidth = lineHeight * 8

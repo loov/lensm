@@ -237,24 +237,25 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 		path.Line(f32.Pt(0, float32(lineHeight/4)))
 	}
 	for i, ix := range ui.Code.Insts {
-		if ix.RefOffset == 0 {
+		jumpRow := ui.jumps.rows[i]
+		if jumpRow.outgoing == 0 {
 			continue
 		}
 		target := i + ix.RefOffset
 		from, to := min(i, target), max(i, target)
-		if ix.RefFar {
+		if jumpRow.far {
 			from, to = i, i
 		}
 		showLeave := inView(from, to)
-		showArrive := ix.RefFar && inView(target, target)
+		showArrive := jumpRow.far && inView(target, target)
 		if !showLeave && !showArrive {
 			continue
 		}
 
-		x := float32(-jumpStep * ix.RefStack)
+		x := float32(-jumpStep * jumpRow.outgoing)
 		in := x
-		if ix.RefFar {
-			in = float32(-jumpStep * ui.Code.Insts[target].InStack)
+		if jumpRow.far {
+			in = float32(-jumpStep * ui.jumps.rows[target].incoming)
 		}
 		leave := f32.Pt(jump.Max+align+x, float32(i*lineHeight)+align+ui.asm.Offset+2*third)
 		arriveAt := f32.Pt(jump.Max+align+in, float32(target*lineHeight)+align+ui.asm.Offset+third)
@@ -264,14 +265,14 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 		hovered := false
 		if ix.RefOffset < 0 && showLoops {
 			line := loopLine{top: arriveAt, bottom: leave}
-			hit := canHover && line.hit(hover.position, c, ix.RefFar)
-			if hit || labels && !ix.RefFar {
+			hit := canHover && line.hit(hover.position, c, jumpRow.far)
+			if hit || labels && !jumpRow.far {
 				flat, text := ui.LoopInfo(target, i, hit)
 				if text != "" {
 					loops.tip = line.tooltip(hover.position.Y, text)
 					hovered = true
 				}
-				if labels && !ix.RefFar && flat > 0 {
+				if labels && !jumpRow.far && flat > 0 {
 					loops.add(target, line, flat)
 				}
 			}
@@ -305,7 +306,7 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 			stroke(i, func(path *clip.Path) {
 				path.MoveTo(f32.Pt(float32(pad/2), 2*third))
 				path.LineTo(f32.Pt(x, 2*third))
-				if !ix.RefFar {
+				if !jumpRow.far {
 					arrive(path, x, third+float32(ix.RefOffset*lineHeight))
 					return
 				}

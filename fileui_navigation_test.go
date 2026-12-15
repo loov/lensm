@@ -194,14 +194,13 @@ func TestFileUIReloadKeepsView(t *testing.T) {
 	}
 }
 
-func TestTabLayoutLeavesCachedInstructionsAlone(t *testing.T) {
+func TestTabSharesCachedCode(t *testing.T) {
 	cached := &disasm.Code{Insts: []disasm.Inst{{RefOffset: 1}, {}}}
 	tab := &CodeTab{Func: navigationTestFunc("f")}
 	ui := FileUI{Navigation: Navigation{CodeTabs: []*CodeTab{tab}}}
 	ui.setTabCode(codeResult{tab: tab, fn: tab.Func, code: cached})
-	tab.Code.LayoutJumps(10)
-	if cached.MaxJump != 0 || cached.Insts[0].RefStack != 0 {
-		t.Fatal("tab changed jump layout in the shared code")
+	if tab.Code.Code != cached {
+		t.Fatal("tab should share the cached disassembly")
 	}
 }
 

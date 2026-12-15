@@ -5,6 +5,7 @@ import (
 
 	"github.com/loov/disasm/analysis"
 	"github.com/loov/disasm/objfile"
+
 	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/source"
 )
@@ -98,15 +99,15 @@ func disassemble(bin *objfile.Binary, sym *Func, opts disasm.Options) (*disasm.C
 		code.Insts = append(code.Insts, ix)
 	}
 
-	setJumpOffsets(code, pcToIndex)
-	markBoundsChecks(code)
-
 	// remove trailing interrupts and padding from funcs
 	for len(code.Insts) > 0 &&
 		(strings.HasPrefix(code.Insts[len(code.Insts)-1].Text, "INT ") ||
 			strings.HasPrefix(code.Insts[len(code.Insts)-1].Text, "BYTE ")) {
 		code.Insts = code.Insts[:len(code.Insts)-1]
 	}
+
+	setJumpOffsets(code, pcToIndex)
+	markBoundsChecks(code)
 
 	// load sources and relate their lines to the instructions
 	refs := source.Refs{}
@@ -179,17 +180,17 @@ func markBoundsChecks(code *disasm.Code) {
 	}
 }
 
-// setJumpOffsets sets each jump's RefOffset, the rows to its target,
-// and lays the jumps out for a view of disasm.FarJump rows.
+// setJumpOffsets sets each jump's RefOffset, the rows to its target.
+// Targets in trimmed padding are outside the listing.
 func setJumpOffsets(code *disasm.Code, pcToIndex map[uint64]int) {
 	for i := range code.Insts {
 		ix := &code.Insts[i]
 		if ix.RefPC == 0 {
 			continue
 		}
-		if target, ok := pcToIndex[ix.RefPC]; ok {
+		if target, ok := pcToIndex[ix.RefPC]; ok && target < len(code.Insts) {
 			ix.RefOffset = target - i
 		}
 	}
-	code.LayoutJumps(disasm.FarJump)
+
 }

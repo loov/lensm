@@ -31,9 +31,9 @@ func TestCodeUIStyleLayoutWithHelpAndSelection(t *testing.T) {
 	base.TextSize = unit.Sp(12)
 	theme := gui.NewTheme(base, false)
 	state := &UI{Code: &disasm.Code{
-		Name:    "main.example",
-		File:    "main.go",
-		MaxJump: 1,
+		Name: "main.example",
+		File: "main.go",
+
 		Insts: []disasm.Inst{
 			{Text: "MOV (R2), R1", NativeText: "mov (%r2), %r1"},
 			{Text: "ADDQ $1, R1", NativeText: "addq $1, %r1"},

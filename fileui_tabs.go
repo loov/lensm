@@ -87,12 +87,7 @@ func (ui *FileUI) setTabCode(res codeResult) {
 	}
 	res.tab.loading = false
 	res.tab.LoadError = res.err
-	if res.code != nil {
-		// LayoutJumps writes into the instructions. MCP reads the cached copy.
-		code := *res.code
-		code.Insts = slices.Clone(code.Insts)
-		res.tab.Code.Code = &code
-	}
+	res.tab.Code.Code = res.code
 }
 
 // syncNavigation publishes a completed transition to the window.
