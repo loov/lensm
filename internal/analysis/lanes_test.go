@@ -192,6 +192,11 @@ func TestCombinedLanes(t *testing.T) {
 		{"arm64", "dc69284e", "AESMC", 3, "mix(A3)", []Lane{{0, 3}}},
 		{"arm64", "31bf674e", "ADDP", 2, "B0+B1", []Lane{{1, 0}, {1, 1}}},
 		{"arm64", "eb3bb06e", "UADDLV", 0, "sum of all 4 lanes", []Lane{{0, 0}, {0, 1}, {0, 2}, {0, 3}}},
+		{"arm64", "8ece3d0e", "FMLA", 1, "B1×C1+A1", []Lane{{0, 1}, {1, 1}, {2, 1}}},
+		{"amd64", "c4e23198d2", "VFMADD132PS", 0, "A0×C0+B0", []Lane{{0, 0}, {1, 0}, {2, 0}}},
+		{"amd64", "c4e231a8d2", "VFMADD213PS", 0, "B0×A0+C0", []Lane{{0, 0}, {1, 0}, {2, 0}}},
+		{"amd64", "c4e231b8d2", "VFMADD231PS", 0, "B0×C0+A0", []Lane{{0, 0}, {1, 0}, {2, 0}}},
+		{"amd64", "c4e2b1bdd2", "VFNMADD231SD", 0, "A0−B0×C0", []Lane{{0, 0}, {1, 0}, {2, 0}}},
 		{"arm64", "22440e6f", "SRI", 1, "join(A1,B1)", []Lane{{0, 1}, {1, 1}}},
 	} {
 		ix := decodedRows(t, tc.arch, tc.hex)[0]

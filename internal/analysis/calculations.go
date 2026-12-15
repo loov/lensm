@@ -153,6 +153,8 @@ func specialCalculation(op string, a []disasm.Operand, bits int) LaneFlow {
 	dst := a[0]
 	f := LaneFlow{Outputs: []LaneGroup{{Name: laneName(dst)}}}
 	switch op {
+	case "FMLA", "FMLS", "MLA", "MLS":
+		return multiplyAddFlow(op, a, bits)
 	case "ADDP", "FADDP", "ADDV", "UADDLV", "SADDLV":
 		return sumFlow(a, op)
 	case "PMOVMSKB", "MOVMSKPS", "MOVMSKPD":
@@ -195,8 +197,60 @@ func specialCalculation(op string, a []disasm.Operand, bits int) LaneFlow {
 		f.result(typ(to, dst.Bits)+"(A0)", Lane{0, 0})
 		return f
 	default:
+		// FMA3 encodes operand order before the two-letter precision suffix.
+		if len(op) > 5 {
+			switch op[:len(op)-5] {
+			case "FMADD", "FMSUB", "FNMADD", "FNMSUB":
+				switch op[len(op)-2:] {
+				case "PS", "PD", "SS", "SD":
+					return multiplyAddFlow(op, a, bits)
+				}
+			}
+		}
 		return blockCalculation(op, a)
 	}
+}
+
+func multiplyAddFlow(op string, a []disasm.Operand, bits int) LaneFlow {
+	if len(a) != 3 || !a[0].Read {
+		return LaneFlow{}
+	}
+	total := a[0].Bits / bits
+	if strings.HasSuffix(op, "SS") || strings.HasSuffix(op, "SD") {
+		total = 1
+	}
+	n := min(2, total)
+	f := LaneFlow{Title: "Multiply and accumulate", Caption: laneCaption(bits, n, total), Outputs: []LaneGroup{{Name: laneName(a[0])}}}
+	for s, arg := range a {
+		if arg.Bits < total*bits { // Indexed multipliers broadcast one lane.
+			return LaneFlow{}
+		}
+		f.Inputs = append(f.Inputs, laneGroup(laneName(arg), s, n))
+	}
+	// The FMA suffix orders the two factors and the addend.
+	x, y, z := 'B', 'C', 'A'
+	if strings.Contains(op, "132") {
+		x, y, z = 'A', 'C', 'B'
+	}
+	if strings.Contains(op, "213") {
+		x, y, z = 'B', 'A', 'C'
+	}
+	for j := range n {
+		product := fmt.Sprintf("%c%d×%c%d", x, j, y, j)
+		addend := fmt.Sprintf("%c%d", z, j)
+		label := product + "+" + addend
+		if strings.HasPrefix(op, "FMSUB") {
+			label = product + "−" + addend
+		}
+		if op == "FMLS" || op == "MLS" || strings.HasPrefix(op, "FNMADD") {
+			label = addend + "−" + product
+		}
+		if strings.HasPrefix(op, "FNMSUB") {
+			label = "−" + product + "−" + addend
+		}
+		f.result(label, Lane{0, j}, Lane{1, j}, Lane{2, j})
+	}
+	return f
 }
 
 func sumFlow(a []disasm.Operand, op string) LaneFlow {
