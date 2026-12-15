@@ -22,7 +22,6 @@ import (
 	"gioui.org/widget"
 
 	"loov.dev/lensm/internal/codeview"
-	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
 )
 
@@ -466,10 +465,6 @@ func (ui *FileUI) layoutStatus(gtx layout.Context) layout.Dimensions {
 	}
 	if ui.Profile != nil {
 		left = append(left, ui.layoutProfileStatus)
-	}
-	if code := ui.activeCode(); code != nil && code.Code != nil && disasm.SupportsEffects(code.Arch) && (ui.ShowGoAsm.Value || ui.ShowNativeAsm.Value) {
-		ui.ShowDependencies.Update(gtx)
-		right = append(right, gui.StatusToggle{Theme: th, Value: &ui.ShowDependencies, Label: "Dependencies"}.Layout)
 	}
 	if ui.SyncScroll.Update(gtx) {
 		ui.applySetting(func(s *AppSettings) { s.SyncScroll = ui.SyncScroll.Value })

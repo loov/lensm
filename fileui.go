@@ -126,7 +126,7 @@ type FileUI struct {
 	ShowDiagnostics  widget.Bool
 	ShowSource       widget.Bool
 	ShowAsmHelp      widget.Bool
-	ShowDependencies widget.Bool
+	ShowDependencies bool
 	HoverLinksOnly   widget.Bool
 	SyncScroll       widget.Bool
 	// SettingsDialog is the state of the settings dialog.
@@ -862,7 +862,7 @@ func (ui *FileUI) layoutMain(gtx layout.Context, colors gui.UIColors) layout.Dim
 							ShowNative:       ui.ShowNativeAsm.Value,
 							ShowSource:       ui.ShowSource.Value,
 							ShowHelp:         ui.ShowAsmHelp.Value,
-							ShowDependencies: ui.ShowDependencies.Value,
+							ShowDependencies: ui.ShowDependencies,
 							HoverLinksOnly:   ui.HoverLinksOnly.Value,
 							SyncScroll:       ui.SyncScroll.Value,
 							Marks:            marks,

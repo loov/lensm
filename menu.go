@@ -85,6 +85,7 @@ var menuBar = []nativeMenuDef{
 		{Label: "Source", Tag: menuSource},
 		{Label: "Diagnostics", Tag: menuDiagnostics},
 		{Label: "Instruction Cost", Submenu: nativeCostItems()},
+		{Label: "Dependencies", Tag: menuDependencies},
 		{},
 		{Label: "Sync Scroll", Tag: menuSyncScroll},
 		{Label: "Profile Graph", Tag: menuProfileGraph},
@@ -159,6 +160,8 @@ func (ui *FileUI) runMenuItem(gtx layout.Context, item int) {
 		ui.toggleColumn(&ui.ShowSource)
 	case menuDiagnostics:
 		ui.applySetting(func(s *AppSettings) { s.HideDiagnostics = !s.HideDiagnostics })
+	case menuDependencies:
+		ui.ShowDependencies = !ui.ShowDependencies
 	case menuSyncScroll:
 		ui.applySetting(func(s *AppSettings) { s.SyncScroll = !s.SyncScroll })
 	case menuGoTo:
@@ -218,6 +221,7 @@ func (ui *FileUI) handleMenuBar(gtx layout.Context) {
 		menuSource:           {ui.ShowSource.Value, true},
 		menuDiagnostics:      {!ui.Settings.HideDiagnostics, true},
 		menuSyncScroll:       {ui.Settings.SyncScroll, true},
+		menuDependencies:     {ui.ShowDependencies, true},
 	}
 	for i, cost := range codeview.Costs {
 		states[menuCostBase+i] = state{cost.Key == ui.Settings.Cost, true}
@@ -253,6 +257,7 @@ const (
 	menuStopCompare
 	menuProfileGraph
 	menuInstructionCost
+	menuDependencies
 	sepFile
 	menuCopy
 	menuBack
@@ -288,6 +293,7 @@ func (ui *FileUI) appMenuItems() []gui.MenuItem {
 		menuStopCompare:      {Label: "Stop Comparing", Disabled: ui.Compare.file == nil},
 		menuProfileGraph:     {Label: "Profile Graph", Checked: ui.ShowGraph, Disabled: ui.Profile == nil},
 		menuInstructionCost:  {Label: "Instruction Cost", Shortcut: "›"},
+		menuDependencies:     {Label: "Dependencies", Checked: ui.ShowDependencies},
 		sepFile:              {Separator: true},
 		menuCopy:             {Label: "Copy Selection", Shortcut: shortcut("C"), Disabled: selection == ""},
 		menuBack:             {Label: "Back", Shortcut: altShortcut("←"), Disabled: !ui.Navigation.CanBack()},

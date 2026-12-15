@@ -93,7 +93,7 @@ func TestRender(t *testing.T) {
 	ui.graphSplit.Axis = layout.Horizontal
 	ui.graphSplit.Ratio = st.GraphRatio
 	ui.applySettings(st)
-	ui.ShowDependencies.Value = *renderDeps
+	ui.ShowDependencies = *renderDeps
 
 	panels := map[string]int{"inspector": panelInspector, "functions": panelFunctions, "comments": panelComments, "history": panelHistory, "diagnostics": panelMarks, "callers": panelCallers, "summary": panelSummary, "graph": panelGraph}
 	panel, ok := panels[*renderPanel]

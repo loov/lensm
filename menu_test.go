@@ -106,3 +106,13 @@ func TestWindowCostMenu(t *testing.T) {
 		t.Fatal("Escape should dismiss the menu without changing the cost")
 	}
 }
+
+func TestDependenciesMenu(t *testing.T) {
+	var ui FileUI
+	for _, want := range []bool{true, false} {
+		ui.runMenuItem(layout.Context{}, menuDependencies)
+		if ui.ShowDependencies != want || ui.appMenuItems()[menuDependencies].Checked != want {
+			t.Fatalf("Dependencies toggle and checkmark should be %t", want)
+		}
+	}
+}

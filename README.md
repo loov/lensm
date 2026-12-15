@@ -137,7 +137,7 @@ don't count as changes, since they shift whenever code moves.
 
 ## Instruction dependencies
 
-Turn on Dependencies in the status bar and click a machine instruction
+Turn on **Dependencies** in the app menu (**View** on macOS). Click an instruction
 or move with the arrow keys. Blue marks the earlier rows supplying its
 inputs. Green marks later rows that use its outputs. The strip names
 the registers and flags shared with those rows.
