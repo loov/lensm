@@ -110,7 +110,7 @@ func (n *Navigation) restore(file disasm.File, session Session, reload bool, fal
 		active = session.Active
 		for _, saved := range session.Tabs {
 			tab := add(disasm.FuncRef{Name: saved.Func, Entry: saved.Entry}, false)
-			if tab != nil && saved.View != "" {
+			if tab != nil && saved.View != "" && saved.matches(tab.Func) {
 				tab.Code.Reveal(comments.Coord{View: saved.View, File: saved.File, Line: saved.Line, PC: saved.PC})
 			}
 		}

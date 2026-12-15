@@ -46,9 +46,9 @@ func (ui *FileUI) saveSessionState() {
 		return
 	}
 	old, _ := ui.Settings.session(ui.loadedPath)
-	oldRows := map[string]TabSession{}
+	oldRows := map[disasm.FuncRef]TabSession{}
 	for _, tab := range old.Tabs {
-		oldRows[tab.Func] = tab
+		oldRows[disasm.FuncRef{Name: tab.Func, Entry: tab.Entry}] = tab
 	}
 	session := Session{Path: ui.loadedPath, ProfileSample: ui.Config.ProfileSample}
 	if ui.Config.ProfilePath != "" {
@@ -61,13 +61,17 @@ func (ui *FileUI) saveSessionState() {
 		if tab.Name == "" || tab.Preview {
 			continue
 		}
+		ref := disasm.Ref(tab.Func)
 		saved, ok := selectedRow(tab)
 		if !ok {
 			// Not shown since it reopened, or nothing selected.
-			saved = oldRows[tab.Name]
+			saved = oldRows[ref]
+			if !saved.matches(tab.Func) {
+				saved = TabSession{}
+			}
 		}
 		saved.Func = tab.Name
-		saved.Entry = disasm.Ref(tab.Func).Entry
+		saved.Entry = ref.Entry
 		session.Tabs = append(session.Tabs, saved)
 	}
 	if tab := ui.activeTab(); tab != nil && !tab.Preview {
@@ -96,4 +100,13 @@ func selectedRow(tab *CodeTab) (TabSession, bool) {
 		return TabSession{View: code.SelectedView, PC: code.Code.Insts[code.SelectedAsm].PC}, true
 	}
 	return TabSession{}, false
+}
+
+// A saved PC can belong to a namesake or to a previous build.
+func (s TabSession) matches(fn disasm.Func) bool {
+	if r, ok := fn.(disasm.Ranged); ok && s.View != codeview.ViewSource {
+		entry, size := r.Range()
+		return (s.Entry == 0 || s.Entry == entry) && s.PC >= entry && s.PC-entry < size
+	}
+	return true
 }

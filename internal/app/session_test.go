@@ -146,3 +146,21 @@ func TestCloseProfileDropsComparison(t *testing.T) {
 		t.Fatal("closed profile still contributes data")
 	}
 }
+
+func TestNamesakeSession(t *testing.T) {
+	ui := NewPreview()
+	ui.Config.Path = filepath.Join(t.TempDir(), "binary")
+	ui.SetFile(navigationTestFile{[]disasm.Func{sameNameFunc(32), sameNameFunc(16)}})
+	defer ui.Close()
+	ui.openTab(ui.findPC(32), false).Code.SelectedAsm = 0
+	ui.saveSessionState()
+	ui.openTab(ui.findPC(16), false)
+	s, _ := ui.Settings.session(ui.loadedPath)
+	if len(s.Tabs) != 1 || s.Tabs[0].Entry != 16 || s.Tabs[0].PC != 0 {
+		t.Fatal(s.Tabs)
+	}
+	stale := TabSession{Entry: 16, PC: 32, View: codeview.ViewGoAsm}
+	if stale.matches(sameNameFunc(16)) || stale.matches(sameNameFunc(32)) {
+		t.Fatal("accepted a stale selection")
+	}
+}
