@@ -240,3 +240,38 @@ func TestTwoTableLookup(t *testing.T) {
 		}
 	}
 }
+
+func TestLaneExamples(t *testing.T) {
+	for _, tc := range []struct {
+		arch, hex string
+		op        string
+		values    []string
+	}{
+		{"amd64", "660f70c11b", "PSHUFD", []string{"13", "12", "11", "10"}},
+		{"amd64", "0fc6c01b", "SHUFPS", []string{"13", "12", "11", "10"}},
+		{"amd64", "0fc6c11b", "SHUFPS", []string{"13", "12", "21", "20"}},
+		{"amd64", "660ffec1", "PADDD", []string{"10", "15", "20", "25"}},
+		{"amd64", "660ffec0", "PADDD", []string{"16", "24", "32", "40"}},
+		{"arm64", "2060000c", "ST1", []string{"10…17", "20…27", "30…37"}},
+		{"arm64", "6b4b404c", "LD3", []string{"10", "11", "20", "21", "30", "31"}},
+		{"arm64", "8ece3d0e", "FMLA", []string{"14", "23"}},
+		{"arm64", "31bf674e", "ADDP", []string{"3", "7", "11", "15"}},
+		{"arm64", "eb3bb06e", "UADDLV", []string{"10"}},
+		{"arm64", "ab59200e", "CNT", []string{"1", "2", "1"}},
+		{"arm64", "4986654e", "ADD", []string{"10", "15", "20", "25"}},
+		{"arm64", "f4071b4e", "DUP", []string{"10", "10", "10", "10", "10", "10", "10", "10"}},
+	} {
+		ix := decodedRows(t, tc.arch, tc.hex)[0]
+		ix.Mnemonic = tc.op
+		f := (Instruction{Arch: tc.arch, Inst: &ix}).LaneFlow()
+		var values []string
+		for _, g := range f.Outputs {
+			for _, lane := range g.Lanes {
+				values = append(values, f.Example[lane])
+			}
+		}
+		if !slices.Equal(values, tc.values) {
+			t.Errorf("%s: %v, want %v", tc.op, values, tc.values)
+		}
+	}
+}

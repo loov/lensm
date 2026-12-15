@@ -2,6 +2,7 @@ package analysis
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"loov.dev/lensm/internal/disasm"
@@ -166,6 +167,7 @@ func calculationFlow(op string, e *disasm.Effects) LaneFlow {
 			f.result(label, left, Lane{1, j})
 		}
 	}
+	f.arithmeticExample(symbol)
 	return f
 }
 
@@ -255,20 +257,37 @@ func multiplyAddFlow(op string, a []disasm.Operand, bits int) LaneFlow {
 	if strings.Contains(op, "213") {
 		x, y, z = 'B', 'A', 'C'
 	}
+	f.Example = make(map[Lane]string)
 	for j := range n {
+		values := []int{2 + j, 3 + j, 4 + j}
+		for s, g := range f.Inputs {
+			for k := range s {
+				if f.Inputs[k].Name == g.Name {
+					values[s] = values[k]
+					break
+				}
+			}
+			f.Example[g.Lanes[j]] = strconv.Itoa(values[s])
+		}
+		mul, acc := values[x-'A']*values[y-'A'], values[z-'A']
+		value := mul + acc
 		product := fmt.Sprintf("%c%d×%c%d", x, j, y, j)
 		addend := fmt.Sprintf("%c%d", z, j)
 		label := product + "+" + addend
 		if strings.HasPrefix(op, "FMSUB") {
+			value = mul - acc
 			label = product + "−" + addend
 		}
 		if op == "FMLS" || op == "MLS" || strings.HasPrefix(op, "FNMADD") {
+			value = acc - mul
 			label = addend + "−" + product
 		}
 		if strings.HasPrefix(op, "FNMSUB") {
+			value = -mul - acc
 			label = "−" + product + "−" + addend
 		}
 		f.result(label, Lane{0, j}, Lane{1, j}, Lane{2, j})
+		f.Example[f.Outputs[0].Lanes[j]] = strconv.Itoa(value)
 	}
 	return f
 }
@@ -295,6 +314,7 @@ func sumFlow(a []disasm.Operand, op string) LaneFlow {
 				f.result(fmt.Sprintf("%c%d+%c%d", 'A'+s, j, 'A'+s, j+1), g.Lanes[j], g.Lanes[j+1])
 			}
 		}
+		f.sumExample()
 		return f
 	}
 	n := min(8, total)
@@ -305,6 +325,9 @@ func sumFlow(a []disasm.Operand, op string) LaneFlow {
 	g := laneGroup(laneName(a[1]), 0, n)
 	f.Inputs = []LaneGroup{g}
 	f.result(fmt.Sprintf("sum of all %d lanes", total), g.Lanes...)
+	if n == total {
+		f.sumExample()
+	}
 	return f
 }
 

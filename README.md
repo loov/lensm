@@ -233,6 +233,8 @@ With Inspect closed, the stats appear below the assembly.
 
 For copies and SIMD operations, follow the arrows from the inputs
 above to the results below. Matching labels identify the same value.
+Diagrams marked **example** show illustrative values in bold below
+the labels. They use the same value wherever an input lane repeats.
 Expressions such as `A0+B0` show which lanes combine. For byte lookups
 with runtime indices, one cell represents the table. Lanes run from
 low to high, left to right. The caption identifies any subset shown.

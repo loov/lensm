@@ -23,6 +23,8 @@ func layoutLaneFlow(gtx layout.Context, th *gui.Theme, flow *analysis.LaneFlow) 
 	heading := flow.Title
 	if flow.RGB {
 		heading += " · RGB example"
+	} else if len(flow.Example) > 0 {
+		heading += " · example"
 	}
 	title := th.Muted(heading, 0.84)
 	title.Font.Weight = font.SemiBold
@@ -64,12 +66,20 @@ func drawLanes(gtx layout.Context, th *gui.Theme, flow *analysis.LaneFlow) layou
 		return layout.Dimensions{}
 	}
 	h := gtx.Dp(23)
+	if len(flow.Example) > 0 {
+		h = gtx.Dp(37)
+	}
 	gap := gtx.Dp(40)
 	cs := th.Colors
 	palette := [...]color.NRGBA{cs.Marks.BoundsCheck, cs.Dependencies[1], cs.Accent, cs.Dependencies[0]}
-	cellText := func(rect image.Rectangle, value string) {
+	cellText := func(rect image.Rectangle, value string, numeric bool) {
 		defer op.Offset(rect.Min).Push(gtx.Ops).Pop()
 		label := th.Label(value, 0.9)
+		if numeric {
+			label.Font.Weight = font.Bold
+		} else if len(flow.Example) > 0 {
+			label = th.Muted(value, 0.82)
+		}
 		if len(value) > 1 {
 			label.TextSize = min(label.TextSize, unit.Sp(float32(rect.Dx()-1)/(float32(utf8.RuneCountInString(value))*0.66*gtx.Metric.PxPerSp)))
 		}
@@ -116,7 +126,13 @@ func drawLanes(gtx layout.Context, th *gui.Theme, flow *analysis.LaneFlow) layou
 				fill := col
 				fill.A = 54
 				paint.FillShape(gtx.Ops, fill, clip.UniformRRect(rect, gtx.Dp(3)).Op(gtx.Ops))
-				cellText(rect, name)
+				if value, ok := flow.Example[lane]; ok {
+					bottom := rect
+					bottom.Min.Y = top + h/2
+					rect.Max.Y = bottom.Min.Y
+					cellText(bottom, value, true)
+				}
+				cellText(rect, name, false)
 			}
 		}
 	}

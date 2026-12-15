@@ -28,9 +28,10 @@ type LaneResult struct {
 type LaneFlow struct {
 	Title, Caption  string
 	Inputs, Outputs []LaneGroup
-	Results         []LaneResult // empty for transfers of unchanged lanes
-	BlockBytes      int          // consecutive register transfers, labeled by byte offset
-	RGB             bool         // three interleaved streams
+	Example         map[Lane]string // illustrative values, never runtime data
+	Results         []LaneResult    // empty for transfers of unchanged lanes
+	BlockBytes      int             // consecutive register transfers, labeled by byte offset
+	RGB             bool            // three interleaved streams
 }
 
 func laneGroup(name string, stream, n int) LaneGroup {
@@ -63,6 +64,19 @@ func laneName(a disasm.Operand) string {
 
 // LaneFlow draws only relationships determined by the encoding.
 func (i Instruction) LaneFlow() LaneFlow {
+	f := i.laneFlow()
+	if len(f.Outputs) > 0 && len(f.Results) == 0 && !i.Inst.Effects.Zero && i.Inst.Mnemonic != "VZEROALL" {
+		for _, a := range i.Inst.Effects.Operands {
+			if a.RegisterCount > 0 || a.Bits >= 128 {
+				f.transferExample()
+				break
+			}
+		}
+	}
+	return f
+}
+
+func (i Instruction) laneFlow() LaneFlow {
 	e := i.Inst.Effects
 	if e == nil || e.Partial != "" {
 		return LaneFlow{}
