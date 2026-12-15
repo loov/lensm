@@ -363,8 +363,9 @@ overlapping XMM, YMM and ZMM registers, including the individual lanes
 selected by PINSR and PEXTR, and indexed arm64 vector lanes.
 
 It follows address registers and stops at calls, jumps, branch targets
-and unrecognized instructions. It cannot tell whether two addresses
-refer to the same memory. Inspect explains partial effects, such as a
+and unrecognized instructions. It links a store and load at the same fixed stack
+offset and width. A stack pointer change, overlapping write or store
+through an unknown address breaks the link. Inspect explains partial effects, such as a
 variable shift count or an AVX-512 mask. For masked writes the arrows
 include possible inputs from lanes that might be preserved.
 
@@ -384,7 +385,7 @@ instruction has equal weight and Lensm reports a length without cycles.
 Port demand estimates the busiest measured Intel port group. For each
 observed group it counts micro-ops restricted to those ports, divided
 by the number of ports. Coverage excludes unsupported expressions.
-These static estimates omit memory dependencies, cache misses, branch
+These static estimates omit other memory aliases, cache misses, branch
 prediction, dependencies between iterations and front-end limits.
 
 ## MCP

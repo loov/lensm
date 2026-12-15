@@ -161,3 +161,30 @@ func TestCommonChains(t *testing.T) {
 		t.Fatal(rows[1].Effects, links)
 	}
 }
+
+func TestStackDependencies(t *testing.T) {
+	for _, tc := range []struct {
+		arch, store, load, middle string
+		link                      bool
+	}{
+		{"amd64", "4889442408", "488b4c2408", "4889542410", true},
+		{"amd64", "4889442408", "488b4c2408", "8954240c", false},
+		{"amd64", "4889442408", "488b4c2408", "488913", false},
+		{"amd64", "4889442408", "488b4c2408", "4883c408", false},
+		{"amd64", "4889442408", "67488b4c2408", "90", false},
+		{"amd64", "4889442408", "8b4c2408", "90", false},
+		{"amd64", "4889442408", "488b4c2408", "e800000000", false},
+		{"arm64", "e00700f9", "e10740f9", "1f2003d5", true},
+		{"arm64", "e00700f9", "e10740f9", "fd7bbfa9", false},
+	} {
+		rows := decodedRows(t, tc.arch, tc.store, tc.middle, tc.load)
+		dep := Dependency{0, disasm.NoRegister, 255}
+		if got := Dependencies(rows)[2]; slices.Contains(got, dep) != tc.link {
+			t.Errorf("%+v: %v", tc, got)
+		}
+		rows[0].RefOffset = 2
+		if slices.Contains(Dependencies(rows)[2], dep) {
+			t.Fatal("crossed join")
+		}
+	}
+}

@@ -67,6 +67,7 @@ type X86Encoding struct {
 	Opcode       uint32
 	Locked       bool
 	PCRelative   bool
+	ShortAddress bool
 	SameRegister bool
 	DispBits     int
 }
@@ -442,6 +443,7 @@ func x86Effects(in x86.Inst) *Effects {
 			}
 			base, baseWidth := x86Reg(v.Base, in.Mode)
 			index, indexWidth := x86Reg(v.Index, in.Mode)
+			e.X86.ShortAddress = in.AddrSize != in.Mode
 			e.X86.PCRelative = v.Base == x86.RIP || v.Base == x86.EIP
 			e.Address = &Address{Base: base, Index: index, Disp: v.Disp, Scale: v.Scale}
 			e.touch(base, addressMask(baseWidth), 0)
