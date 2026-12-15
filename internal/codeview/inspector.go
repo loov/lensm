@@ -20,6 +20,7 @@ import (
 // Inspector follows the pointer or keyboard, or holds a pinned instruction.
 type Inspector struct {
 	pin       widget.Bool
+	registers registerDiagram
 	list      widget.List
 	shown     inspected
 	cpu       string
@@ -82,8 +83,11 @@ func (s *Inspector) inspected(ui Style) inspected {
 
 func (s *Inspector) show(item inspected, cpu string) {
 	if item != s.shown || s.cpu != cpu {
+		if item != s.shown {
+			s.registers = registerDiagram{}
+		}
 		s.shown, s.cpu = item, cpu
-		s.rows = item.details(cpu)
+		s.rows, s.registers.regs = item.details(cpu)
 		s.list.Position = layout.Position{}
 	}
 }
@@ -127,6 +131,9 @@ func (s *Inspector) Layout(gtx layout.Context, ui Style) layout.Dimensions {
 				row = s.rows[i-len(selection)]
 			}
 			return layout.Inset{Left: 16, Right: 12, Bottom: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				if row.label == registerLabel {
+					return s.registers.layout(gtx, th, s.shown.Arch, s.shown.Inst.Effects)
+				}
 				label := th.Muted(row.label, 0.84)
 				label.Font.Weight = font.SemiBold
 				body := th.Label(row.value, 0.97)
@@ -167,10 +174,10 @@ func (s selectionStats) details(function string) []detail {
 	return rows
 }
 
-func (sel inspected) details(cpu string) []detail {
+func (sel inspected) details(cpu string) ([]detail, []disasm.Register) {
 	ix := sel.Inst
 	if ix == nil {
-		return nil
+		return nil, nil
 	}
 	text := ix.Text
 	if sel.native {
@@ -197,12 +204,13 @@ func (sel inspected) details(cpu string) []detail {
 	if sel.Arch == "wasm" {
 		add("Stack before · top first", strings.Join(ix.Stack, "\n"), true)
 		add("Statement", ix.NativeText, true)
-		return rows
+		return rows, nil
 	}
 	if h, ok := sel.Help(cpu, sel.native); ok && h.Note == "" {
 		add("Operation", h.Description, false)
 		add("Effect", h.Explanation, true)
 	}
+	var diagram []disasm.Register
 	if e := ix.Effects; e != nil {
 		add("Dependencies · partial", e.Partial, false)
 		var operands []string
@@ -222,6 +230,9 @@ func (sel inspected) details(cpu string) []detail {
 					bits = append(bits, reg.String())
 				} else {
 					registers = append(registers, reg.String())
+					if i == 0 || !e.Reads.Has(reg) {
+						diagram = append(diagram, reg)
+					}
 				}
 			}
 			action := []string{"Reads", "Writes"}[i]
@@ -229,6 +240,9 @@ func (sel inspected) details(cpu string) []detail {
 			if len(bits) > 0 {
 				flags = append(flags, action+" "+strings.Join(bits, ", "))
 			}
+		}
+		if len(diagram) > 0 {
+			rows = append(rows, detail{label: registerLabel})
 		}
 		if !e.Undefined.Empty() {
 			label := "Undefined "
@@ -275,7 +289,7 @@ func (sel inspected) details(cpu string) []detail {
 		add("uops.info · "+p.Arch, strings.Join(lines, "\n"), false)
 		add("Execution ports", p.Ports, true)
 	}
-	return rows
+	return rows, diagram
 }
 
 // Examples illustrate the operation, independent of the program's values.

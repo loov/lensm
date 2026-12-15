@@ -42,7 +42,8 @@ func TestInspectEffects(t *testing.T) {
 		// Exercise the standalone example even when a sequence also matches.
 		sel.Idiom = nil
 		var lines []string
-		for _, row := range sel.details("") {
+		rows, _ := sel.details("")
+		for _, row := range rows {
 			lines = append(lines, row.value)
 		}
 		for _, want := range tc.want {
@@ -259,5 +260,50 @@ func TestHoverIdioms(t *testing.T) {
 		if h, ok := ui.helpForRow(2, native); !ok || h.idiom != "" || h.Mnemonic != "RET" {
 			t.Errorf("ordinary help: %+v", h)
 		}
+	}
+}
+
+func TestRegisterDiagram(t *testing.T) {
+	for _, tc := range []struct {
+		arch string
+		reg  disasm.Register
+		data []byte
+		want string
+	}{
+		{"amd64", disasm.RAX, []byte{0xb4, 1}, "8–15"},
+		{"amd64", disasm.RAX, []byte{0x31, 0xc0}, "0–63"},
+		{"386", disasm.EAX, []byte{0x31, 0xc0}, "0–31"},
+		{"amd64", disasm.X0, []byte{0xf3, 0x0f, 0x10, 0xc1}, "0–31"},
+		{"amd64", disasm.X0, []byte{0xc5, 0xf8, 0x57, 0xc0}, "0–511"},
+		{"arm64", disasm.X0, []byte{0x20, 0, 2, 0x8b}, "0–63"},
+	} {
+		e := disasm.DecodeEffects(tc.arch, tc.data)
+		if got := bitRanges(e.WriteMask(tc.reg), registerBytes(tc.arch, tc.reg)); got != tc.want {
+			t.Errorf("%s %x: %s", tc.reg, tc.data, got)
+		}
+	}
+	if got := bitRanges(0x33, 8); got != "0–15, 32–47" {
+		t.Fatal(got)
+	}
+	base := material.NewTheme()
+	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	ui := Style{Theme: gui.NewTheme(base, false), ShowGo: true, UI: &UI{Code: &disasm.Code{Arch: "amd64", Insts: []disasm.Inst{
+		{Text: "ADDQ AX, BX", Mnemonic: "ADD", Effects: disasm.DecodeEffects("amd64", []byte{0x48, 1, 0xc3})},
+		{Text: "MOVB $1, AH", Mnemonic: "MOV", Effects: disasm.DecodeEffects("amd64", []byte{0xb4, 1})},
+	}}}}
+	var s Inspector
+	draw := func() {
+		s.Layout(layout.Context{Ops: new(op.Ops), Constraints: layout.Exact(image.Pt(270, 1100)), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}, ui)
+	}
+	draw()
+	s.registers.next.Click()
+	draw()
+	if s.registers.index != 1 {
+		t.Fatal("did not advance register")
+	}
+	ui.SelectedAsm = 1
+	draw()
+	if s.registers.index != 0 {
+		t.Fatal("kept previous register")
 	}
 }
