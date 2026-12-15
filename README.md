@@ -89,7 +89,9 @@ To prepare the inputs in `tmp/` without opening a window, run
 Run `make coverage` to check instruction help, dependency links, CPU
 measurements and navigation on five Linux targets. CI checks the rates
 per 100 instructions against minimums in `internal/goobj/coverage_test.go`
-and verifies sample totals on amd64.
+and verifies sample totals on amd64. Both coverage and audit also check
+specific instruction effects in both syntaxes, register overlap, lane
+widths and stack dependencies.
 
 Run `make audit` for the five most frequent gaps per category and
 measurements for every selectable processor. The read/write count
