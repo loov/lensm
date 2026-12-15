@@ -231,12 +231,16 @@ shows the critical path and any available port estimates. Pinning
 holds the instruction details while the stats follow your selection.
 With Inspect closed, the stats appear below the assembly.
 
-For copies and supported SIMD shuffles, follow the arrows from the
-inputs above to the results below. Matching labels identify the same
-value. Lanes run from low to high, left to right. Wide operations may
-show a subset. For an RGB example, run `make run/arm64`, open
-`main.splitRGB` and hover over `VLD3`. The three output registers
-each take every third byte.
+For copies and SIMD operations, follow the arrows from the inputs
+above to the results below. Matching labels identify the same value.
+Expressions such as `A0+B0` show which lanes combine. For byte lookups
+with runtime indices, one cell represents the table. Lanes run from
+low to high, left to right. The caption identifies any subset shown.
+
+Run `make run/arm64`, open `main.splitRGB` and hover over `VLD3`.
+Each output register takes every third byte. Move to `VST1` to see
+the registers stored in consecutive eight-byte blocks. For vector
+arithmetic, open `internal/chacha8rand.block` and hover over `VADD`.
 
 Decoded operands use the decoder's order and register names. Reads
 and writes include implicit registers and address inputs, with aliases

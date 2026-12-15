@@ -3,6 +3,7 @@ package goobj_test
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -39,6 +40,15 @@ func TestInstructionCoverage(t *testing.T) {
 				bodies[disasm.Ref(fn)] = fn
 				entries[disasm.Ref(fn).Entry] = true
 			}
+			// Count from native operands so missing effect decoders count as gaps too.
+			var vector *regexp.Regexp
+			switch arch {
+			case "amd64", "386":
+				vector = regexp.MustCompile(`(?i)%[xyz]mm[0-9]+|^vzero(all|upper)\b`)
+			case "arm64":
+				vector = regexp.MustCompile(`(?i)[ {,][vq][0-9]+\b`)
+			}
+			var vectors, diagrams int
 			var rows, goHelp, nativeHelp, complete, links, forms, latencies, targets int
 			for pos, fn := range file.Funcs() {
 				code, err := fn.Load(disasm.Options{})
@@ -59,6 +69,13 @@ func TestInstructionCoverage(t *testing.T) {
 						continue
 					}
 					rows++
+					if vector != nil && vector.MatchString(ix.NativeText) {
+						vectors++
+						if flow := f.Instruction(i).LaneFlow(); len(flow.Outputs) > 0 {
+							diagrams++
+							checkLaneSources(t, ix.Text, flow)
+						}
+					}
 					for k, m := range disasm.Marks {
 						if ix.CountedMarks()&m != 0 {
 							marks[k]++
@@ -125,6 +142,12 @@ func TestInstructionCoverage(t *testing.T) {
 				}
 			}
 			t.Logf("%d rows, %d targets", rows, targets)
+			if vector != nil {
+				if vectors == 0 || diagrams == 0 {
+					t.Fatal("no vector diagrams")
+				}
+				t.Logf("vector diagrams %d/%d (%.1f%%)", diagrams, vectors, 100*float64(diagrams)/float64(vectors))
+			}
 			type floors struct{ help, effects, links, forms, latency float64 }
 			min, ok := map[string]floors{
 				"amd64":   {99.8, 99, 40, 99, 62},
@@ -156,6 +179,32 @@ func TestInstructionCoverage(t *testing.T) {
 				checkAttribution(t, file)
 			}
 		})
+	}
+}
+
+func checkLaneSources(t *testing.T, text string, f analysis.LaneFlow) {
+	t.Helper()
+	inputs := map[analysis.Lane]bool{}
+	for _, g := range f.Inputs {
+		for _, lane := range g.Lanes {
+			inputs[lane] = true
+		}
+	}
+	for _, g := range f.Outputs {
+		if len(g.Lanes) == 0 || len(f.Results) > 0 && len(f.Results) != len(g.Lanes) {
+			t.Fatalf("%s: incomplete diagram %+v", text, f)
+		}
+		for i, lane := range g.Lanes {
+			sources := []analysis.Lane{lane}
+			if len(f.Results) > 0 {
+				sources = f.Results[i].Sources
+			}
+			for _, src := range sources {
+				if !inputs[src] {
+					t.Fatalf("%s: missing source %v in %+v", text, src, f)
+				}
+			}
+		}
 	}
 }
 
