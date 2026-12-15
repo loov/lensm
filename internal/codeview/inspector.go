@@ -2,6 +2,7 @@ package codeview
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"gioui.org/font"
@@ -17,11 +18,12 @@ import (
 
 // Inspector follows the pointer or keyboard, or holds a pinned instruction.
 type Inspector struct {
-	pin   widget.Bool
-	list  widget.List
-	shown inspected
-	cpu   string
-	rows  []detail
+	pin       widget.Bool
+	list      widget.List
+	shown     inspected
+	cpu       string
+	rows      []detail
+	selection []detail
 
 	// Keep the last instruction while the pointer crosses into the panel.
 	hoverCode *disasm.Code
@@ -101,16 +103,29 @@ func (s *Inspector) Layout(gtx layout.Context, ui Style) layout.Dimensions {
 	if s.shown.inst != nil {
 		panel.Action = gui.Checkbox{Theme: th, Value: &s.pin, Label: "Pin"}.Layout
 	}
+	var selection []detail
+	if ui.UI != nil && ui.Code != nil && ui.hl.code == ui.Code && ui.stats.selection == ui.Selection && ui.stats.cpu == ui.CPU {
+		selection = ui.stats.rows
+	}
+	if !slices.Equal(s.selection, selection) {
+		s.selection = selection
+		s.list.Position = layout.Position{}
+	}
 	return panel.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		if s.shown.inst == nil {
+		if s.shown.inst == nil && len(selection) == 0 {
 			return gui.PanelNote(th, "Hover over an instruction to inspect it. Double-click to pin it. Use ↑ and ↓ to step through the assembly.")(gtx)
 		}
 		s.list.Axis = layout.Vertical
 		list := material.List(th.Theme, &s.list)
 		th.StyleScrollbar(&list.ScrollbarStyle)
 		list.AnchorStrategy = material.Overlay
-		return list.Layout(gtx, len(s.rows), func(gtx layout.Context, i int) layout.Dimensions {
-			row := s.rows[i]
+		return list.Layout(gtx, len(selection)+len(s.rows), func(gtx layout.Context, i int) layout.Dimensions {
+			var row detail
+			if i < len(selection) {
+				row = selection[i]
+			} else {
+				row = s.rows[i-len(selection)]
+			}
 			return layout.Inset{Left: 16, Right: 12, Bottom: 12}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				label := th.Muted(row.label, 0.84)
 				label.Font.Weight = font.SemiBold
@@ -118,14 +133,40 @@ func (s *Inspector) Layout(gtx layout.Context, ui Style) layout.Dimensions {
 				if row.mono {
 					body.Font.Typeface = gui.Monospace
 				}
-				if i == 0 {
+				if i == len(selection) || i == 0 {
 					body.Color = th.Colors.Accent
 					body.Font.Weight = font.SemiBold
 				}
-				return layout.Flex{Axis: layout.Vertical}.Layout(gtx, layout.Rigid(label.Layout), layout.Rigid(layout.Spacer{Height: 3}.Layout), layout.Rigid(body.Layout))
+				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						if i == 0 || i != len(selection) {
+							return layout.Dimensions{}
+						}
+						return layout.Inset{Bottom: 12}.Layout(gtx, gui.HorizontalLine{Height: 1, Color: th.Colors.Divider}.Layout)
+					}),
+					layout.Rigid(label.Layout), layout.Rigid(layout.Spacer{Height: 3}.Layout), layout.Rigid(body.Layout))
 			})
 		})
 	})
+}
+
+// A pin holds the instruction, while the selection always belongs to
+// the active tab. Name the function so the two can be told apart.
+func (s selectionStats) details(function, arch string) []detail {
+	if s.summary == "" {
+		s.summary = "No measurements available."
+	}
+	rows := []detail{{"Selection · " + function, s.summary, false}}
+	if s.dependencies {
+		title, value := s.path.chain()
+		rows = append(rows, detail{title, value, false})
+		if ports := s.path.portDemand(); ports != "" {
+			rows = append(rows, detail{"Port demand", ports, false})
+		}
+	} else if disasm.SupportsEffects(arch) {
+		rows = append(rows, detail{"Critical path", "Turn on Dependencies to analyze the selection.", false})
+	}
+	return rows
 }
 
 func (sel inspected) details(cpu string) []detail {

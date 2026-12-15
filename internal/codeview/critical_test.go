@@ -2,11 +2,46 @@ package codeview
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"loov.dev/lensm/internal/asmhelp"
 	"loov.dev/lensm/internal/disasm"
 )
+
+func TestSelectionStats(t *testing.T) {
+	insts := []disasm.Inst{
+		{Text: "first", Size: 3, Effects: &disasm.Effects{Writes: []string{"A"}}},
+		{Text: "second", Size: 2, Effects: &disasm.Effects{Reads: []string{"A"}}},
+	}
+	ui := Style{UI: &UI{Code: &disasm.Code{Name: "main.f", Arch: "amd64", Insts: insts}}, CPU: "SKL", ShowDependencies: true}
+	ui.inputs = disasm.Dependencies(insts)
+	ui.hl.perf = []instPerf{
+		{asmhelp.Perf{Arch: "SKL", Uops: 1, Latency: 2, Ports: "1*p0"}, true},
+		{asmhelp.Perf{Arch: "SKL", Uops: 1, Latency: 3, Ports: "1*p0"}, true},
+	}
+	ui.Selection.Begin(ViewNativeAsm, 1, false)
+	ui.Selection.Extend(ViewNativeAsm, 0)
+	if !ui.updateSelectionStats() || ui.updateSelectionStats() {
+		t.Fatal("expected to compute the selection once")
+	}
+	rows := ui.stats.rows
+	if len(rows) != 3 || rows[0].value != "2 instructions · 5 B · 2 uops (SKL)" ||
+		rows[1].label != "Critical path" || rows[1].value != "≈5 cycles · 2 instructions" ||
+		rows[2].label != "Port demand" || !strings.Contains(rows[2].value, "2.00 cycles") {
+		t.Fatalf("selection in Inspect: %+v", rows)
+	}
+	ui.CPU = "ZEN4"
+	ui.hl.perf = make([]instPerf, len(insts))
+	ui.updateSelectionStats()
+	if rows := ui.stats.rows; len(rows) != 2 || rows[1].label != "Longest chain" || strings.Contains(rows[0].value, "SKL") {
+		t.Fatalf("stats after CPU change: %+v", rows)
+	}
+	ui.Selection.View = ViewSource
+	if !ui.updateSelectionStats() || len(ui.stats.rows) != 0 {
+		t.Fatal("source selection retained assembly stats")
+	}
+}
 
 func TestCriticalPath(t *testing.T) {
 	insts := []disasm.Inst{

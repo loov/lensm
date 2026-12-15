@@ -156,6 +156,12 @@ or functions. Double-click another instruction to move the pin, or clear
 **Pin** to follow the pointer again. Opening or rebuilding a binary
 clears the pin.
 
+Drag across two or more assembly rows to see their size and measured
+micro-ops at the top of Inspect. With **Dependencies** on, the panel
+also shows the critical path and any available port estimates. Pinning
+holds the instruction details while the stats follow your selection.
+With Inspect closed, the stats appear below the assembly.
+
 Decoded operands use the decoder's order and register names. Reads
 and writes include implicit registers and address inputs, with aliases
 grouped by the containing register. Register widths describe storage,

@@ -19,21 +19,34 @@ type criticalPath struct {
 	group               string
 }
 
-func (p criticalPath) label() string {
+func (p criticalPath) chain() (title, value string) {
 	if p.count == 0 {
-		return "Select instructions in one basic block"
+		return "Critical path", "Select instructions in one basic block"
 	}
-	text := fmt.Sprintf("Longest chain  %d of %d instructions", len(p.rows), p.count)
 	if p.timed == p.count {
-		text = fmt.Sprintf("Critical path  ≈%d cycles · %d instructions", p.cycles, len(p.rows))
-	} else {
-		text += fmt.Sprintf(" · %d/%d latencies", p.timed, p.count)
+		return "Critical path", fmt.Sprintf("≈%d cycles · %d instructions", p.cycles, len(p.rows))
 	}
-	if p.group != "" {
-		text += fmt.Sprintf("     Port demand  %.2f cycles on %s", p.pressure, p.group)
-		if p.ports != p.count {
-			text += fmt.Sprintf(" (%d/%d)", p.ports, p.count)
-		}
+	return "Longest chain", fmt.Sprintf("%d of %d instructions · %d/%d latencies", len(p.rows), p.count, p.timed, p.count)
+}
+
+func (p criticalPath) portDemand() string {
+	if p.group == "" {
+		return ""
+	}
+	text := fmt.Sprintf("%.2f cycles on %s", p.pressure, p.group)
+	if p.ports != p.count {
+		text += fmt.Sprintf(" (%d/%d)", p.ports, p.count)
+	}
+	return text
+}
+
+func (p criticalPath) label() string {
+	title, text := p.chain()
+	if p.count > 0 {
+		text = title + "  " + text
+	}
+	if demand := p.portDemand(); demand != "" {
+		text += "     Port demand  " + demand
 	}
 	return text
 }

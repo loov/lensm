@@ -149,7 +149,28 @@ func TestInspectorHoverAndDoubleClick(t *testing.T) {
 	if !s.pin.Value || s.shown.inst != &code.Insts[0] || gtx.Focused(&ui.CommentEditor.Editor) || ui.asm.Anim.active {
 		t.Fatal("double click should pin without editing or following the jump")
 	}
+	router.Queue(pointer.Event{Source: pointer.Mouse, Kind: pointer.Press, Buttons: pointer.ButtonPrimary, Position: ret},
+		pointer.Event{Source: pointer.Mouse, Kind: pointer.Move, Buttons: pointer.ButtonPrimary, Position: jump},
+		pointer.Event{Source: pointer.Mouse, Kind: pointer.Release, Position: jump})
+	draw()
+	draw()
+	if !s.pin.Value || s.shown.inst != &code.Insts[0] || len(s.selection) != 2 || s.selection[0].label != "Selection · "+code.Name {
+		t.Fatalf("selection should appear above the pinned jump: %+v", s.selection)
+	}
+	if !strings.Contains(s.selection[1].value, "Turn on Dependencies") {
+		t.Fatalf("missing hint: %+v", s.selection)
+	}
+	ui.ShowDependencies = true
+	draw()
+	draw()
+	if len(s.selection) != 2 || !strings.Contains(s.selection[1].value, "one basic block") {
+		t.Fatalf("selection crosses a jump: %+v", s.selection)
+	}
 	click(ret)
+	draw()
+	if len(s.selection) != 0 || !s.pin.Value || s.shown.inst != &code.Insts[0] {
+		t.Fatal("a single click should clear the range and keep the pin")
+	}
 	click(ret)
 	move(jump)
 	if !s.pin.Value || s.shown.inst != &code.Insts[2] || s.shown.native {

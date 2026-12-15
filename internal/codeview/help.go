@@ -266,11 +266,47 @@ func (ui Style) selectionPerf() string {
 	return text
 }
 
+// The footer and Inspect share the same analysis. A pointer move over
+// another instruction doesn't change the selected range.
+type selectionStats struct {
+	selection    TextSelection
+	cpu          string
+	dependencies bool
+	summary      string
+	path         criticalPath
+	rows         []detail
+}
+
+func (s selectionStats) multiple() bool {
+	return s.selection.Active && s.selection.Anchor != s.selection.Head &&
+		(s.selection.View == ViewGoAsm || s.selection.View == ViewNativeAsm)
+}
+
+func (ui Style) updateSelectionStats() bool {
+	s := &ui.stats
+	if s.selection == ui.Selection && s.cpu == ui.CPU && s.dependencies == ui.ShowDependencies {
+		return false
+	}
+	wasMultiple := s.multiple()
+	*s = selectionStats{
+		selection: ui.Selection, cpu: ui.CPU,
+		dependencies: ui.ShowDependencies, summary: ui.selectionPerf(),
+	}
+	if s.dependencies && s.multiple() {
+		a, b, _ := ui.Selection.Range()
+		s.path = estimate(ui.Insts, ui.inputs, ui.hl.perf, a, b)
+	}
+	if s.multiple() {
+		s.rows = s.details(ui.Code.Name, ui.Code.Arch)
+	}
+	return wasMultiple || s.multiple()
+}
+
 func (ui Style) layoutSelectionPerf(gtx layout.Context, c codeColumns) {
-	text := ui.selectionPerf()
+	text := ui.stats.summary
 	var path string
-	if a, b, ok := ui.Selection.Range(); ui.ShowDependencies && ok && b > a && ui.Selection.View != ViewSource {
-		path = ui.path.label()
+	if ui.stats.dependencies && ui.stats.multiple() {
+		path = ui.stats.path.label()
 	}
 	if text == "" && path == "" {
 		return

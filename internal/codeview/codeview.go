@@ -34,9 +34,7 @@ type UI struct {
 	hl     highlightCache
 	inputs [][]disasm.Dependency
 
-	path          criticalPath
-	pathSelection TextSelection
-	pathCPU       string
+	stats selectionStats
 
 	idiomCode *disasm.Code
 	idioms    []disasm.Idiom
@@ -422,8 +420,7 @@ func (ui Style) Layout(gtx layout.Context) layout.Dimensions {
 	}
 	if ui.hl.code != ui.Code {
 		ui.inputs = nil
-		ui.pathSelection = TextSelection{}
-		ui.path = criticalPath{}
+		ui.stats = selectionStats{}
 	}
 	ui.UI.hl.update(ui.Code, ui.Syntax, ui.CPU)
 	ui.ShowDependencies = ui.ShowDependencies && (ui.ShowGo || ui.ShowNative) && disasm.SupportsEffects(ui.Arch)
@@ -457,12 +454,9 @@ func (ui Style) Layout(gtx layout.Context) layout.Dimensions {
 	}
 
 	hover := ui.resolveHover(gtx, c, mouseClicked)
-	if ui.ShowDependencies && (ui.pathSelection != ui.Selection || ui.pathCPU != ui.CPU) {
-		ui.pathSelection, ui.pathCPU = ui.Selection, ui.CPU
-		ui.path = criticalPath{}
-		if a, b, ok := ui.Selection.Range(); ok && b > a && ui.Selection.View != ViewSource {
-			ui.path = estimate(ui.Insts, ui.inputs, ui.hl.perf, a, b)
-		}
+	if ui.updateSelectionStats() && ui.Inspector != nil {
+		// Inspect was drawn before the selection handled this frame's input.
+		gtx.Execute(op.InvalidateCmd{})
 	}
 	var highlightRanges []disasm.LineRange
 	if ui.ShowSource && (ui.ShowGo || ui.ShowNative) {
@@ -477,7 +471,9 @@ func (ui Style) Layout(gtx layout.Context) layout.Dimensions {
 		sourceContentHeight = ui.layoutSource(gtx, c, hover, mouseClicked)
 	}
 	ui.layoutScrollbars(gtx, c, sourceContentHeight)
-	ui.layoutSelectionPerf(gtx, c)
+	if ui.Inspector == nil || !ui.stats.multiple() {
+		ui.layoutSelectionPerf(gtx, c)
+	}
 	if tip.text != "" {
 		ui.layoutLoopTip(gtx, tip)
 	} else {
