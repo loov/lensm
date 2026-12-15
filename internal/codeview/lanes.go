@@ -11,6 +11,7 @@ import (
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
+	"gioui.org/text"
 	"gioui.org/unit"
 
 	"loov.dev/lensm/internal/analysis"
@@ -26,10 +27,29 @@ func layoutLaneFlow(gtx layout.Context, th *gui.Theme, flow *analysis.LaneFlow) 
 	title.Font.Weight = font.SemiBold
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(title.Layout),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return laneNames(gtx, th, flow.Inputs) }),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return drawLanes(gtx, th, flow)
 		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return laneNames(gtx, th, flow.Outputs) }),
 		layout.Rigid(th.Muted(flow.Caption, 0.82).Layout))
+}
+
+func laneNames(gtx layout.Context, th *gui.Theme, groups []analysis.LaneGroup) layout.Dimensions {
+	var cols []layout.FlexChild
+	for i, group := range groups {
+		if i > 0 {
+			cols = append(cols, layout.Rigid(layout.Spacer{Width: 7}.Layout))
+		}
+		label := th.Label(group.Name, 0.9)
+		label.Font.Typeface = gui.Monospace
+		label.Font.Weight = font.SemiBold
+		label.Alignment = text.Middle
+		cols = append(cols, layout.Flexed(1, label.Layout))
+	}
+	return layout.Inset{Top: 4, Bottom: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx, cols...)
+	})
 }
 
 func drawLanes(gtx layout.Context, th *gui.Theme, flow *analysis.LaneFlow) layout.Dimensions {
@@ -42,21 +62,17 @@ func drawLanes(gtx layout.Context, th *gui.Theme, flow *analysis.LaneFlow) layou
 	if width < gtx.Dp(40) {
 		return layout.Dimensions{}
 	}
-	h, labelH := gtx.Dp(23), gtx.Dp(21)
+	h := gtx.Dp(23)
 	gap := gtx.Dp(40)
 	cs := th.Colors
 	palette := [...]color.NRGBA{cs.Marks.BoundsCheck, cs.Dependencies[1], cs.Accent, cs.Dependencies[0]}
-	text := func(rect image.Rectangle, value string, mono bool) {
+	cellText := func(rect image.Rectangle, value string) {
 		defer op.Offset(rect.Min).Push(gtx.Ops).Pop()
 		label := th.Label(value, 0.9)
-		if !mono && len(value) > 1 {
+		if len(value) > 1 {
 			label.TextSize = min(label.TextSize, unit.Sp(float32(rect.Dx()-1)/(float32(len(value))*0.66*gtx.Metric.PxPerSp)))
 		}
 		label.MaxLines = 1
-		if mono {
-			label.Font.Typeface = gui.Monospace
-			label.Font.Weight = font.SemiBold
-		}
 		local := gtx
 		local.Constraints = layout.Exact(rect.Size())
 		layout.Center.Layout(local, label.Layout)
@@ -68,11 +84,6 @@ func drawLanes(gtx layout.Context, th *gui.Theme, flow *analysis.LaneFlow) layou
 		for k, group := range groups {
 			left := space*k/len(groups) + k*margin
 			right := space*(k+1)/len(groups) + k*margin
-			y := top - labelH
-			if !source {
-				y = top + h
-			}
-			text(image.Rect(left, y, right, y+labelH), group.Name, true)
 			for i, lane := range group.Lanes {
 				x := left + (right-left)*i/len(group.Lanes)
 				end := left + (right-left)*(i+1)/len(group.Lanes)
@@ -94,13 +105,13 @@ func drawLanes(gtx layout.Context, th *gui.Theme, flow *analysis.LaneFlow) layou
 				fill := col
 				fill.A = 54
 				paint.FillShape(gtx.Ops, fill, clip.UniformRRect(rect, gtx.Dp(3)).Op(gtx.Ops))
-				text(rect, name, false)
+				cellText(rect, name)
 			}
 		}
 	}
-	draw(flow.Inputs, labelH, true)
-	draw(flow.Outputs, labelH+h+gap, false)
-	return layout.Dimensions{Size: image.Pt(width, 2*(labelH+h)+gap)}
+	draw(flow.Inputs, 0, true)
+	draw(flow.Outputs, h+gap, false)
+	return layout.Dimensions{Size: image.Pt(width, 2*h+gap)}
 }
 
 func laneArrow(gtx layout.Context, start, end image.Point, col, bg color.NRGBA) {

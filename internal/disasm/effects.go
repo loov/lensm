@@ -500,6 +500,8 @@ func x86Effects(in x86.Inst) *Effects {
 			e.touch(index, addressMask(indexWidth), 0)
 			if v.Segment >= x86.ES && v.Segment <= x86.GS {
 				e.Address.Segment = ES + Register(v.Segment-x86.ES)
+				// x86asm omits the segment from the printed memory operand.
+				a.Text = e.Address.Segment.String() + ":" + a.Text
 				e.access(e.Address.Segment, true, false)
 			}
 			if op == "LEA" {

@@ -32,9 +32,19 @@ func laneGroup(name string, stream, n int) LaneGroup {
 	return g
 }
 
+var addressSpacing = strings.NewReplacer(
+	"[+", "[", "[-", "[-", "+", " + ", "-", " - ", "*", " * ",
+	",#-", " - ", ",#", " + ", ",", ", ",
+)
+
 func laneName(a disasm.Operand) string {
-	if a.Kind == disasm.OperandMemory {
-		return "Memory"
+	if a.Kind == disasm.OperandMemory || a.Kind == disasm.OperandOffset {
+		// ARM64 writeback follows the closing bracket and is not part
+		// of the address used by the transfer.
+		addr, _, ok := strings.Cut(a.Text, "]")
+		if ok {
+			return addressSpacing.Replace(addr + "]")
+		}
 	}
 	if a.LaneBits != 0 {
 		return a.Register.String()
@@ -56,7 +66,7 @@ func (i Instruction) LaneFlow() LaneFlow {
 		if dst.LaneBits == 0 { // single-lane form
 			return LaneFlow{}
 		}
-		return structureFlow(dst, int(op[2]-'0'), e.Store)
+		return structureFlow(dst, a[1], int(op[2]-'0'), e.Store)
 	case "ZIP1", "ZIP2", "UZP1", "UZP2", "TRN1", "TRN2":
 		if len(a) == 3 && dst.LaneBits != 0 {
 			return pairFlow(a, op, int(dst.LaneBits), dst.Bits)
@@ -125,11 +135,11 @@ func (i Instruction) LaneFlow() LaneFlow {
 	return LaneFlow{}
 }
 
-func structureFlow(dst disasm.Operand, count int, store bool) LaneFlow {
+func structureFlow(dst, addr disasm.Operand, count int, store bool) LaneFlow {
 	bits := int(dst.LaneBits)
 	total := dst.Bits / bits
 	n := min(total, 8/count)
-	mem := LaneGroup{Name: "Memory"}
+	mem := LaneGroup{Name: laneName(addr)}
 	var regs []LaneGroup
 	for s := range count {
 		r := disasm.V0 + (dst.Register-disasm.V0+disasm.Register(s))%32

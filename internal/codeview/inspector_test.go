@@ -369,3 +369,16 @@ func TestInspectLaneFlow(t *testing.T) {
 		}
 	}
 }
+
+func TestLaneAddressWraps(t *testing.T) {
+	base := material.NewTheme()
+	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	th := gui.NewTheme(base, false)
+	height := func(addr string) int {
+		gtx := layout.Context{Ops: new(op.Ops), Constraints: layout.Constraints{Max: image.Pt(185, 800)}, Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}
+		return laneNames(gtx, th, []analysis.LaneGroup{{Name: "X0"}, {Name: addr}}).Size.Y
+	}
+	if height("[RAX + 8 * RCX - 0x12345678]") <= height("[RAX]") {
+		t.Fatal("long address did not wrap")
+	}
+}

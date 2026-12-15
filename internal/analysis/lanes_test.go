@@ -19,7 +19,7 @@ func TestLaneFlow(t *testing.T) {
 		{"arm64", "357bd64e", "ZIP2", "V21", []Lane{{0, 1}, {1, 1}}},
 		{"arm64", "26189d4e", "UZP1", "V6", []Lane{{0, 0}, {0, 2}, {1, 0}, {1, 2}}},
 		{"arm64", "5568c34e", "TRN2", "V21", []Lane{{0, 1}, {1, 1}}},
-		{"arm64", "614d004c", "ST3", "Memory", []Lane{{0, 0}, {1, 0}, {2, 0}, {0, 1}, {1, 1}, {2, 1}}},
+		{"arm64", "614d004c", "ST3", "[X11]", []Lane{{0, 0}, {1, 0}, {2, 0}, {0, 1}, {1, 1}, {2, 1}}},
 		{"amd64", "660f3800c1", "PSHUFB", "", nil},
 		{"amd64", "62f1fe486f00", "VMOVDQU64", "", nil},
 	} {
@@ -42,7 +42,7 @@ func TestDeinterleave(t *testing.T) {
 	ix := decodedRows(t, "arm64", "6b4b404c")[0]
 	ix.Mnemonic = "LD3"
 	f := (Instruction{Arch: "arm64", Inst: &ix}).LaneFlow()
-	if len(f.Inputs) != 1 || len(f.Outputs) != 3 || f.Outputs[2].Name != "V13" || len(f.Inputs[0].Lanes) != 6 {
+	if len(f.Inputs) != 1 || f.Inputs[0].Name != "[X27]" || len(f.Outputs) != 3 || f.Outputs[2].Name != "V13" || len(f.Inputs[0].Lanes) != 6 {
 		t.Fatal(f)
 	}
 	for i, lane := range f.Inputs[0].Lanes {
@@ -53,7 +53,25 @@ func TestDeinterleave(t *testing.T) {
 	ix = decodedRows(t, "arm64", "1f03df0c")[0]
 	ix.Mnemonic = "LD4"
 	f = (Instruction{Arch: "arm64", Inst: &ix}).LaneFlow()
-	if len(f.Outputs) != 4 || f.Outputs[1].Name != "V0" {
+	if len(f.Inputs) != 1 || f.Inputs[0].Name != "[X24]" || len(f.Outputs) != 4 || f.Outputs[1].Name != "V0" {
 		t.Fatal(f)
+	}
+}
+
+func TestLaneAddresses(t *testing.T) {
+	for _, tc := range []struct{ arch, hex, op, input, output string }{
+		{"amd64", "f20f1004c8", "MOVSD_XMM", "[RAX + 8 * RCX]", "X0"},
+		{"amd64", "488944cbf0", "MOV", "RAX", "[RBX + 8 * RCX - 0x10]"},
+		{"amd64", "64488b00", "MOV", "FS:[RAX]", "RAX"},
+		{"amd64", "488b0508000000", "MOV", "[RIP + 0x8]", "RAX"},
+		{"arm64", "e00700f9", "STR", "X0", "[SP + 8]"},
+		{"arm64", "e00740f9", "LDR", "[SP + 8]", "X0"},
+	} {
+		ix := decodedRows(t, tc.arch, tc.hex)[0]
+		ix.Mnemonic = tc.op
+		flow := (Instruction{Arch: tc.arch, Inst: &ix}).LaneFlow()
+		if len(flow.Inputs) != 1 || flow.Inputs[0].Name != tc.input || len(flow.Outputs) != 1 || flow.Outputs[0].Name != tc.output {
+			t.Errorf("%s: got %+v, want %s to %s", tc.hex, flow, tc.input, tc.output)
+		}
 	}
 }
