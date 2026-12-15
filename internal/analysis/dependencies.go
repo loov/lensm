@@ -22,19 +22,12 @@ func Dependencies(insts []disasm.Inst) [][]Dependency {
 			targets[j] = true
 		}
 	}
-	// Keep each writer while it still supplies at least one byte.
-	type writer struct {
-		row  int
-		mask disasm.ByteMask
-	}
-	// Reset membership at block boundaries but reuse the writer slices.
-	var live disasm.RegisterSet
-	var last [disasm.RegisterCount][]writer
+	var last registerWriters
 	stack := stackBytes{}
 	for i, ix := range insts {
 		e := ix.Effects
 		if targets[i] || e == nil {
-			live = disasm.RegisterSet{}
+			last.live = disasm.RegisterSet{}
 			clear(stack)
 		}
 		if e == nil {
@@ -43,40 +36,11 @@ func Dependencies(insts []disasm.Inst) [][]Dependency {
 		if e.Load || e.Store {
 			inputs[i] = stack.track(e, i, inputs[i])
 		}
-		for reg := range e.ReadRegisters {
-			if !live.Has(reg) {
-				continue
-			}
-			wanted := e.ReadMask(reg)
-			for _, w := range last[reg] {
-				if w.mask&wanted != 0 {
-					inputs[i] = append(inputs[i], Dependency{w.row, reg, w.mask & wanted})
-				}
-			}
-		}
-		for reg := range e.Undefined.All {
-			live.Remove(reg)
-		}
-		for reg := range e.Writes.All {
-			if stackPointer(reg) {
-				clear(stack)
-			}
-			written := e.WriteMask(reg)
-			keep := last[reg][:0]
-			if written != disasm.AllBytes && live.Has(reg) {
-				for _, w := range last[reg] {
-					w.mask &^= written
-					if w.mask != 0 {
-						keep = append(keep, w)
-					}
-				}
-			}
-			live.Add(reg)
-			last[reg] = append(keep, writer{i, written})
-		}
+		inputs[i] = last.inputs(e, inputs[i])
+		last.write(e, i, stack)
 		// Call also links data symbols in the listing.
 		if e.Flow != "" {
-			live = disasm.RegisterSet{}
+			last.live = disasm.RegisterSet{}
 			clear(stack)
 		}
 	}
@@ -128,4 +92,55 @@ func (stack stackBytes) track(e *disasm.Effects, row int, inputs []Dependency) [
 		inputs = append(inputs, Dependency{prev.row, disasm.NoRegister, disasm.ByteMask(1)<<size - 1})
 	}
 	return inputs
+}
+
+// Keep each writer while it still supplies at least one byte.
+type writer struct {
+	row  int
+	mask disasm.ByteMask
+}
+
+type registerWriters struct {
+	// Reset membership at block boundaries but reuse the writer slices.
+	live disasm.RegisterSet
+	last [disasm.RegisterCount][]writer
+}
+
+func (w *registerWriters) inputs(e *disasm.Effects, inputs []Dependency) []Dependency {
+	for reg := range e.ReadRegisters {
+		if !w.live.Has(reg) {
+			continue
+		}
+		wanted := e.ReadMask(reg)
+		for _, prev := range w.last[reg] {
+			if prev.mask&wanted != 0 {
+				inputs = append(inputs, Dependency{prev.row, reg, prev.mask & wanted})
+			}
+		}
+	}
+
+	return inputs
+}
+
+func (w *registerWriters) write(e *disasm.Effects, row int, stack stackBytes) {
+	for reg := range e.Undefined.All {
+		w.live.Remove(reg)
+	}
+	for reg := range e.Writes.All {
+		if stackPointer(reg) {
+			clear(stack)
+		}
+		written := e.WriteMask(reg)
+		keep := w.last[reg][:0]
+		if written != disasm.AllBytes && w.live.Has(reg) {
+			for _, prev := range w.last[reg] {
+				prev.mask &^= written
+				if prev.mask != 0 {
+					keep = append(keep, prev)
+				}
+			}
+		}
+		w.live.Add(reg)
+		w.last[reg] = append(keep, writer{row, written})
+	}
 }

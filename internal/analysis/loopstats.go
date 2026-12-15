@@ -23,7 +23,7 @@ func LoopStatsFor(insts []disasm.Inst, row disasm.LineRange) LoopStats {
 type LoopStats struct {
 	Instructions, Bytes, Known, Branches, Loads, Stores int
 	Marks                                               [len(disasm.Marks)]int
-	Carried                                             disasm.RegisterSet
+	Carried                                             []LoopLink
 	Linear, BoundsExit                                  bool
 }
 
@@ -31,8 +31,6 @@ type LoopStats struct {
 // the previous iteration. Only infer this on a single path around the loop.
 func inspectLoop(body []disasm.Inst) LoopStats {
 	st := LoopStats{Linear: true}
-	var live, defined [disasm.RegisterCount]disasm.ByteMask
-	var invalid disasm.RegisterSet
 	for i, ix := range body {
 		if ix.Text == "" {
 			continue
@@ -71,27 +69,40 @@ func inspectLoop(body []disasm.Inst) LoopStats {
 		case disasm.FlowCall, disasm.FlowReturn:
 			st.Linear = false
 		}
-		for reg := range e.Reads.All {
-			if !invalid.Has(reg) {
-				live[reg] |= e.ReadMask(reg) &^ defined[reg]
-			}
-		}
-		for reg := range e.Writes.All {
-			defined[reg] |= e.WriteMask(reg)
-			invalid.Remove(reg)
-		}
-		for reg := range e.Undefined.All {
-			invalid.Add(reg)
-			defined[reg] = 0
-		}
 	}
 	if st.Linear {
-		for reg := range live {
-			if live[reg]&defined[reg] != 0 {
-				st.Carried.Add(disasm.Register(reg))
-			}
-		}
-
+		st.Carried = loopLinks(body)
 	}
 	return st
+}
+
+// LoopLink joins a write to a read on the next pass, by instruction PC.
+type LoopLink struct {
+	Register disasm.Register
+	From, To uint64
+}
+
+func loopLinks(body []disasm.Inst) []LoopLink {
+	last := registerWriters{}
+	// Negative positions distinguish previous-pass writers.
+	for i, ix := range body {
+		if ix.Text != "" {
+			last.write(ix.Effects, i-len(body), nil)
+		}
+	}
+	var links []LoopLink
+	var inputs []Dependency
+	for i, ix := range body {
+		if ix.Text == "" {
+			continue
+		}
+		inputs = last.inputs(ix.Effects, inputs[:0])
+		for _, in := range inputs {
+			if in.From < 0 {
+				links = append(links, LoopLink{in.Register, body[len(body)+in.From].PC, ix.PC})
+			}
+		}
+		last.write(ix.Effects, i, nil)
+	}
+	return links
 }

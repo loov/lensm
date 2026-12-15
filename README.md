@@ -258,8 +258,8 @@ assembly from the backward branch's target through its last nested
 loop or the branch itself, whichever comes later. Try
 `lensm ./testdata/testprog` and open `main.dot`. The sidebar counts
 instructions, bytes, decoded memory accesses, branches and cost marks.
-It lists registers read before their first write and produced for the
-next pass when the loop has a single path around it. Calls, internal
+For single-path loops it lists register dependencies from each write
+to the reads it supplies on the next pass, by instruction address. Calls, internal
 branches and missing effects prevent that inference.
 
 Hover over a loop's backward jump line beside the assembly to see its

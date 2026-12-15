@@ -1,6 +1,7 @@
 package analysis
 
 import (
+	"slices"
 	"testing"
 
 	"loov.dev/lensm/internal/disasm"
@@ -18,7 +19,7 @@ func TestLoopZeroDoesNotCarryOldValue(t *testing.T) {
 			{Text: "clear", Effects: disasm.DecodeEffects(tc.arch, tc.code)},
 			{Text: "branch", Effects: &disasm.Effects{Flow: disasm.FlowBranch}, RefOffset: -1},
 		}
-		if stats := inspectLoop(body); !stats.Linear || !stats.Carried.Empty() {
+		if stats := inspectLoop(body); !stats.Linear || len(stats.Carried) != 0 {
 			t.Errorf("%s: %+v", tc.arch, stats)
 		}
 	}
@@ -31,7 +32,7 @@ func TestLoopPartialRegister(t *testing.T) {
 		carried bool
 	}{{"0fb6c8", false}, {"0fb7c8", true}} {
 		rows := decodedRows(t, "amd64", tc.read, "b401")
-		if got := inspectLoop(rows).Carried; got.Has(disasm.RAX) != tc.carried {
+		if got := inspectLoop(rows).Carried; slices.ContainsFunc(got, func(link LoopLink) bool { return link.Register == disasm.RAX }) != tc.carried {
 			t.Errorf("%s carried %v", tc.read, got)
 		}
 	}
@@ -39,7 +40,7 @@ func TestLoopPartialRegister(t *testing.T) {
 
 func TestLoopWithUnknownShift(t *testing.T) {
 	rows := decodedRows(t, "amd64", "48d3ea", "4889d0")
-	if st := inspectLoop(rows); st.Linear || st.Known != 1 || !st.Carried.Empty() {
+	if st := inspectLoop(rows); st.Linear || st.Known != 1 || len(st.Carried) != 0 {
 		t.Fatal(st)
 	}
 }

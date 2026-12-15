@@ -1,6 +1,7 @@
 package sidebar
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -16,13 +17,14 @@ func TestInspectLoop(t *testing.T) {
 		{Text: "spill", Size: 4, Effects: &disasm.Effects{Store: true}, Marks: disasm.MarkSpill},
 		{Text: "branch", Size: 4, RefOffset: -4, Effects: &disasm.Effects{Flow: "branch"}},
 	}
+	body[0].PC, body[2].PC = 0x40, 0x44
 	got := analysis.LoopStatsFor(body, disasm.LineRange{From: 0, To: len(body)})
-	if got.Instructions != 4 || got.Bytes != 16 || got.Loads != 1 || got.Stores != 1 || got.Branches != 1 || !strings.Contains(loopSummary(got), "Spills  1") || got.Carried != disasm.Registers(disasm.X0+2) {
+	if got.Instructions != 4 || got.Bytes != 16 || got.Loads != 1 || got.Stores != 1 || got.Branches != 1 || !strings.Contains(loopSummary(got), "Spills  1") || !slices.Equal(got.Carried, []analysis.LoopLink{{Register: disasm.X0 + 2, From: 0x44, To: 0x40}, {Register: disasm.X0 + 2, From: 0x44, To: 0x44}}) || !strings.Contains(carriedText(got), "X2  0x44 → 0x40") {
 		t.Fatalf("loop %+v", got)
 	}
 	for _, effects := range []*disasm.Effects{nil, {Flow: "call"}, {Flow: "branch"}} {
 		body[3].Effects = effects
-		if got := analysis.LoopStatsFor(body, disasm.LineRange{From: 0, To: len(body)}); got.Linear || !got.Carried.Empty() {
+		if got := analysis.LoopStatsFor(body, disasm.LineRange{From: 0, To: len(body)}); got.Linear || len(got.Carried) > 0 {
 			t.Errorf("inferred dependencies across %v", effects)
 		}
 	}
