@@ -64,7 +64,7 @@ func (ui *FileUI) layoutCallsPanel(gtx layout.Context) layout.Dimensions {
 	}}
 	body := ui.layoutCallers
 	if ui.graphView.Value {
-		body = ui.layoutGraph
+		body = ui.graphStyle().LayoutCalls
 	}
 	return gui.PanelFrame{Theme: ui.Theme, Title: "CALLS", Action: views.Layout}.Layout(gtx, body)
 }

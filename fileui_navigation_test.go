@@ -368,11 +368,11 @@ func sidebarKeys(t *testing.T) (*FileUI, func(...key.Event)) {
 
 func TestPanelShortcuts(t *testing.T) {
 	ui, press := sidebarKeys(t)
-	ui.Settings.HideSidebar, ui.GraphFull = true, true
+	ui.Settings.HideSidebar, ui.Graphs.Full = true, true
 	for i, panel := range []int{panelFunctions, panelComments, panelInspector, panelLoops, panelPerformance, panelCalls} {
 		press(key.Event{Name: key.Name(string('1' + rune(i))), Modifiers: key.ModShortcut, State: key.Press})
-		if ui.Panel != panel || ui.Settings.HideSidebar || ui.GraphFull {
-			t.Fatalf("shortcut %d: panel %d, hidden %v, full graph %v", i+1, ui.Panel, ui.Settings.HideSidebar, ui.GraphFull)
+		if ui.Panel != panel || ui.Settings.HideSidebar || ui.Graphs.Full {
+			t.Fatalf("shortcut %d: panel %d, hidden %v, full graph %v", i+1, ui.Panel, ui.Settings.HideSidebar, ui.Graphs.Full)
 		}
 	}
 	press(key.Event{Name: "6", Modifiers: key.ModShortcut, State: key.Press})

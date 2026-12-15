@@ -134,14 +134,14 @@ func TestRender(t *testing.T) {
 		defer ui.File.Close()
 	}
 	ui.ShowGraph = *renderGraph || *renderGraphFull
-	ui.GraphFull = *renderGraphFull
+	ui.Graphs.Full = *renderGraphFull
 	ui.ProfileMenu.Open = *renderProfileMenu
 	if *renderSortMenu {
 		ui.funcSort.OpenNumbered()
 	}
-	ui.GraphTools.Find.SetText(*renderGraphFind)
-	ui.GraphTools.HideRuntime.Value = *renderHideRuntime
-	ui.GraphTools.Flame = *renderFlame
+	ui.Graphs.Tools.Find.SetText(*renderGraphFind)
+	ui.Graphs.Tools.HideRuntime.Value = *renderHideRuntime
+	ui.Graphs.Tools.Flame = *renderFlame
 	ui.Settings.FlameRight = *renderFlameRight
 	ui.Settings.CallGraphBelow = *renderGraphBelow
 	ui.Settings.FlameUp = *renderFlameUp

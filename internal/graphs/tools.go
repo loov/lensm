@@ -1,4 +1,4 @@
-package main
+package graphs
 
 import (
 	"fmt"
@@ -61,8 +61,8 @@ var graphShares = []struct {
 
 // graphProfile is the profile the graphs draw: the loaded one with the
 // focus and the runtime hiding applied.
-func (ui *FileUI) graphProfile() *pprof.Profile {
-	t := &ui.GraphTools
+func (ui Style) graphProfile() *pprof.Profile {
+	t := &ui.Tools
 	if ui.Profile == nil {
 		return nil
 	}
@@ -91,9 +91,9 @@ func (ui *FileUI) graphProfile() *pprof.Profile {
 }
 
 // layoutGraphTools draws the controls above g, the whole graph.
-func (ui *FileUI) layoutGraphTools(gtx layout.Context, g *callGraph) layout.Dimensions {
+func (ui Style) layoutGraphTools(gtx layout.Context, g *callGraph) layout.Dimensions {
 	th := ui.Theme
-	t := &ui.GraphTools
+	t := &ui.Tools
 	t.Find.SingleLine, t.Find.Submit = true, true
 
 	// The search marks the functions in the graph whose names contain
@@ -107,7 +107,7 @@ func (ui *FileUI) layoutGraphTools(gtx layout.Context, g *callGraph) layout.Dime
 			continue
 		}
 		if t.Flame {
-			ui.Flame.next()
+			ui.flame.next()
 		} else if len(t.matches) > 0 {
 			t.match = (t.match + 1) % len(t.matches)
 			g.target = t.matches[t.match]
@@ -140,15 +140,15 @@ func (ui *FileUI) layoutGraphTools(gtx layout.Context, g *callGraph) layout.Dime
 	}
 	found, current := len(t.matches), t.match
 	if t.Flame {
-		found, current = len(ui.Flame.find(ui.graphProfile(), t.text)), ui.Flame.match
+		found, current = len(ui.flame.find(ui.graphProfile(), t.text)), ui.flame.match
 	}
 
 	focusText := "Focus"
 	for t.FocusButton.Clicked(gtx) {
 		if t.focus != "" {
 			t.focus = ""
-		} else if tab := ui.activeTab(); tab != nil {
-			t.focus = tab.Name
+		} else {
+			t.focus = ui.Focus
 		}
 	}
 	if t.focus != "" {
@@ -169,9 +169,9 @@ func (ui *FileUI) layoutGraphTools(gtx layout.Context, g *callGraph) layout.Dime
 		options[i] = s.label
 	}
 
-	icon, description := FullscreenIcon, "Fill the window"
-	if ui.GraphFull {
-		icon, description = FullscreenExitIcon, "Back beside the code"
+	icon, description := gui.FullscreenIcon, "Fill the window"
+	if ui.Full {
+		icon, description = gui.FullscreenExitIcon, "Back beside the code"
 	}
 	gap := layout.Spacer{Width: 8}.Layout
 	search := func(gtx layout.Context) layout.Dimensions {
@@ -210,7 +210,7 @@ func (ui *FileUI) layoutGraphTools(gtx layout.Context, g *callGraph) layout.Dime
 			return t.Threshold.Layout(gtx, th, options, threshold)
 		}),
 		layout.Flexed(1, gap),
-		layout.Rigid(gui.IconButton{Theme: th, Clickable: &ui.GraphFullBtn, Tip: &ui.GraphFullTip, Icon: icon, Description: description}.Layout),
+		layout.Rigid(gui.IconButton{Theme: th, Clickable: &ui.FullBtn, Tip: &ui.FullTip, Icon: icon, Description: description}.Layout),
 	}
 	// Each row keeps one line high however narrow the pane, cutting off
 	// what doesn't fit; a narrow pane puts the search on its own row.

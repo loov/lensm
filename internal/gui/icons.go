@@ -14,6 +14,9 @@ func mustIcon(data []byte) *widget.Icon {
 }
 
 var (
+	FullscreenIcon     = mustIcon(icons.NavigationFullscreen)
+	FullscreenExitIcon = mustIcon(icons.NavigationFullscreenExit)
+
 	CheckIcon      = mustIcon(icons.NavigationCheck)
 	SearchIcon     = mustIcon(icons.ActionSearch)
 	ExpandMoreIcon = mustIcon(icons.NavigationExpandMore)

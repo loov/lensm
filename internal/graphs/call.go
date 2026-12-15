@@ -1,4 +1,4 @@
-package main
+package graphs
 
 import (
 	"cmp"
@@ -231,51 +231,45 @@ func measureDp(gtx layout.Context, th *gui.Theme, line string, size unit.Sp) flo
 	return float32(dims.Size.X) / gtx.Metric.PxPerDp
 }
 
-// layoutGraph draws the call graph of the open function; a click
-// on a function opens it.
-func (ui *FileUI) layoutGraph(gtx layout.Context) layout.Dimensions {
+// LayoutCalls shows calls around the current function.
+func (ui Style) LayoutCalls(gtx layout.Context) layout.Dimensions {
 	th := ui.Theme
-	tab := ui.activeTab()
 	prof := ui.graphProfile()
 	var empty string
 	switch {
 	case ui.Profile == nil:
 		empty = "Open a profile to see the calls around a function."
-	case tab == nil:
+	case ui.Focus == "":
 		empty = "Open a function to see its calls."
-	case prof.Funcs[tab.Name].Cum == 0:
+	case prof.Funcs[ui.Focus].Cum == 0:
 		empty = "The profile has no samples in this function."
 	}
 	if empty != "" {
 		return gui.PanelNote(th, empty)(gtx)
 	}
-	g := &ui.Graph
-	g.build(gtx, th, prof, tab.Name)
+	g := &ui.calls
+	g.build(gtx, th, prof, ui.Focus)
 	if g.layout == nil {
 		return layout.Dimensions{}
 	}
-	if name, ok := g.draw(gtx, th, prof); ok && name != tab.Name {
-		ui.openTab(ui.findFunc(name), true)
+	if name, ok := g.draw(gtx, th, prof); ok && name != ui.Focus {
+		ui.Open(name)
 		gtx.Execute(op.InvalidateCmd{})
 	}
 	return layout.Dimensions{Size: gtx.Constraints.Max}
 }
 
-// layoutProfileGraph draws the whole profile's graph beside the code;
-// a click on a function opens it.
-func (ui *FileUI) layoutProfileGraph(gtx layout.Context) layout.Dimensions {
+// Layout draws the whole profile beside or below the code.
+func (ui Style) Layout(gtx layout.Context) layout.Dimensions {
 	th := ui.Theme
-	focus := ""
-	if tab := ui.activeTab(); tab != nil {
-		focus = tab.Name
-	}
+	focus := ui.Focus
 	prof := ui.graphProfile()
-	g := &ui.ProfileGraph
+	g := &ui.profileGraph
 	g.full = true
-	g.minShare = ui.GraphTools.share
+	g.minShare = ui.Tools.share
 	g.build(gtx, th, prof, focus)
-	for ui.GraphFullBtn.Clicked(gtx) {
-		ui.GraphFull = !ui.GraphFull
+	for ui.FullBtn.Clicked(gtx) {
+		ui.Full = !ui.Full
 	}
 	size := gtx.Constraints.Max
 	// The sidebar's darker tone and a shadow along the left edge set
@@ -287,17 +281,17 @@ func (ui *FileUI) layoutProfileGraph(gtx layout.Context) layout.Dimensions {
 			return ui.layoutGraphTools(gtx, g)
 		}),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-			if ui.GraphTools.Flame {
-				ui.Flame.up = ui.Settings.FlameUp
-				if name, ok := ui.Flame.layout(gtx, th, prof, ui.GraphTools.text, focus); ok {
-					ui.openTab(ui.findFunc(name), true)
+			if ui.Tools.Flame {
+				ui.flame.up = ui.FlameUp
+				if name, ok := ui.flame.layout(gtx, th, prof, ui.Tools.text, focus); ok {
+					ui.Open(name)
 					gtx.Execute(op.InvalidateCmd{})
 				}
 				return layout.Dimensions{Size: gtx.Constraints.Max}
 			}
 			if g.layout != nil {
 				if name, ok := g.draw(gtx, th, prof); ok {
-					ui.openTab(ui.findFunc(name), true)
+					ui.Open(name)
 					gtx.Execute(op.InvalidateCmd{})
 				}
 			}
@@ -307,7 +301,7 @@ func (ui *FileUI) layoutProfileGraph(gtx layout.Context) layout.Dimensions {
 	shadow := gtx.Dp(10)
 	// A graph below the code has its shadow along the top.
 	edge, stop := image.Pt(shadow, size.Y), f32.Pt(float32(shadow), 0)
-	if ui.graphBelow() && !ui.GraphFull {
+	if ui.Below && !ui.Full {
 		edge, stop = image.Pt(size.X, shadow), f32.Pt(0, float32(shadow))
 	}
 	stack := clip.Rect{Max: edge}.Push(gtx.Ops)

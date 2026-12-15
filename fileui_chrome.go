@@ -57,7 +57,7 @@ func panelShortcut(panel int) string { return shortcut(strconv.Itoa(panel + 1)) 
 // showPanel reveals the chosen panel even in a short window or when
 // the profile graph fills the window. Only clicking the icon toggles it.
 func (ui *FileUI) showPanel(panel int) {
-	ui.Panel, ui.GraphFull = panel, false
+	ui.Panel, ui.Graphs.Full = panel, false
 	ui.showSidebar(true)
 	ui.AppMenu.Open, ui.HistoryMenu.Open, ui.ProfileMenu.Open = false, false, false
 	ui.funcSort.Menu.Open = false
@@ -372,7 +372,7 @@ func (ui *FileUI) transientStatus(gtx layout.Context) (string, bool) {
 // shown hides the pane.
 func (ui *FileUI) layoutRightStrip(gtx layout.Context) layout.Dimensions {
 	th := ui.Theme
-	t := &ui.GraphTools
+	t := &ui.Graphs.Tools
 	toggle := func(flame bool) {
 		if ui.Profile == nil {
 			// The pane needs a profile; ask for one and show it after.
@@ -418,8 +418,8 @@ func (ui *FileUI) layoutStrip(gtx layout.Context) layout.Dimensions {
 		for ui.PanelButtons[i].Clicked(gtx) {
 			// The open panel's button hides the sidebar, for room. With
 			// the graph filling the window, any shows the panel again.
-			ui.showSidebar(ui.Panel != i || ui.Settings.HideSidebar || ui.GraphFull)
-			ui.Panel, ui.GraphFull = i, false
+			ui.showSidebar(ui.Panel != i || ui.Settings.HideSidebar || ui.Graphs.Full)
+			ui.Panel, ui.Graphs.Full = i, false
 		}
 	}
 	for ui.WatchButton.Clicked(gtx) {
@@ -433,7 +433,7 @@ func (ui *FileUI) layoutStrip(gtx layout.Context) layout.Dimensions {
 		button := gui.ToolButton{
 			Theme: th, Clickable: &ui.PanelButtons[i], Tip: &ui.PanelTips[i], Icon: panel.icon,
 			Description: panel.name + "  " + panelShortcut(i),
-			Selected:    ui.Panel == i && !ui.Settings.HideSidebar && !(ui.GraphFull && ui.ShowGraph),
+			Selected:    ui.Panel == i && !ui.Settings.HideSidebar && !(ui.Graphs.Full && ui.ShowGraph),
 		}
 		if ui.showShortcutHints() {
 			button.KeyHint = strconv.Itoa(i + 1)
@@ -518,7 +518,7 @@ func selectedPosition(code *codeview.UI) string {
 func (ui *FileUI) layoutStatus(gtx layout.Context) layout.Dimensions {
 	th := ui.Theme
 	var left, right []layout.Widget
-	if ui.showShortcutHints() && (ui.Panel != panelFunctions || ui.Settings.HideSidebar || ui.GraphFull) {
+	if ui.showShortcutHints() && (ui.Panel != panelFunctions || ui.Settings.HideSidebar || ui.Graphs.Full) {
 		left = append(left, th.StatusText(commandShortcut(menuSort)+"  Sort functions"))
 	}
 	if code := ui.activeCode(); code != nil && code.Code != nil {

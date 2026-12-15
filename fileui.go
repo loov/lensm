@@ -1,6 +1,8 @@
 package main
 
 import (
+	"loov.dev/lensm/internal/graphs"
+
 	"errors"
 	"fmt"
 	"io"
@@ -150,26 +152,17 @@ type FileUI struct {
 	Find           findBar
 	Shortcuts      shortcutSheet
 	Compare        compareView
-	Graph          callGraph
+	Graphs         graphs.View
 	// ShowGraph puts the whole profile's graph in place of the code.
-	ShowGraph    bool
-	ProfileGraph callGraph
+	ShowGraph bool
+
 	// GraphButton on the right strip shows and hides the profile graph.
 	GraphButton widget.Clickable
 	GraphTip    gui.Tooltip
 	FlameButton widget.Clickable
 	FlameTip    gui.Tooltip
-	// GraphFull gives the profile graph the room of the sidebar and the
-	// code as well.
-	GraphFull    bool
-	GraphFullBtn widget.Clickable
-	GraphFullTip gui.Tooltip
 	// ProfileMenu picks the profile value to show.
 	ProfileMenu gui.Menu
-	// GraphTools are the controls above the profile graph.
-	GraphTools graphTools
-	// Flame draws the profile as a flame graph in the graph pane.
-	Flame flameGraph
 	// settingsPath is where Settings are saved, empty for none.
 	settingsPath string
 
@@ -676,7 +669,7 @@ func (ui *FileUI) layoutContent(gtx layout.Context, colors gui.UIColors) layout.
 	if !ui.ShowGraph || ui.Profile == nil || ui.File == nil {
 		return ui.layoutMain(gtx, colors)
 	}
-	if ui.GraphFull {
+	if ui.Graphs.Full {
 		return ui.layoutProfileGraph(gtx)
 	}
 	if !ui.graphBelow() {
@@ -696,7 +689,7 @@ func (ui *FileUI) layoutContent(gtx layout.Context, colors gui.UIColors) layout.
 // graphBelow reports whether the profile graph shown goes below the
 // code rather than right of it.
 func (ui *FileUI) graphBelow() bool {
-	if ui.GraphTools.Flame {
+	if ui.Graphs.Tools.Flame {
 		return !ui.Settings.FlameRight
 	}
 	return ui.Settings.CallGraphBelow
