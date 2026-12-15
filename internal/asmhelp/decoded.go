@@ -3,6 +3,7 @@ package asmhelp
 import (
 	"strings"
 
+	"loov.dev/lensm/internal/asmref"
 	"loov.dev/lensm/internal/disasm"
 )
 
@@ -15,7 +16,7 @@ func ForDecoded(cpu, arch string, ix disasm.Inst, native bool) (Help, bool) {
 		h, ok = ForNativeCPU(cpu, arch, ix.Mnemonic, ix.NativeText)
 		if !ok {
 			if h, ok = ForInstructionCPU(cpu, arch, ix.Mnemonic, ix.Text); ok {
-				h.Mnemonic, _ = splitAssemblyInstruction(ix.NativeText)
+				h.Mnemonic, _ = asmref.SplitInstruction(ix.NativeText)
 				h.Explanation = ""
 			}
 		}
@@ -26,7 +27,7 @@ func ForDecoded(cpu, arch string, ix disasm.Inst, native bool) (Help, bool) {
 		return h, ok
 	}
 	a := ix.Effects.Operands
-	if len(a) == 2 && isX86(arch) {
+	if len(a) == 2 && asmref.IsX86(arch) {
 		dst, src := a[0].Text, a[1].Text
 		switch ix.Mnemonic {
 		case "MOVSS", "MOVSD_XMM":

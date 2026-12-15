@@ -1,0 +1,109 @@
+// Package cpucost matches decoded instructions to measured CPU costs.
+package cpucost
+
+import (
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+
+	"loov.dev/lensm/internal/asmref"
+	"loov.dev/lensm/internal/disasm"
+)
+
+// Perf is the uops.info measurement for one instruction on the reference
+// microarchitecture, matched to the instruction's actual operand form
+// (register vs memory forms of the same mnemonic differ several-fold).
+type Perf struct {
+	Arch    string  // microarchitecture the numbers were measured on
+	Form    string  // matched operand form, e.g. "ADD (R64, I8)"
+	Uops    int     // fused-domain micro-ops
+	Latency int     // worst-case dependency-chain cycles; 0 = unmeasured
+	TP      float64 // reciprocal throughput, cycles per instruction
+	Ports   string  // execution-port usage in uops.info notation
+}
+
+// SerialCycles is the instruction's contribution to a serial dependency
+// chain: the measured latency, or the reciprocal throughput as a floor when
+// latency was not measured.
+func (p Perf) SerialCycles() float64 {
+	return max(float64(p.Latency), p.TP)
+}
+
+// PerfForNative returns the measurement for an x86 instruction in native
+// (GNU/AT&T) syntax, picking the operand form that best matches the actual
+// operands. ok is false when there is no data or no form fits.
+func PerfForNative(arch, canonical, nativeText string) (Perf, bool) {
+	return PerfForCPU(asmref.DefaultCPU, arch, canonical, nativeText)
+}
+
+// PerfForCPU matches the instruction to a measurement on cpu. An empty
+// CPU selects asmref.DefaultCPU. Missing measurements stay missing.
+func PerfForCPU(cpu, arch, canonical, nativeText string) (Perf, bool) {
+	if !asmref.IsX86(arch) {
+		return Perf{}, false
+	}
+	mnemonic, rawOperands := asmref.SplitInstruction(nativeText)
+	if mnemonic == "LOCK" {
+		_, rest, _ := strings.Cut(strings.TrimSpace(nativeText), " ")
+		mnemonic, rawOperands = asmref.SplitInstruction(rest)
+		canonical, mnemonic = "LOCK "+canonical, "LOCK "+mnemonic
+	}
+	// AT&T orders operands source-first; the forms are Intel-ordered
+	// (destination-first), so match positionally against the reversal.
+	operands := make([]operandClass, 0, len(rawOperands))
+	for _, rawOperand := range slices.Backward(rawOperands) {
+		operands = append(operands, classifyNativeOperand(rawOperand))
+	}
+	return matchPerf(cpu, arch, canonical, mnemonic, operands, gnuSuffixWidth(mnemonic), "")
+}
+
+// Measure uses the same decoded operands as the inspector. Fall back to
+// GNU syntax for instructions whose effects we don't model yet.
+func Measure(cpu, arch string, ix disasm.Inst) (Perf, bool) {
+	if !asmref.IsX86(arch) || ix.Effects == nil {
+		return PerfForCPU(cpu, arch, ix.Mnemonic, ix.NativeText)
+	}
+	var operands []operandClass
+	width := 0
+	for _, a := range ix.Effects.Operands {
+		op := operandClass{width: a.Bits}
+		switch a.Kind {
+		case disasm.OperandRegister:
+			op.kind, op.name = 'R', strings.ToLower(a.Text)
+			if a.Bits >= 128 {
+				op.kind = 'V'
+				op.name = map[int]string{128: "xmm", 256: "ymm", 512: "zmm"}[a.Bits]
+			}
+		case disasm.OperandMemory, disasm.OperandOffset:
+			op.kind, op.name, width = 'M', string(a.Kind), a.Bits
+		case disasm.OperandRelative:
+			op.kind = 'L'
+		case disasm.OperandImmediate:
+			op.kind = 'I'
+			op.value, _ = strconv.ParseInt(a.Text, 0, 64)
+		}
+		operands = append(operands, op)
+	}
+	mnemonic, _, _ := strings.Cut(ix.NativeText, " ")
+	canonical := ix.Mnemonic
+	enc := ix.Effects.X86
+	if enc.Locked {
+		canonical, mnemonic = "LOCK "+canonical, ""
+	}
+	form := ""
+	if canonical == "LEA" && len(operands) == 2 && enc.Opcode != 0 {
+		form = leaForm(enc)
+		operands = operands[:1]
+	} else if len(operands) == 2 && operands[0].kind == 'R' && operands[1].kind == 'R' {
+		form = fmt.Sprintf("%s_%02X", canonical, enc.Opcode>>24)
+	} else if canonical == "MOVSD_XMM" || canonical == "MOVSS" {
+		form = fmt.Sprintf("%s_%04X", canonical, enc.Opcode>>16)
+	}
+	return matchPerf(cpu, arch, canonical, strings.ToUpper(mnemonic), operands, width, form)
+}
+
+var (
+	gpr8  = map[string]bool{"al": true, "bl": true, "cl": true, "dl": true, "ah": true, "bh": true, "ch": true, "dh": true, "sil": true, "dil": true, "spl": true, "bpl": true}
+	gpr16 = map[string]bool{"ax": true, "bx": true, "cx": true, "dx": true, "si": true, "di": true, "sp": true, "bp": true}
+)

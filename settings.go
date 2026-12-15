@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"slices"
 
-	"loov.dev/lensm/internal/asmhelp"
 	"loov.dev/lensm/internal/asmref"
 	"loov.dev/lensm/internal/atomicfile"
 	"loov.dev/lensm/internal/codeview"
@@ -115,7 +114,7 @@ func (settings AppSettings) withSession(s Session) AppSettings {
 
 func DefaultAppSettings() AppSettings {
 	return AppSettings{
-		CPU:           asmhelp.DefaultCPU,
+		CPU:           asmref.DefaultCPU,
 		SyntaxStyle:   syntax.StyleXcode,
 		ShowGoAsm:     true,
 		ShowNativeAsm: true,

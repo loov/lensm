@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"loov.dev/lensm/internal/asmhelp"
+	"loov.dev/lensm/internal/cpucost"
 	"loov.dev/lensm/internal/disasm"
 )
 
@@ -16,8 +16,8 @@ func TestSelectionStats(t *testing.T) {
 	}
 	ui := Style{UI: &UI{Code: &disasm.Code{Name: "main.f", Arch: "amd64", Insts: insts}}, CPU: "SKL"}
 	ui.hl.perf = []instPerf{
-		{asmhelp.Perf{Arch: "SKL", Uops: 1, Latency: 2, Ports: "1*p0"}, true},
-		{asmhelp.Perf{Arch: "SKL", Uops: 1, Latency: 3, Ports: "1*p0"}, true},
+		{cpucost.Perf{Arch: "SKL", Uops: 1, Latency: 2, Ports: "1*p0"}, true},
+		{cpucost.Perf{Arch: "SKL", Uops: 1, Latency: 3, Ports: "1*p0"}, true},
 	}
 	ui.Selection.Begin(ViewNativeAsm, 1, false)
 	ui.updateSelectionStats()
@@ -70,9 +70,9 @@ func TestCriticalPath(t *testing.T) {
 	}
 	inputs := disasm.Dependencies(insts)
 	perf := []instPerf{
-		{asmhelp.Perf{Latency: 2, Ports: "1*p0"}, true},
-		{asmhelp.Perf{Latency: 4, Ports: "2*p01"}, true},
-		{asmhelp.Perf{Latency: 3, Ports: "1*p1"}, true},
+		{cpucost.Perf{Latency: 2, Ports: "1*p0"}, true},
+		{cpucost.Perf{Latency: 4, Ports: "2*p01"}, true},
+		{cpucost.Perf{Latency: 3, Ports: "1*p1"}, true},
 	}
 	p := estimate(insts, inputs, perf, 0, 2)
 	if p.cycles != 7 || p.group != "01" || p.pressure != 2 || !slices.Equal(p.rows, []int{1, 2}) {

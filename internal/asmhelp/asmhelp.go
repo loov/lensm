@@ -107,12 +107,12 @@ var asmInstructionRules = []asmInstructionRule{
 // effect for the native (GNU) spelling of an instruction. GNU x86/AT&T uses
 // source-first operands while ARM-family GNU syntax uses destination-first.
 func ForNative(arch, canonical, text string) (Help, bool) {
-	return ForNativeCPU(DefaultCPU, arch, canonical, text)
+	return ForNativeCPU(asmref.DefaultCPU, arch, canonical, text)
 }
 
 // ForNativeCPU uses the selected CPU for x86 port usage.
 func ForNativeCPU(cpu, arch, canonical, text string) (Help, bool) {
-	mnemonic, operands := splitAssemblyInstruction(text)
+	mnemonic, operands := asmref.SplitInstruction(text)
 	lookup := canonicalNativeMnemonic(mnemonic)
 	// Arch is irrelevant here: only the description is kept, the
 	// explanation is replaced with a native-syntax rewrite below.
@@ -125,368 +125,22 @@ func ForNativeCPU(cpu, arch, canonical, text string) (Help, bool) {
 	if help.Explanation == "" {
 		help.Explanation = explainNativeEffect(lookup, operands)
 	}
-	if ref, ok := referenceEntry(arch, canonical, mnemonic); ok && isX86(arch) {
+	if ref, ok := referenceEntry(arch, canonical, mnemonic); ok && asmref.IsX86(arch) {
 		help.Ports = referencePorts(cpu, ref)
 	}
 	return help, true
-}
-
-func canonicalNativeMnemonic(mnemonic string) string {
-	switch {
-	case mnemonic == "ADDS":
-		return "ADD"
-	case mnemonic == "SUBS":
-		return "SUB"
-	case mnemonic == "ANDS":
-		return "AND"
-	case strings.HasPrefix(mnemonic, "LDR"):
-		return "LDR"
-	case strings.HasPrefix(mnemonic, "LDUR"):
-		return "LDUR"
-	case strings.HasPrefix(mnemonic, "STR"):
-		return "STR"
-	case strings.HasPrefix(mnemonic, "STUR"):
-		return "STUR"
-	case strings.HasPrefix(mnemonic, "CMOV"):
-		return "CMOV"
-	case strings.HasPrefix(mnemonic, "SET"):
-		return "SET"
-	case strings.HasPrefix(mnemonic, "MOVZ"), strings.HasPrefix(mnemonic, "MOVSX"), strings.HasPrefix(mnemonic, "MOVSXD"):
-		return "MOVZX"
-	case mnemonic == "CQTO":
-		return "CQO"
-	case strings.HasPrefix(mnemonic, "B."):
-		condition := strings.TrimPrefix(mnemonic, "B.")
-		switch condition {
-		case "EQ":
-			return "BEQ"
-		case "NE":
-			return "BNE"
-		case "GT":
-			return "BGT"
-		case "GE":
-			return "BGE"
-		case "LT":
-			return "BLT"
-		case "LE":
-			return "BLE"
-		case "HI":
-			return "BHI"
-		case "HS", "CS":
-			return "BHS"
-		case "LO", "CC":
-			return "BLO"
-		case "LS":
-			return "BLS"
-		case "MI":
-			return "BMI"
-		case "PL":
-			return "BPL"
-		case "VS":
-			return "BVS"
-		case "VC":
-			return "BVC"
-		case "AL", "NV":
-			// Both encode "always" on modern cores.
-			return "B"
-		}
-	}
-	for _, base := range []string{"PUSH", "POP", "CALL", "JMP", "RET", "XCHG", "POPCNT", "BSWAP", "INC", "DEC", "NEG", "NOT"} {
-		if mnemonic == base+"B" || mnemonic == base+"W" || mnemonic == base+"L" || mnemonic == base+"Q" {
-			return base
-		}
-	}
-	return mnemonic
-}
-
-func explainNativeEffect(mnemonic string, operands []string) string {
-	operand := func(index int) string {
-		if index >= len(operands) {
-			return "target"
-		}
-		return strings.TrimSpace(strings.TrimPrefix(operands[index], "#"))
-	}
-	switch {
-	case mnemonic == "PUSH":
-		return "stack := push(stack, " + operand(0) + ")"
-	case mnemonic == "POP":
-		return operand(0) + " := pop(stack)"
-	case mnemonic == "CALL" || mnemonic == "BL" || mnemonic == "BLR" || mnemonic == "JAL" || mnemonic == "JALR":
-		return "call " + operand(0) + " and save the return address"
-	case mnemonic == "RET":
-		return "PC := saved return address"
-	case mnemonic == "JMP" || mnemonic == "B" || mnemonic == "BR":
-		return "PC := " + operand(0)
-	case mnemonic == "JE" || mnemonic == "JZ" || mnemonic == "BEQ":
-		return "if the compared values are equal (Z == 1), PC := " + operand(0)
-	case mnemonic == "JNE" || mnemonic == "JNZ" || mnemonic == "BNE":
-		return "if the compared values are not equal (Z == 0), PC := " + operand(0)
-	case mnemonic == "BGT":
-		return "if signed greater than (Z == 0 and N == V), PC := " + operand(0)
-	case mnemonic == "BGE":
-		return "if signed greater than or equal (N == V), PC := " + operand(0)
-	case mnemonic == "BLT":
-		return "if signed less than (N != V), PC := " + operand(0)
-	case mnemonic == "BLE":
-		return "if signed less than or equal (Z == 1 or N != V), PC := " + operand(0)
-	case mnemonic == "JG":
-		return "if signed greater than (ZF == 0 and SF == OF), PC := " + operand(0)
-	case mnemonic == "JGE":
-		return "if signed greater than or equal (SF == OF), PC := " + operand(0)
-	case mnemonic == "JL":
-		return "if signed less than (SF != OF), PC := " + operand(0)
-	case mnemonic == "JLE":
-		return "if signed less than or equal (ZF == 1 or SF != OF), PC := " + operand(0)
-	case mnemonic == "BHI":
-		return "if unsigned higher than (C == 1 and Z == 0), PC := " + operand(0)
-	case mnemonic == "BHS":
-		return "if unsigned higher than or equal (C == 1), PC := " + operand(0)
-	case mnemonic == "BLO":
-		return "if unsigned lower than (C == 0), PC := " + operand(0)
-	case mnemonic == "BLS":
-		return "if unsigned lower than or equal (C == 0 or Z == 1), PC := " + operand(0)
-	case mnemonic == "BMI":
-		return "if negative (N == 1), PC := " + operand(0)
-	case mnemonic == "BPL":
-		return "if positive or zero (N == 0), PC := " + operand(0)
-	case mnemonic == "BVS":
-		return "if overflow (V == 1), PC := " + operand(0)
-	case mnemonic == "BVC":
-		return "if no overflow (V == 0), PC := " + operand(0)
-	case mnemonic == "JA":
-		return "if unsigned above (CF == 0 and ZF == 0), PC := " + operand(0)
-	case mnemonic == "JAE":
-		return "if unsigned above or equal (CF == 0), PC := " + operand(0)
-	case mnemonic == "JB":
-		return "if unsigned below (CF == 1), PC := " + operand(0)
-	case mnemonic == "JBE":
-		return "if unsigned below or equal (CF == 1 or ZF == 1), PC := " + operand(0)
-	case mnemonic == "CBZ":
-		return "if " + operand(0) + " == 0, PC := " + operand(1)
-	case mnemonic == "CBNZ":
-		return "if " + operand(0) + " != 0, PC := " + operand(1)
-	case mnemonic == "TBZ":
-		return "if bit " + operand(1) + " of " + operand(0) + " == 0, PC := " + operand(2)
-	case mnemonic == "TBNZ":
-		return "if bit " + operand(1) + " of " + operand(0) + " != 0, PC := " + operand(2)
-	case mnemonic == "INC":
-		return operand(0) + " := " + operand(0) + " + 1"
-	case mnemonic == "DEC":
-		return operand(0) + " := " + operand(0) + " - 1"
-	case mnemonic == "NEG":
-		return operand(0) + " := -" + operand(0)
-	case mnemonic == "NOT":
-		return operand(0) + " := ^" + operand(0)
-	case mnemonic == "SET":
-		return operand(0) + " := condition ? 1 : 0"
-	case mnemonic == "NOP":
-		return "state is unchanged"
-	case mnemonic == "SYSCALL" || mnemonic == "SVC" || mnemonic == "INT":
-		return "transfer control to the operating system"
-	case mnemonic == "MFENCE" || mnemonic == "LFENCE" || mnemonic == "SFENCE" || mnemonic == "DMB" || mnemonic == "DSB" || mnemonic == "ISB":
-		return "wait for the ordered accesses to complete"
-	case mnemonic == "PAUSE" || mnemonic == "YIELD":
-		return "temporarily yield processor execution resources"
-	case mnemonic == "HLT" || mnemonic == "WFI":
-		return "wait until an interrupt or event occurs"
-	case mnemonic == "CQO" || mnemonic == "CDQ" || mnemonic == "CWD" || mnemonic == "CBW":
-		return "extend the accumulator's sign into the high half"
-	case mnemonic == "XCHG" || mnemonic == "SWAP":
-		return operand(0) + ", " + operand(1) + " := " + operand(1) + ", " + operand(0)
-	}
-	return ""
-}
-
-func explainNativeInstruction(mnemonic string, operands []string) string {
-	if len(operands) == 0 {
-		return ""
-	}
-	// Registers prefixed with % and immediates prefixed with $ identify GNU
-	// x86/AT&T syntax, whose source-first operand order agrees with the
-	// source-first Plan 9 rewrites (hence the empty arch: the "amd64" CMP
-	// rewrite is natural-order, which would be wrong for AT&T).
-	if strings.Contains(strings.Join(operands, " "), "%") || strings.HasPrefix(strings.TrimSpace(operands[0]), "$") {
-		if help, ok := ForInstruction("", "", mnemonic+" "+strings.Join(operands, ", ")); ok {
-			if help.Explanation != "" {
-				return help.Explanation
-			}
-		}
-		return explainNativeX86Effect(mnemonic, operands)
-	}
-
-	value := formatNativeValue
-	if len(operands) >= 2 {
-		destination := value(operands[0])
-		switch {
-		case mnemonic == "MOVZX", strings.HasPrefix(mnemonic, "MOV"):
-			return destination + " := " + value(operands[1])
-		case mnemonic == "LDR" || mnemonic == "LDUR" || mnemonic == "LOAD":
-			return explainNativeAccess(destination, false, false, operands[1:])
-		case mnemonic == "STR" || mnemonic == "STUR" || mnemonic == "STORE":
-			return explainNativeAccess(value(operands[0]), true, false, operands[1:])
-		case mnemonic == "LDP" && len(operands) >= 3:
-			return explainNativeAccess(value(operands[0])+", "+value(operands[1]), false, true, operands[2:])
-		case mnemonic == "STP" && len(operands) >= 3:
-			return explainNativeAccess(value(operands[0])+", "+value(operands[1]), true, true, operands[2:])
-		case mnemonic == "LEA", mnemonic == "ADR", mnemonic == "ADRP":
-			return destination + " := address(" + value(operands[1]) + ")"
-		case mnemonic == "ADD" || mnemonic == "ADC":
-			return explainNativeDestinationFirst(destination, operands[1:], "+", value)
-		case mnemonic == "SUB" || mnemonic == "SBB":
-			return explainNativeDestinationFirst(destination, operands[1:], "-", value)
-		case mnemonic == "MUL" || mnemonic == "IMUL" || mnemonic == "FMUL":
-			return explainNativeDestinationFirst(destination, operands[1:], "*", value)
-		case mnemonic == "MADD" && len(operands) >= 4:
-			return destination + " := " + value(operands[1]) + " * " + value(operands[2]) + " + " + value(operands[3])
-		case mnemonic == "MSUB" && len(operands) >= 4:
-			return destination + " := " + value(operands[3]) + " - " + value(operands[1]) + " * " + value(operands[2])
-		case mnemonic == "NEG":
-			// arm64 two-operand form: neg x0, x1 is x0 := -x1.
-			return destination + " := -" + value(operands[1])
-		case mnemonic == "NOT" || mnemonic == "MVN":
-			return destination + " := ^" + value(operands[1])
-		case mnemonic == "DIV" || mnemonic == "IDIV" || mnemonic == "SDIV" || mnemonic == "UDIV":
-			return explainNativeDestinationFirst(destination, operands[1:], "/", value)
-		case mnemonic == "AND":
-			return explainNativeDestinationFirst(destination, operands[1:], "&", value)
-		case mnemonic == "BIC":
-			return explainNativeDestinationFirst(destination, operands[1:], "&^", value)
-		case mnemonic == "OR" || mnemonic == "ORR":
-			return explainNativeDestinationFirst(destination, operands[1:], "|", value)
-		case mnemonic == "XOR" || mnemonic == "EOR":
-			return explainNativeDestinationFirst(destination, operands[1:], "^", value)
-		case mnemonic == "SHL" || mnemonic == "SAL" || mnemonic == "LSL":
-			return explainNativeDestinationFirst(destination, operands[1:], "<<", value)
-		case mnemonic == "SHR" || mnemonic == "LSR" || mnemonic == "SAR" || mnemonic == "ASR":
-			return explainNativeDestinationFirst(destination, operands[1:], ">>", value)
-		case mnemonic == "FADD":
-			return explainNativeDestinationFirst(destination, operands[1:], "+", value)
-		case mnemonic == "FSUB":
-			return explainNativeDestinationFirst(destination, operands[1:], "-", value)
-		case mnemonic == "FMADD" && len(operands) >= 4:
-			return destination + " := " + value(operands[1]) + " * " + value(operands[2]) + " + " + value(operands[3])
-		case mnemonic == "CMP":
-			return "flags := compare(" + value(operands[0]) + ", " + value(operands[1]) + ")"
-		case mnemonic == "TEST" || mnemonic == "TST":
-			return "flags := " + value(operands[0]) + " & " + value(operands[1])
-		case mnemonic == "CSEL" && len(operands) >= 4:
-			return destination + " := condition(" + value(operands[3]) + ") ? " + value(operands[1]) + " : " + value(operands[2])
-		case mnemonic == "CSET":
-			return destination + " := condition(" + value(operands[1]) + ") ? 1 : 0"
-		case mnemonic == "POPCNT":
-			return destination + " := countOneBits(" + value(operands[1]) + ")"
-		case mnemonic == "BSWAP" || mnemonic == "REV":
-			return destination + " := reverseBytes(" + value(operands[1]) + ")"
-		case mnemonic == "BSF" || mnemonic == "BSR" || mnemonic == "CLZ" || mnemonic == "CTZ":
-			return destination + " := significantBitPosition(" + value(operands[1]) + ")"
-		}
-	}
-	return ""
-}
-
-func explainNativeX86Effect(mnemonic string, operands []string) string {
-	operand := func(index int) string {
-		if index >= len(operands) {
-			return "target"
-		}
-		return formatNativeValue(operands[index])
-	}
-	destination := operand(len(operands) - 1)
-	switch mnemonic {
-	case "POPCNT":
-		return destination + " := countOneBits(" + operand(0) + ")"
-	case "BSWAP":
-		return destination + " := reverseBytes(" + destination + ")"
-	case "XCHG":
-		return operand(0) + ", " + operand(1) + " := " + operand(1) + ", " + operand(0)
-	case "SET":
-		return destination + " := condition ? 1 : 0"
-	case "CMOV":
-		return "if condition, " + destination + " := " + operand(0)
-	}
-	return explainNativeEffect(mnemonic, operands)
-}
-
-func formatNativeValue(operand string) string {
-	operand = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(operand), "#"))
-	if strings.HasPrefix(operand, "[") {
-		return formatNativeMemory(operand)
-	}
-	return operand
-}
-
-func formatNativeMemory(operand string) string {
-	_, address, _ := parseNativeMemory(operand)
-	return "memory[" + address + "]"
-}
-
-// explainNativeAccess renders a load (store=false) or store through an
-// ARM-style addressing mode — plain, pre-index ([base, #off]!) or
-// post-index ([base], #off). regs is the register side, "x0" or "x0, x1";
-// pair wraps the other side in pair(...) for LDP/STP.
-func explainNativeAccess(regs string, store, pair bool, addressOperands []string) string {
-	base, address, preIndex := parseNativeMemory(addressOperands[0])
-	mem := "memory[" + address + "]"
-	if preIndex {
-		mem = "memory[" + base + "]"
-	}
-	wrap := func(s string) string {
-		if pair {
-			return "pair(" + s + ")"
-		}
-		return s
-	}
-	effect := regs + " := " + wrap(mem)
-	if store {
-		effect = mem + " := " + wrap(regs)
-	}
-	if preIndex {
-		return base + " := " + address + "; " + effect
-	}
-	if len(addressOperands) > 1 {
-		effect += "; " + base + " := " + addNativeOffset(base, addressOperands[1])
-	}
-	return effect
-}
-
-func parseNativeMemory(operand string) (base, address string, preIndex bool) {
-	operand = strings.TrimSpace(operand)
-	preIndex = strings.HasSuffix(operand, "!")
-	inside := strings.TrimSpace(strings.TrimSuffix(strings.TrimSuffix(strings.TrimPrefix(operand, "["), "!"), "]"))
-	parts := splitAssemblyOperands(inside)
-	base = strings.TrimSpace(parts[0])
-	address = base
-	if len(parts) > 1 {
-		address = addNativeOffset(base, strings.Join(parts[1:], ", "))
-	}
-	return base, address, preIndex
-}
-
-func addNativeOffset(base, offset string) string {
-	offset = strings.TrimSpace(strings.ReplaceAll(offset, "#", ""))
-	if after, ok := strings.CutPrefix(offset, "-"); ok {
-		return base + " - " + after
-	}
-	return base + " + " + offset
-}
-
-func explainNativeDestinationFirst(destination string, sources []string, operator string, value func(string) string) string {
-	if len(sources) == 1 {
-		return destination + " := " + destination + " " + operator + " " + value(sources[0])
-	}
-	return destination + " := " + value(sources[0]) + " " + operator + " " + value(sources[1])
 }
 
 // ForInstruction returns help for a Go-assembly instruction. canonical is the
 // decoder's mnemonic (e.g. "LD1" for the Go spelling "VLD1"); pass "" when it is
 // unavailable and the mnemonic is recovered from text instead.
 func ForInstruction(arch, canonical, text string) (Help, bool) {
-	return ForInstructionCPU(DefaultCPU, arch, canonical, text)
+	return ForInstructionCPU(asmref.DefaultCPU, arch, canonical, text)
 }
 
 // ForInstructionCPU uses the selected CPU for x86 port usage.
 func ForInstructionCPU(cpu, arch, canonical, text string) (Help, bool) {
-	display, operands := splitAssemblyInstruction(text)
+	display, operands := asmref.SplitInstruction(text)
 	if display == "" {
 		return Help{}, false
 	}
@@ -516,25 +170,18 @@ func ForInstructionCPU(cpu, arch, canonical, text string) (Help, bool) {
 	}
 	// Ports are x86-only in the reference; the table merges ARM and x86 under
 	// one mnemonic key, so gate by arch to avoid showing x86 ports for arm64.
-	if hasRef && isX86(arch) {
+	if hasRef && asmref.IsX86(arch) {
 		help.Ports = referencePorts(cpu, ref)
 	}
 	help.Mnemonic = display
 	return help, true
 }
 
-func isX86(arch string) bool {
-	return arch == "386" || arch == "amd64"
-}
-
-// DefaultCPU is the reference core when no x86 CPU has been selected.
-const DefaultCPU = "ADL-P"
-
 // referencePorts returns the distinct port usages measured for the reference
 // microarchitecture across the mnemonic's operand forms.
 func referencePorts(cpu string, ref asmref.Entry) []string {
 	var out []string
-	for _, p := range ref.PerfFor(cmp.Or(cpu, DefaultCPU)) {
+	for _, p := range ref.PerfFor(cmp.Or(cpu, asmref.DefaultCPU)) {
 		if p.Ports != "" && !slices.Contains(out, p.Ports) {
 			out = append(out, p.Ports)
 		}
@@ -552,121 +199,12 @@ const noReferenceNote = "No reference information available for this instruction
 // mnemonic (ADD, LD1, CRC32) while the disassembly shows ADDQ, CRC32Q (x86 size
 // suffixes) or VLD1.P, VMOV (arm64 SIMD V-prefix and .P post-index marker).
 func referenceEntry(arch, canonical, textMnemonic string) (asmref.Entry, bool) {
-	for _, candidate := range lookupCandidates(arch, canonical, textMnemonic) {
+	for _, candidate := range asmref.Candidates(arch, canonical, textMnemonic) {
 		if e, ok := asmref.Lookup(candidate); ok {
 			return e, true
 		}
 	}
 	return asmref.Entry{}, false
-}
-
-// lookupCandidates returns the table keys to try for an instruction, from
-// the canonical mnemonic first, without repeats.
-func lookupCandidates(arch, canonical, textMnemonic string) []string {
-	var out []string
-	for _, m := range []string{canonical, textMnemonic} {
-		if m == "" {
-			continue
-		}
-		for _, c := range mnemonicCandidates(arch, m) {
-			if !slices.Contains(out, c) {
-				out = append(out, c)
-			}
-		}
-	}
-	return out
-}
-
-// mnemonicCandidates returns the base mnemonics to try, most specific first.
-func mnemonicCandidates(arch, mnemonic string) []string {
-	candidates := []string{mnemonic}
-	base := mnemonic
-	// Go assembler dot-suffixes mark writeback/post-index (VLD1.P -> VLD1).
-	if i := strings.IndexByte(base, '.'); i > 0 {
-		base = base[:i]
-		candidates = append(candidates, base)
-	}
-	if isX86(arch) {
-		// Go disambiguates some SSE ops with a _XMM tag (MOVSD_XMM -> MOVSD).
-		if i := strings.IndexByte(base, '_'); i > 0 {
-			base = base[:i]
-			candidates = append(candidates, base)
-		}
-		if alias := x86ConditionAlias(base); alias != "" {
-			candidates = append(candidates, alias)
-		}
-		if s := trimGoAsmSuffix(base); s != base {
-			candidates = append(candidates, s)
-		}
-		return candidates
-	}
-	// arm64: expand the Go spelling into candidate ARM base mnemonics. Only
-	// table hits are used, so over-eager candidates that match nothing are
-	// harmless; rule-covered mnemonics (e.g. branches) never reach here.
-	forms := []string{base}
-	// Go spells SIMD ops with a leading V (VLD1 -> LD1, VMOV -> MOV).
-	if strings.HasPrefix(base, "V") && len(base) > 1 {
-		forms = append(forms, base[1:])
-	}
-	for _, f := range append([]string(nil), forms...) {
-		// Trailing type/width suffixes: W (32-bit), B/H/S/D/Q (element size),
-		// and two-letter combos on converts (FCVTZSDW -> FCVTZS).
-		for n := 1; n <= 2; n++ {
-			if len(f) > n && isArmSizeSuffix(f[len(f)-n:]) {
-				forms = append(forms, f[:len(f)-n])
-			}
-		}
-		// "2" upper-half variants (PMULL2, UMLAL2) are documented under the base.
-		if strings.HasSuffix(f, "2") && len(f) > 1 {
-			forms = append(forms, f[:len(f)-1])
-		}
-		// SIMD&FP register-pair load/store: FLDP/FSTP -> LDP/STP.
-		if strings.HasPrefix(f, "FLDP") {
-			forms = append(forms, "LDP")
-		} else if strings.HasPrefix(f, "FSTP") {
-			forms = append(forms, "STP")
-		}
-	}
-	return append(candidates, forms...)
-}
-
-// x86ConditionAlias maps an Intel condition-code spelling (JNE, SETA,
-// CMOVGE) to the XED spelling used by the uops.info table (JNZ, SETNBE,
-// CMOVNL). Empty when the mnemonic is not an aliased conditional.
-func x86ConditionAlias(mnemonic string) string {
-	for _, prefix := range []string{"CMOV", "SET", "J"} {
-		if cc, ok := strings.CutPrefix(mnemonic, prefix); ok {
-			if alias, ok := x86ConditionXED[cc]; ok {
-				return prefix + alias
-			}
-			return ""
-		}
-	}
-	return ""
-}
-
-var x86ConditionXED = map[string]string{
-	"E": "Z", "NE": "NZ",
-	"A": "NBE", "AE": "NB", "NA": "BE", "NAE": "B",
-	"G": "NLE", "GE": "NL", "NG": "LE", "NGE": "L",
-	"C": "B", "NC": "NB",
-	"PE": "P", "PO": "NP",
-}
-
-func isArmSizeSuffix(s string) bool {
-	return strings.Trim(s, "BHWSDQ") == ""
-}
-
-// trimGoAsmSuffix removes a single trailing Go-assembler operand-size suffix.
-// Longer suffixes (BU/HU/WU) are tried before single letters. Only used after
-// an exact lookup misses, so stripping a genuine trailing letter is harmless.
-func trimGoAsmSuffix(mnemonic string) string {
-	for _, suffix := range []string{"BU", "HU", "WU", "B", "W", "L", "Q", "D", "H", "S"} {
-		if len(mnemonic) > len(suffix) && strings.HasSuffix(mnemonic, suffix) {
-			return mnemonic[:len(mnemonic)-len(suffix)]
-		}
-	}
-	return mnemonic
 }
 
 // referenceBrief returns a short human description for an entry, preferring the
@@ -782,52 +320,6 @@ func nativeSizeSuffixes(mnemonic string) map[string]bool {
 	default:
 		return nil
 	}
-}
-
-func splitAssemblyInstruction(text string) (string, []string) {
-	text = strings.TrimSpace(text)
-	if text == "" {
-		return "", nil
-	}
-	if index := strings.Index(text, "\t"); index >= 0 {
-		text = text[:index]
-	}
-	fields := strings.Fields(text)
-	if len(fields) == 0 {
-		return "", nil
-	}
-	mnemonic := strings.ToUpper(strings.TrimSpace(fields[0]))
-	rest := strings.TrimSpace(strings.TrimPrefix(text, fields[0]))
-	if rest == "" {
-		return mnemonic, nil
-	}
-	parts := splitAssemblyOperands(rest)
-	operands := make([]string, 0, len(parts))
-	for _, part := range parts {
-		operands = append(operands, strings.TrimSpace(part))
-	}
-	return mnemonic, operands
-}
-
-func splitAssemblyOperands(text string) []string {
-	var parts []string
-	start, depth := 0, 0
-	for index, char := range text {
-		switch char {
-		case '(', '[':
-			depth++
-		case ')', ']':
-			if depth > 0 {
-				depth--
-			}
-		case ',':
-			if depth == 0 {
-				parts = append(parts, text[start:index])
-				start = index + 1
-			}
-		}
-	}
-	return append(parts, text[start:])
 }
 
 func explainMove(operands []string) string {

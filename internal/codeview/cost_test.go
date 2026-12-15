@@ -9,7 +9,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/unit"
 
-	"loov.dev/lensm/internal/asmhelp"
+	"loov.dev/lensm/internal/cpucost"
 	"loov.dev/lensm/internal/disasm"
 )
 
@@ -20,7 +20,7 @@ func TestCostColumn(t *testing.T) {
 		{Text: "other", PC: 13, Size: 2},
 	}}
 	state := &UI{Code: code}
-	state.hl.perf = []instPerf{{asmhelp.Perf{Arch: "SKL", Latency: 4, TP: 0.5, Uops: 2}, true}, {}, {}}
+	state.hl.perf = []instPerf{{cpucost.Perf{Arch: "SKL", Latency: 4, TP: 0.5, Uops: 2}, true}, {}, {}}
 	ui := Style{UI: state, ShowNative: true, Profile: &pprof.Profile{Flat: map[uint64]int64{10: 5}, Total: 5}, TextHeight: 12}
 	gtx := layout.Context{Metric: unit.Metric{PxPerSp: 1, PxPerDp: 1}, Constraints: layout.Exact(image.Pt(1000, 700))}
 	for cost, want := range map[string]float64{"": 0, "latency": 4, "throughput": 0.5, "uops": 2, "size": 3, "memory": 1} {

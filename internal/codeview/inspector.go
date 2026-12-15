@@ -12,6 +12,7 @@ import (
 	"gioui.org/widget/material"
 
 	"loov.dev/lensm/internal/asmhelp"
+	"loov.dev/lensm/internal/cpucost"
 	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
 )
@@ -253,7 +254,7 @@ func (sel inspected) details(cpu string) []detail {
 	} else {
 		add("Effects", "Register and memory effects are unavailable for this instruction.", false)
 	}
-	if p, ok := asmhelp.Measure(cpu, sel.arch, *ix); ok {
+	if p, ok := cpucost.Measure(cpu, sel.arch, *ix); ok {
 		lines := []string{p.Form, uopsLabel(p.Uops)}
 		if p.Latency > 0 {
 			lines = append(lines, fmt.Sprintf("Latency %d cycles", p.Latency))

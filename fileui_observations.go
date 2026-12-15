@@ -11,8 +11,8 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 
-	"loov.dev/lensm/internal/asmhelp"
 	"loov.dev/lensm/internal/comments"
+	"loov.dev/lensm/internal/cpucost"
 	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
 	"loov.dev/lensm/internal/pprof"
@@ -103,7 +103,7 @@ func investigation(ix disasm.Inst, cpu, arch string) (title, check string) {
 			return "Indirect call", "Check which targets appear in the profile and whether the compiler can resolve the call."
 		}
 	}
-	if m, ok := asmhelp.Measure(cpu, arch, ix); ok && m.Latency >= 8 {
+	if m, ok := cpucost.Measure(cpu, arch, ix); ok && m.Latency >= 8 {
 		return fmt.Sprintf("%s · %d cycles", ix.Mnemonic, m.Latency), "Reference latency on " + m.Arch + ". Check which later instructions wait for the result."
 	}
 	switch ix.Mnemonic {

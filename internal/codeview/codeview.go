@@ -19,8 +19,8 @@ import (
 	"gioui.org/op/paint"
 	"gioui.org/unit"
 
-	"loov.dev/lensm/internal/asmhelp"
 	"loov.dev/lensm/internal/comments"
+	"loov.dev/lensm/internal/cpucost"
 	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
 	"loov.dev/lensm/internal/pprof"
@@ -161,7 +161,7 @@ type sourcePos struct {
 }
 
 type instPerf struct {
-	asmhelp.Perf
+	cpucost.Perf
 	ok bool
 }
 
@@ -181,7 +181,7 @@ func (hl *highlightCache) update(code *disasm.Code, palette syntax.Palette, cpu 
 		for i := range code.Insts {
 			ix := &code.Insts[i]
 			if !code.Statements && ix.NativeText != "" {
-				p, ok := asmhelp.Measure(cpu, code.Arch, *ix)
+				p, ok := cpucost.Measure(cpu, code.Arch, *ix)
 				hl.perf[i] = instPerf{p, ok}
 			}
 		}

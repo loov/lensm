@@ -3,6 +3,8 @@ package asmhelp
 import (
 	"strings"
 	"testing"
+
+	"loov.dev/lensm/internal/asmref"
 )
 
 func TestAssemblyInstructionExplanations(t *testing.T) {
@@ -137,7 +139,7 @@ func TestGeneratedReferenceReplacesGenericFallback(t *testing.T) {
 		{"arm64", "ABS V0.8B, V1.8B"},
 		{"amd64", "CRC32 AX, BL"},
 	} {
-		mnemonic, _ := splitAssemblyInstruction(tc.instruction)
+		mnemonic, _ := asmref.SplitInstruction(tc.instruction)
 		help, ok := ForInstruction(tc.arch, "", tc.instruction)
 		if !ok {
 			t.Fatalf("no help for %q", tc.instruction)

@@ -15,6 +15,7 @@ import (
 	"gioui.org/widget/material"
 
 	"loov.dev/lensm/internal/asmhelp"
+	"loov.dev/lensm/internal/cpucost"
 	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
 )
@@ -204,7 +205,7 @@ func (ui Style) paintTooltip(gtx layout.Context, at image.Point, dims layout.Dim
 
 // perfLine formats one instruction's measurement for the tooltip, e.g.
 // "ADD (M64, R64) · 4 uops · lat 6 · tp 0.54 (ADL-P)".
-func perfLine(p asmhelp.Perf) string {
+func perfLine(p cpucost.Perf) string {
 	line := p.Form + " · " + uopsLabel(p.Uops)
 	if p.Latency > 0 {
 		line += fmt.Sprintf(" · lat %d", p.Latency)
