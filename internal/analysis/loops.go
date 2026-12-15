@@ -58,7 +58,7 @@ func Loops(insts []disasm.Inst) []disasm.LineRange {
 	}
 	// Work from right to left so a compiler can lay out an inner
 	// loop after the outer branch. Include each nested loop in full.
-	var spans []disasm.LineRange
+	spans := []disasm.LineRange{}
 	var nested []disasm.LineRange
 	for i := len(insts) - 1; i >= 0; i-- {
 		candidates := ends[i]
@@ -84,4 +84,11 @@ func Loops(insts []disasm.Inst) []disasm.LineRange {
 	}
 	slices.Reverse(spans)
 	return spans
+}
+
+func (f *Function) Loops() []disasm.LineRange {
+	if f.loops == nil {
+		f.loops = Loops(f.code.Insts)
+	}
+	return f.loops
 }

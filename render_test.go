@@ -183,7 +183,7 @@ func TestRender(t *testing.T) {
 		if code == nil || code.Code == nil {
 			t.Fatal("-render.loop needs a function")
 		}
-		ui.Loops.update(code.Code, ui.Profile)
+		ui.Loops.update(code.Analysis(), ui.Profile)
 		if *renderLoop > len(ui.Loops.rows) {
 			t.Fatalf("found %d loops", len(ui.Loops.rows))
 		}

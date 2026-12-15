@@ -64,14 +64,7 @@ func (ui *FileUI) layoutPerformanceFilters(gtx layout.Context) layout.Dimensions
 
 	var counts [len(markTitles)]int
 	if code != nil && code.Code != nil {
-		for _, ix := range code.Code.Insts {
-			counted := ix.CountedMarks()
-			for k, m := range disasm.Marks {
-				if counted&m != 0 {
-					counts[k]++
-				}
-			}
-		}
+		counts = code.Analysis().Stats().Marks
 	}
 
 	children := []layout.Widget{func(gtx layout.Context) layout.Dimensions {

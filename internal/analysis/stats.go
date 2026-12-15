@@ -1,0 +1,30 @@
+package analysis
+
+import "loov.dev/lensm/internal/disasm"
+
+type Stats struct {
+	Instructions int
+	Marks        [len(disasm.Marks)]int
+}
+
+func (f *Function) Stats() Stats {
+	if f.stats != nil {
+		return *f.stats
+	}
+	var s Stats
+	for _, inst := range f.code.Insts {
+		if inst.Text == "" {
+			continue
+		}
+		s.Instructions++
+		marks := inst.CountedMarks()
+		for i, m := range disasm.Marks {
+			if marks&m != 0 {
+				s.Marks[i]++
+			}
+		}
+	}
+
+	f.stats = &s
+	return s
+}

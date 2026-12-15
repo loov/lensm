@@ -15,6 +15,8 @@ type Function struct {
 	code    *disasm.Code
 	profile *pprof.Profile
 	samples Samples
+	loops   []disasm.LineRange
+	stats   *Stats
 	inputs  [][]Dependency
 	idioms  []Idiom
 	cpu     string

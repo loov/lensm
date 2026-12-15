@@ -1,6 +1,8 @@
 package main
 
 import (
+	"loov.dev/lensm/internal/analysis"
+
 	"fmt"
 	"image/color"
 	"path/filepath"
@@ -124,23 +126,8 @@ func (c *compareView) update(tab *CodeTab, opts disasm.Options) {
 }
 
 func compareStats(before disasm.Func, old *disasm.Code, after disasm.Func, next *disasm.Code) string {
-	count := func(code *disasm.Code) (n int, marks [len(disasm.Marks)]int) {
-		for _, inst := range code.Insts {
-			if inst.Text == "" {
-				continue
-			}
-			n++
-			for i, m := range disasm.Marks {
-				if inst.CountedMarks()&m != 0 {
-					marks[i]++
-				}
-			}
-		}
-		return
-	}
-	a, ma := count(old)
-	b, mb := count(next)
-	parts := []string{fmt.Sprintf("Instructions %d → %d", a, b)}
+	a, b := analysis.New(old).Stats(), analysis.New(next).Stats()
+	parts := []string{fmt.Sprintf("Instructions %d → %d", a.Instructions, b.Instructions)}
 	x, xok := before.(disasm.Ranged)
 	y, yok := after.(disasm.Ranged)
 	if xok && yok {
@@ -151,8 +138,8 @@ func compareStats(before disasm.Func, old *disasm.Code, after disasm.Func, next 
 		}
 	}
 	for i, title := range markTitles {
-		if ma[i] != 0 || mb[i] != 0 {
-			parts = append(parts, fmt.Sprintf("%s %d → %d", title, ma[i], mb[i]))
+		if a.Marks[i] != 0 || b.Marks[i] != 0 {
+			parts = append(parts, fmt.Sprintf("%s %d → %d", title, a.Marks[i], b.Marks[i]))
 		}
 	}
 	return strings.Join(parts, "   ·   ")

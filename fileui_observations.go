@@ -1,9 +1,6 @@
 package main
 
 import (
-	"loov.dev/lensm/internal/analysis"
-
-	"cmp"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -11,124 +8,49 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 
+	"loov.dev/lensm/internal/analysis"
 	"loov.dev/lensm/internal/comments"
-	"loov.dev/lensm/internal/cpucost"
 	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
 	"loov.dev/lensm/internal/pprof"
 )
 
-type performanceFilter struct {
-	hidden     disasm.Mark
-	markedOnly bool
-}
-
 type observationPanel struct {
-	filter  performanceFilter
+	filter  analysis.PerformanceFilter
 	code    *disasm.Code
 	profile *pprof.Profile
 	cpu     string
-	rows    []observation
+	rows    []analysis.Observation
 	list    gui.ClickList
 }
 
-type observation struct {
-	row          int
-	title, check string
-	flat, below  int64
-}
-
-// The same sample can land here and pass through this call recursively.
-func (o observation) weight() int64 { return max(o.flat, o.below) }
-
 // update only examines the open function. A new tab, profile or reference
 // processor invalidates both the ranking and the old list's click targets.
-func (p *observationPanel) update(fn *analysis.Function, profile *pprof.Profile, cpu string, filter performanceFilter) {
+func (p *observationPanel) update(fn *analysis.Function, profile *pprof.Profile, cpu string, filter analysis.PerformanceFilter) {
 	code := fn.Code()
 	if p.code == code && p.profile == profile && p.cpu == cpu && p.filter == filter {
 		return
 	}
 	*p = observationPanel{code: code, profile: profile, cpu: cpu, filter: filter}
-	samples := fn.Samples(profile)
-	for i, ix := range code.Insts {
-		marked := ix.Marks != 0
-		ix.Marks &^= filter.hidden
-		if ix.Text == "" || ix.Marks == 0 && (marked || filter.markedOnly) {
-			continue
-		}
-		o := observation{row: i}
-		if profile != nil {
-			o.flat, o.below = samples.Flat[i], samples.Below[i]
-		}
-		o.title, o.check = investigation(ix, cpu, code.Arch)
-		if o.title == "" {
-			if o.weight() <= 0 {
-				continue
-			}
-			switch {
-			case o.below > o.flat:
-				o.title, o.check = "Call", "Follow the call to see which callee accounts for these samples."
-			case ix.Effects != nil && ix.Effects.Load:
-				o.title, o.check = "Load", "Check locality and address dependencies. Samples alone cannot identify cache misses."
-			default:
-				o.title, o.check = "Sampled instruction", "Inspect nearby instructions and dependencies. A sample can land after the work that caused a stall."
-			}
-		}
-		p.rows = append(p.rows, o)
-	}
-	if profile != nil {
-		slices.SortStableFunc(p.rows, func(a, b observation) int { return cmp.Compare(b.weight(), a.weight()) })
-	}
-}
-
-func investigation(ix disasm.Inst, cpu, arch string) (title, check string) {
-	switch {
-	case ix.Marks&disasm.MarkAlloc != 0:
-		return "Allocation", "Check escape notes and the allocation profile. Could this storage be reused?"
-	case ix.Marks&disasm.MarkBoundsCheck != 0:
-		if ix.Call != "" {
-			return "Bounds failure", "Trace the incoming branch. This call runs only when a bounds check fails."
-		}
-		return "Bounds check", "Check whether a loop condition already proves the index is in range."
-	case ix.Marks&disasm.MarkWriteBarrier != 0:
-		return "Write barrier", "Look for repeated pointer writes on the hot path."
-	case ix.Marks&disasm.MarkSpill != 0 && (ix.Effects == nil || ix.Effects.Store):
-		return "Spill", "Find the matching stack reload. Check which values must stay live across this point."
-	case ix.Marks&disasm.MarkReload != 0 && (ix.Effects == nil || ix.Effects.Load):
-		return "Reload", "Trace this stack slot to its store. Check for register pressure around calls."
-	}
-	if e := ix.Effects; e != nil && e.Flow == disasm.FlowCall && len(e.Operands) > 0 {
-		switch e.Operands[0].Kind {
-		case disasm.OperandRegister, disasm.OperandMemory:
-			return "Indirect call", "Check which targets appear in the profile and whether the compiler can resolve the call."
-		}
-	}
-	if m, ok := cpucost.Measure(cpu, arch, ix); ok && m.Latency >= 8 {
-		return fmt.Sprintf("%s · %d cycles", ix.Mnemonic, m.Latency), "Reference latency on " + m.Arch + ". Check which later instructions wait for the result."
-	}
-	switch ix.Mnemonic {
-	case "SDIV", "UDIV", "IDIV", "DIV", "FDIV", "DIVSD", "DIVSS":
-		return "Division", "Check whether the divisor changes inside the loop and whether later work needs the quotient."
-	}
-	return "", ""
+	p.rows = fn.Observations(profile, cpu, filter)
 }
 
 func (p *observationPanel) label(i int) (string, string) {
 	o := p.rows[i]
-	ix := p.code.Insts[o.row]
+	ix := p.code.Insts[o.Row]
 	where := comments.FormatPC(ix.PC)
 	if ix.File != "" && ix.Line > 0 {
 		where = fmt.Sprintf("%s:%d · %s", filepath.Base(ix.File), ix.Line, where)
 	}
-	if o.weight() > 0 && p.profile.Total > 0 {
+	if o.Weight() > 0 && p.profile.Total > 0 {
 		place := "here"
-		if o.below > o.flat {
+		if o.Below > o.Flat {
 			place = "in callees"
 		}
-		share := pprof.Percent(o.weight(), p.profile.Total)
-		return o.title + " · " + share + " " + place, ix.Text + "\n" + where
+		share := pprof.Percent(o.Weight(), p.profile.Total)
+		return o.Title + " · " + share + " " + place, ix.Text + "\n" + where
 	}
-	return o.title, ix.Text + "\n" + where
+	return o.Title, ix.Text + "\n" + where
 }
 
 func (ui *FileUI) layoutPerformancePanel(gtx layout.Context) layout.Dimensions {
@@ -164,16 +86,16 @@ func (ui *FileUI) layoutObservations(gtx layout.Context) layout.Dimensions {
 		return gui.PanelNote(th, "Stop comparing builds to inspect individual instructions.")(gtx)
 	}
 	p := &ui.observations
-	filter := performanceFilter{hidden: ui.Settings.HiddenMarks, markedOnly: ui.markedOnly.Value}
+	filter := analysis.PerformanceFilter{Hidden: ui.Settings.HiddenMarks, MarkedOnly: ui.markedOnly.Value}
 	p.update(code.Analysis(), ui.Profile, ui.Settings.CPU, filter)
 	if len(p.rows) == 0 {
-		if filter != (performanceFilter{}) {
+		if filter != (analysis.PerformanceFilter{}) {
 			return gui.PanelNote(th, "No matching instructions. Check the filters.")(gtx)
 		}
 		return gui.PanelNote(th, "No candidates in this function. Try a profile from a representative run.")(gtx)
 	}
 	if i, ok := p.list.Clicked(gtx); ok && i < len(p.rows) {
-		ix := code.Insts[p.rows[i].row]
+		ix := code.Insts[p.rows[i].Row]
 		view := comments.ViewGoAsm
 		if !ui.ShowGoAsm.Value {
 			if ui.ShowNativeAsm.Value {
@@ -191,10 +113,10 @@ func (ui *FileUI) layoutObservations(gtx layout.Context) layout.Dimensions {
 	if ui.Profile != nil {
 		note = "Ranked by share of " + ui.Profile.Type + "."
 	}
-	selected := slices.IndexFunc(p.rows, func(o observation) bool { return code.SelectedAsm == o.row })
+	selected := slices.IndexFunc(p.rows, func(o analysis.Observation) bool { return code.SelectedAsm == o.Row })
 	check := "Select a row to see what to check."
 	if selected >= 0 {
-		check = p.rows[selected].check
+		check = p.rows[selected].Check
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(gui.PanelNote(th, note)),

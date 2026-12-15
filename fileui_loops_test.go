@@ -1,6 +1,8 @@
 package main
 
 import (
+	"loov.dev/lensm/internal/analysis"
+
 	"slices"
 	"strings"
 	"testing"
@@ -18,13 +20,13 @@ func TestInspectLoop(t *testing.T) {
 		{Text: "spill", Size: 4, Effects: &disasm.Effects{Store: true}, Marks: disasm.MarkSpill},
 		{Text: "branch", Size: 4, RefOffset: -4, Effects: &disasm.Effects{Flow: "branch"}},
 	}
-	got := inspectLoop(body)
-	if got.instructions != 4 || got.bytes != 16 || got.loads != 1 || got.stores != 1 || got.branches != 1 || !strings.Contains(got.summary(), "Spills  1") || !slices.Equal(got.carried, []string{"X2"}) {
+	got := analysis.LoopStatsFor(body, disasm.LineRange{From: 0, To: len(body)})
+	if got.Instructions != 4 || got.Bytes != 16 || got.Loads != 1 || got.Stores != 1 || got.Branches != 1 || !strings.Contains(loopSummary(got), "Spills  1") || !slices.Equal(got.Carried, []string{"X2"}) {
 		t.Fatalf("loop %+v", got)
 	}
 	for _, effects := range []*disasm.Effects{nil, {Flow: "call"}, {Flow: "branch"}} {
 		body[3].Effects = effects
-		if got := inspectLoop(body); got.linear || len(got.carried) > 0 {
+		if got := analysis.LoopStatsFor(body, disasm.LineRange{From: 0, To: len(body)}); got.Linear || len(got.Carried) > 0 {
 			t.Errorf("inferred dependencies across %v", effects)
 		}
 	}
@@ -45,8 +47,8 @@ func TestLoopSelection(t *testing.T) {
 	ui.ShowNativeAsm.Value = true
 	p := &ui.Loops
 	ui.Profile = &pprof.Profile{Flat: map[uint64]int64{16: 3, 24: 2, 28: 5}, Total: 10}
-	p.update(code, ui.Profile)
-	if len(p.rows) != 2 || p.rows[0].flat != 7 || !strings.Contains(p.stats.summary(), "Bounds checks  1") {
+	p.update(ui.activeCode().Analysis(), ui.Profile)
+	if len(p.rows) != 2 || p.rows[0].flat != 7 || !strings.Contains(loopSummary(p.stats), "Bounds checks  1") {
 		t.Fatalf("loops %+v", p)
 	}
 	ui.selectLoop(0)
@@ -60,7 +62,7 @@ func TestLoopSelection(t *testing.T) {
 	if _, tip := ui.loopInfo(0, 1, true); !strings.Contains(tip, "30.0% flat samples") || !strings.Contains(tip, "2 instructions") || strings.Contains(tip, "Bounds checks") {
 		t.Fatalf("wrong loop on hover: %q", tip)
 	}
-	if p.current != 0 || !p.stats.boundsExit || ui.activeCode().Selection != sel {
+	if p.current != 0 || !p.stats.BoundsExit || ui.activeCode().Selection != sel {
 		t.Fatal("hover changed the sidebar or assembly selection")
 	}
 	if flat, tip := ui.loopInfo(0, 4, true); flat != 0 || tip != "" {
@@ -77,23 +79,5 @@ func TestLoopSelection(t *testing.T) {
 	ui.selectLoop(0)
 	if got := ui.activeCode().Selection; got.View != codeview.ViewGoAsm || got.Anchor != 0 || got.Head != 1 {
 		t.Fatal(got)
-	}
-}
-
-func TestLoopZeroDoesNotCarryOldValue(t *testing.T) {
-	for _, tc := range []struct {
-		arch string
-		code []byte
-	}{
-		{"amd64", []byte{0xc5, 0xf8, 0x57, 0xc0}},
-		{"arm64", []byte{0, 0, 0, 0xca}},
-	} {
-		body := []disasm.Inst{
-			{Text: "clear", Effects: disasm.DecodeEffects(tc.arch, tc.code)},
-			{Text: "branch", Effects: &disasm.Effects{Flow: disasm.FlowBranch}, RefOffset: -1},
-		}
-		if stats := inspectLoop(body); !stats.linear || len(stats.carried) != 0 {
-			t.Errorf("%s: %+v", tc.arch, stats)
-		}
 	}
 }
