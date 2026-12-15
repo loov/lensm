@@ -86,6 +86,40 @@ and opens the matching test binary. Try
 To prepare the inputs in `tmp/` without opening a window, run
 `make fixtures` and `make profile`.
 
+### Where to change the code
+
+The root command parses flags and starts the desktop app or MCP server.
+The packages below live under `internal/`.
+
+| Change | Start here |
+| --- | --- |
+| Open a binary or decode an instruction | `goobj` reads binaries. `disasm` defines the shared listing and decoded effects. |
+| Explain an instruction or estimate its cost | `asmref` supplies reference data. `asmhelp` explains instructions and `cpucost` matches operand forms to CPU measurements. |
+| Compute dependencies, idioms, loops, selection stats or profile weights | `analysis.Function` derives these from one listing without Gio. |
+| Draw code, jump arrows, tooltips or the inspector | `codeview` owns the viewport, selection and inspector. |
+| Change a panel or graph | `sidebar`, `graphs` and `comparison` own their controls. `gui` holds reusable widgets. |
+| Add a command or change navigation | `app/menu.go` defines command keys and actions. `app/actions.go` handles keyboard input. `app/navigation.go` owns tabs and history. |
+
+A tab can share its `disasm.Code` with other readers. Treat the listing
+as immutable. Use the tab's `codeview.UI.Analysis()` for derived data.
+Changing the CPU replaces measurements and changing the profile replaces
+sample weights. Jump layout depends on the viewport and stays in `codeview`.
+
+For reloads, start in `app/document.go`. The current document stays
+visible until the requested load succeeds. Background readers acquire
+their own file references. `app/session.go` saves positions and profile
+choices per binary.
+
+Run `go test ./...` for the full suite. To check a layout without
+opening a window, render a sample with the flags in `render_test.go`.
+
+```sh
+make build/amd64
+go test -run TestRender . -render tmp/inspector.png \
+    -render.path tmp/testprog_amd64.exe -render.func main.dot \
+    -render.panel inspector -render.row 3 -render.through 7
+```
+
 ## Assembly examples
 
 Choose **Assembly Examples** in Help on macOS, in the lensm menu on
