@@ -4,6 +4,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/widget"
 
+	"loov.dev/lensm/internal/codeview"
 	"loov.dev/lensm/internal/gui"
 )
 
@@ -18,6 +19,17 @@ const (
 	menuFilter
 	menuSidebar
 )
+
+// Reserve one tag per metric, in settings order.
+const menuCostBase = 200
+
+func nativeCostItems() []nativeMenuItem {
+	items := make([]nativeMenuItem, len(codeview.Costs))
+	for i, cost := range codeview.Costs {
+		items[i] = nativeMenuItem{Label: cost.Label, Tag: menuCostBase + i}
+	}
+	return items
+}
 
 // nativeMenuDef is one menu of the menu bar.
 type nativeMenuDef struct {
@@ -34,6 +46,7 @@ type nativeMenuItem struct {
 	Alt      bool
 	Tag      int
 	Selector string
+	Submenu  []nativeMenuItem
 }
 
 // menuBar lists the menu bar. Copy has no shortcut: the menu would
@@ -71,6 +84,7 @@ var menuBar = []nativeMenuDef{
 		{Label: "Native Assembly", Tag: menuNativeAsm},
 		{Label: "Source", Tag: menuSource},
 		{Label: "Diagnostics", Tag: menuDiagnostics},
+		{Label: "Instruction Cost", Submenu: nativeCostItems()},
 		{},
 		{Label: "Sync Scroll", Tag: menuSyncScroll},
 		{Label: "Profile Graph", Tag: menuProfileGraph},
@@ -151,6 +165,10 @@ func (ui *FileUI) runMenuItem(gtx layout.Context, item int) {
 		ui.QuickOpen.Show(gtx)
 	case menuFilter:
 		ui.focusFilter(gtx)
+	default:
+		if i := item - menuCostBase; i >= 0 && i < len(codeview.Costs) {
+			ui.saveSetting(func(s *AppSettings) { s.Cost = codeview.Costs[i].Key })
+		}
 	}
 }
 
@@ -201,6 +219,9 @@ func (ui *FileUI) handleMenuBar(gtx layout.Context) {
 		menuDiagnostics:      {!ui.Settings.HideDiagnostics, true},
 		menuSyncScroll:       {ui.Settings.SyncScroll, true},
 	}
+	for i, cost := range codeview.Costs {
+		states[menuCostBase+i] = state{cost.Key == ui.Settings.Cost, true}
+	}
 	if ui.menuStates == nil {
 		ui.menuStates = map[int]uint8{}
 	}
@@ -231,6 +252,7 @@ const (
 	menuCompare
 	menuStopCompare
 	menuProfileGraph
+	menuInstructionCost
 	sepFile
 	menuCopy
 	menuBack
@@ -243,6 +265,13 @@ const (
 )
 
 func (ui *FileUI) appMenuItems() []gui.MenuItem {
+	if ui.costMenu {
+		items := []gui.MenuItem{{Label: "‹  Instruction Cost"}, {Separator: true}}
+		for _, cost := range codeview.Costs {
+			items = append(items, gui.MenuItem{Label: cost.Label, Checked: ui.Settings.Cost == cost.Key})
+		}
+		return items
+	}
 	selection := ""
 	if code := ui.activeCode(); code != nil && code.Code != nil {
 		selection = code.SelectedText()
@@ -258,6 +287,7 @@ func (ui *FileUI) appMenuItems() []gui.MenuItem {
 		menuCompare:          {Label: "Compare With…", Disabled: ui.File == nil},
 		menuStopCompare:      {Label: "Stop Comparing", Disabled: ui.Compare.file == nil},
 		menuProfileGraph:     {Label: "Profile Graph", Checked: ui.ShowGraph, Disabled: ui.Profile == nil},
+		menuInstructionCost:  {Label: "Instruction Cost", Shortcut: "›"},
 		sepFile:              {Separator: true},
 		menuCopy:             {Label: "Copy Selection", Shortcut: shortcut("C"), Disabled: selection == ""},
 		menuBack:             {Label: "Back", Shortcut: altShortcut("←"), Disabled: !ui.Navigation.CanBack()},
@@ -271,7 +301,26 @@ func (ui *FileUI) appMenuItems() []gui.MenuItem {
 }
 
 func (ui *FileUI) handleAppMenu(gtx layout.Context) {
-	if item, ok := ui.AppMenu.Update(gtx); ok {
-		ui.runMenuItem(gtx, item)
+	item, ok := ui.AppMenu.Update(gtx)
+	if !ok {
+		if !ui.AppMenu.Open {
+			ui.costMenu = false
+		}
+		return
 	}
+	// The in-window menu shows the choices in place so they also fit
+	// when the window is too narrow for a second popup.
+	if ui.costMenu {
+		ui.costMenu = false
+		if item == 0 {
+			ui.AppMenu.Open = true
+			return
+		}
+		item = menuCostBase + item - 2 // skip the back row and separator
+	} else if item == menuInstructionCost {
+		ui.costMenu = true
+		ui.AppMenu.Open = true
+		return
+	}
+	ui.runMenuItem(gtx, item)
 }

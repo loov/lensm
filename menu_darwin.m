@@ -24,7 +24,7 @@ static void onMain(dispatch_block_t block) {
 	dispatch_async(dispatch_get_main_queue(), block);
 }
 
-void lensmMenuAdd(const char *title) {
+void lensmMenuAdd(const char *title, int submenu) {
 	NSString *t = [NSString stringWithUTF8String:title];
 	onMain(^{
 		if (menuBar == nil) {
@@ -32,14 +32,21 @@ void lensmMenuAdd(const char *title) {
 			menuBar = [NSMenu new];
 			items = [NSMutableDictionary new];
 		}
-		NSMenuItem *top = [NSMenuItem new];
+		NSMenu *parent = submenu ? current : menuBar;
+		NSMenuItem *top = [[NSMenuItem alloc] initWithTitle:t action:nil keyEquivalent:@""];
 		current = [[NSMenu alloc] initWithTitle:t];
 		current.autoenablesItems = NO;
 		top.submenu = current;
-		[menuBar addItem:top];
+		[parent addItem:top];
 		if ([t isEqualToString:@"Window"]) {
 			NSApp.windowsMenu = current;
 		}
+	});
+}
+
+void lensmMenuEnd(void) {
+	onMain(^{
+		current = current.supermenu;
 	});
 }
 

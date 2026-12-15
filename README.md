@@ -92,8 +92,9 @@ Lensm remembers the choice and defaults to Intel Alder Lake P-core
 cover different instruction forms on each processor. Changing the
 reference CPU leaves profile samples unchanged.
 
-Settings → Code view → Instruction cost adds a column beside the
-assembly. Choose latency in cycles, reciprocal throughput in cycles
+Choose **Instruction Cost** from the app menu (the **View** menu on
+macOS) or from Settings → Code view. The column works with or without
+a profile. Choose latency in cycles, reciprocal throughput in cycles
 per instruction, micro-ops, encoded size in bytes or memory access
 (read, write or both). Bars scale to the largest value in the function.
 Missing data stays blank. Profile samples keep their own column.

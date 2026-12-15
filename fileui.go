@@ -90,6 +90,7 @@ type FileUI struct {
 
 	// Window chrome.
 	AppMenu        gui.Menu
+	costMenu       bool
 	GoToButton     widget.Clickable
 	BackButton     widget.Clickable
 	ForwardButton  widget.Clickable

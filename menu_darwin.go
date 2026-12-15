@@ -6,7 +6,8 @@ package main
 
 #include <stdlib.h>
 
-void lensmMenuAdd(const char *title);
+void lensmMenuAdd(const char *title, int submenu);
+void lensmMenuEnd(void);
 void lensmMenuItem(const char *label, const char *key, int alt, int tag, const char *selector);
 void lensmMenuSeparator(void);
 void lensmMenuInstall(void);
@@ -37,11 +38,16 @@ func lensmMenuAction(tag C.int) {
 func installMenu(menus []nativeMenuDef) {
 	cstr := func(s string) *C.char { return C.CString(s) }
 	free := func(p *C.char) { C.free(unsafe.Pointer(p)) }
-	for _, m := range menus {
-		title := cstr(m.Title)
-		C.lensmMenuAdd(title)
+	var addMenu func(string, []nativeMenuItem, C.int)
+	addMenu = func(name string, items []nativeMenuItem, submenu C.int) {
+		title := cstr(name)
+		C.lensmMenuAdd(title, submenu)
 		free(title)
-		for _, it := range m.Items {
+		for _, it := range items {
+			if len(it.Submenu) > 0 {
+				addMenu(it.Label, it.Submenu, 1)
+				continue
+			}
 			if it.Label == "" {
 				C.lensmMenuSeparator()
 				continue
@@ -56,6 +62,10 @@ func installMenu(menus []nativeMenuDef) {
 			free(key)
 			free(sel)
 		}
+		C.lensmMenuEnd()
+	}
+	for _, m := range menus {
+		addMenu(m.Title, m.Items, 0)
 	}
 	C.lensmMenuInstall()
 }
