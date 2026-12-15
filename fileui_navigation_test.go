@@ -339,6 +339,61 @@ func TestShortSidebar(t *testing.T) {
 	}
 }
 
+// sidebarKeys sends keyboard input through Gio, including the frame
+// that registers the key filters and the one that applies focus changes.
+func sidebarKeys(t *testing.T) (*FileUI, func(...key.Event)) {
+	t.Helper()
+	base := material.NewTheme()
+	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	ui := NewFileUI(&gui.Windows{}, base)
+	ui.settingsPath = ""
+	ui.Settings = DefaultAppSettings()
+	ui.ShowGoAsm.Value = true
+	ui.SetFile(navigationTestFile{[]disasm.Func{navigationTestFunc("a"), navigationTestFunc("b")}})
+	t.Cleanup(func() { ui.File.Close() })
+	var router input.Router
+	press := func(keys ...key.Event) {
+		for _, k := range keys {
+			router.Queue(k)
+		}
+		for range 2 {
+			gtx := layout.Context{Ops: new(op.Ops), Source: router.Source(), Now: time.Now(), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Constraints: layout.Exact(image.Pt(1200, 700))}
+			ui.Layout(gtx)
+			router.Frame(gtx.Ops)
+		}
+	}
+	press()
+	return ui, press
+}
+
+func TestPanelShortcuts(t *testing.T) {
+	ui, press := sidebarKeys(t)
+	ui.Settings.HideSidebar, ui.GraphFull = true, true
+	for i, panel := range []int{panelFunctions, panelComments, panelInspector, panelLoops, panelPerformance, panelCalls} {
+		press(key.Event{Name: key.Name(string('1' + rune(i))), Modifiers: key.ModShortcut, State: key.Press})
+		if ui.Panel != panel || ui.Settings.HideSidebar || ui.GraphFull {
+			t.Fatalf("shortcut %d: panel %d, hidden %v, full graph %v", i+1, ui.Panel, ui.Settings.HideSidebar, ui.GraphFull)
+		}
+	}
+	press(key.Event{Name: "6", Modifiers: key.ModShortcut, State: key.Press})
+	if ui.Settings.HideSidebar {
+		t.Fatal("repeating the shortcut hid the panel")
+	}
+	press(key.Event{Name: "1", State: key.Press}, key.Event{Name: "2", Modifiers: key.ModShortcut, State: key.Release})
+	if ui.Panel != panelCalls {
+		t.Fatal("unmodified digit or key release changed panels")
+	}
+	press(key.Event{Name: "B", Modifiers: key.ModShortcut, State: key.Press})
+	if !ui.Settings.HideSidebar {
+		t.Fatal("sidebar toggle stopped working")
+	}
+	ui.Shortcuts.Open = true
+	press(key.Event{Name: "1", Modifiers: key.ModShortcut, State: key.Press})
+	if ui.Panel != panelCalls || !ui.Settings.HideSidebar {
+		t.Fatal("panel opened behind the shortcuts dialog")
+	}
+}
+
 func TestSidebarMoveAndEnter(t *testing.T) {
 	base := material.NewTheme()
 	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))

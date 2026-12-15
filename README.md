@@ -126,6 +126,9 @@ lists the newest visit first and marks the current one.
 | `Cmd+O` | open a binary |
 | `Cmd+,` | settings |
 | `Cmd+B` | show or hide the sidebar |
+| `Cmd+1`, `Cmd+2` | show Functions or Comments |
+| `Cmd+3`, `Cmd+4`, `Cmd+5` | show Instruction inspector, Loops or Performance |
+| `Cmd+6` | show Calls |
 | `Ctrl+Tab`, `Ctrl+Shift+Tab` | next and previous tab |
 | `Cmd+W` | close the tab |
 | `Alt+Left`, `Alt+Right` | back and forward between functions, also `Cmd+[` and `Cmd+]` |

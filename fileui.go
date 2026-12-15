@@ -589,6 +589,9 @@ func (ui *FileUI) handleActions(gtx layout.Context) {
 		key.Filter{Required: key.ModShortcut, Name: key.Name(",")},
 		key.Filter{Required: key.ModCtrl, Optional: key.ModShift, Name: key.NameTab},
 	}
+	for i := range sidebarPanels {
+		filters = append(filters, key.Filter{Required: key.ModShortcut, Name: key.Name(strconv.Itoa(i + 1))})
+	}
 	if !editorFocused {
 		filters = append(filters,
 			key.Filter{Required: key.ModAlt, Name: key.NameLeftArrow},
@@ -608,6 +611,12 @@ func (ui *FileUI) handleActions(gtx layout.Context) {
 		}
 		// The settings dialog keeps its own keys.
 		if ui.SettingsDialog.open {
+			continue
+		}
+		if panel, err := strconv.Atoi(string(keyEvent.Name)); err == nil && panel >= 1 && panel <= panelCount {
+			if !ui.QuickOpen.Open && !ui.Shortcuts.Open {
+				ui.showPanel(panel - 1)
+			}
 			continue
 		}
 		switch keyEvent.Name {

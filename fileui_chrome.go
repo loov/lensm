@@ -5,6 +5,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -37,6 +38,37 @@ const (
 	panelCount
 )
 
+// The strip, tooltips and shortcut sheet use the same numbering.
+var sidebarPanels = [panelCount]struct {
+	name    string
+	icon    *widget.Icon
+	divider bool // start a new group
+}{
+	panelFunctions:   {"Functions", FunctionsIcon, false},
+	panelComments:    {"Comments", CommentsIcon, false},
+	panelInspector:   {"Instruction inspector", InspectorIcon, true},
+	panelLoops:       {"Loops", LoopsIcon, false},
+	panelPerformance: {"Performance", PerformanceIcon, false},
+	panelCalls:       {"Calls", GraphIcon, true},
+}
+
+func panelShortcut(panel int) string { return shortcut(strconv.Itoa(panel + 1)) }
+
+// showPanel reveals the chosen panel even in a short window or when
+// the profile graph fills the window. Only clicking the icon toggles it.
+func (ui *FileUI) showPanel(panel int) {
+	ui.Panel, ui.GraphFull = panel, false
+	ui.showSidebar(true)
+	ui.funcSort.Menu.Open = false
+	row := panel
+	for _, p := range sidebarPanels[:panel+1] {
+		if p.divider {
+			row++
+		}
+	}
+	ui.panelStrip.ScrollTo(row)
+}
+
 // quit closes the window, which saves the settings and comments on the
 // way out.
 func (ui *FileUI) quit() {
@@ -47,6 +79,9 @@ func (ui *FileUI) quit() {
 
 // showSidebar shows or hides the panel left of the code.
 func (ui *FileUI) showSidebar(show bool) {
+	if !show {
+		ui.funcSort.Menu.Open = false
+	}
 	if ui.Settings.HideSidebar == !show {
 		return
 	}
@@ -56,9 +91,7 @@ func (ui *FileUI) showSidebar(show bool) {
 // focusFilter puts the caret at the end of the function filter, showing
 // the function list first.
 func (ui *FileUI) focusFilter(gtx layout.Context) {
-	ui.Panel = panelFunctions
-	ui.panelStrip.Position = layout.Position{}
-	ui.showSidebar(true)
+	ui.showPanel(panelFunctions)
 	gtx.Execute(key.FocusCmd{Tag: &ui.Funcs.Filter})
 	ui.Funcs.Filter.SetCaret(ui.Funcs.Filter.Len(), 0)
 }
@@ -391,8 +424,16 @@ func (ui *FileUI) layoutStrip(gtx layout.Context) layout.Dimensions {
 	for ui.WatchButton.Clicked(gtx) {
 		ui.setWatch(!ui.Config.Watch)
 	}
-	tool := func(i int, icon *widget.Icon, description string) layout.Widget {
-		return gui.ToolButton{Theme: th, Clickable: &ui.PanelButtons[i], Tip: &ui.PanelTips[i], Icon: icon, Description: description, Selected: ui.Panel == i && !ui.Settings.HideSidebar && !(ui.GraphFull && ui.ShowGraph)}.Layout
+	top := make([]layout.Widget, 0, panelCount+2)
+	for i, panel := range sidebarPanels {
+		if panel.divider {
+			top = append(top, th.StripDivider)
+		}
+		top = append(top, gui.ToolButton{
+			Theme: th, Clickable: &ui.PanelButtons[i], Tip: &ui.PanelTips[i], Icon: panel.icon,
+			Description: panel.name + "  " + panelShortcut(i),
+			Selected:    ui.Panel == i && !ui.Settings.HideSidebar && !(ui.GraphFull && ui.ShowGraph),
+		}.Layout)
 	}
 	watch := "Watch for changes"
 	if ui.Config.Watch {
@@ -401,21 +442,7 @@ func (ui *FileUI) layoutStrip(gtx layout.Context) layout.Dimensions {
 	return gui.IconStrip{
 		Theme:  th,
 		Scroll: &ui.panelStrip,
-		Top: []layout.Widget{
-			// Navigate by function or comment.
-			tool(panelFunctions, FunctionsIcon, "Functions"),
-			tool(panelComments, CommentsIcon, "Comments"),
-
-			// Inspect the open function.
-			th.StripDivider,
-			tool(panelInspector, InspectorIcon, "Instruction inspector"),
-			tool(panelLoops, LoopsIcon, "Loops"),
-			tool(panelPerformance, PerformanceIcon, "Performance"),
-
-			// Follow calls between functions.
-			th.StripDivider,
-			tool(panelCalls, GraphIcon, "Calls"),
-		},
+		Top:    top,
 		Bottom: []layout.Widget{
 			gui.ToolButton{Theme: th, Clickable: &ui.WatchButton, Tip: &ui.WatchTip, Icon: WatchIcon, Description: watch, Selected: ui.Config.Watch}.Layout,
 		},

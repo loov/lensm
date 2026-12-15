@@ -30,6 +30,10 @@ func shortcutSections() []struct {
 	if runtime.GOOS == "darwin" {
 		shift = "⇧"
 	}
+	var panels []shortcutRow
+	for i, panel := range sidebarPanels {
+		panels = append(panels, shortcutRow{panelShortcut(i), panel.name})
+	}
 	return []struct {
 		title string
 		rows  []shortcutRow
@@ -46,6 +50,7 @@ func shortcutSections() []struct {
 			{altShortcut("←") + "  " + altShortcut("→"), "Back and forward between functions"},
 			{"?", "This list"},
 		}},
+		{"Sidebar", panels},
 		{"In the code", []shortcutRow{
 			{"↑  ↓", "Previous or next row"},
 			{"Page Up  Page Down", "A screen up or down"},
