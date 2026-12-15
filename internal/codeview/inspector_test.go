@@ -34,7 +34,8 @@ func TestInspectEffects(t *testing.T) {
 		{"amd64", []byte{0xe8, 0, 0, 0, 0}, "CALL f", "CALL", []string{"RSP", "Write", "call"}},
 		{"amd64", []byte{0x31, 0xc0}, "XORL AX, AX", "XOR", []string{"RAX", "Writes ZF", "Undefined AF", "0000"}},
 		{"arm64", []byte{0x3f, 0, 2, 0xeb}, "CMP R2, R1", "CMP", []string{"X1, X2", "Writes NZCV", "compare(R1, R2)"}},
-		{"arm64", nil, "UNKNOWN", "", []string{"unavailable"}},
+		{"amd64", []byte{0x48, 0xd3, 0xea}, "SHRQ CL, DX", "SHR", []string{"shift count is unknown", "Unknown CF"}},
+		{"arm64", nil, "UNKNOWN", "", []string{"unavailable", "Dependency tracking stops here"}},
 	} {
 		code := &disasm.Code{Arch: tc.arch, Insts: []disasm.Inst{{Text: tc.instruction, Mnemonic: tc.mnemonic, Effects: disasm.DecodeEffects(tc.arch, tc.bytes)}}}
 		sel := new(Inspector).inspected(Style{UI: &UI{Code: code}, ShowGo: true})

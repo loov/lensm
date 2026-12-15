@@ -331,15 +331,23 @@ instructions that use the result. For flags and implicit registers,
 the arrow points to the instruction name.
 
 The trace stays within one basic block on amd64, 386 and arm64.
+A read can have several sources. For example, writing AL replaces
+only the low byte of RAX. A later read of AH still uses the earlier
+writer, while a read of AX can use both. The trace also tracks
+overlapping XMM, YMM and ZMM registers and indexed arm64 vector lanes.
+
 It follows address registers and stops at calls, jumps, branch targets
 and unrecognized instructions. It cannot tell whether two addresses
-refer to the same memory.
+refer to the same memory. Inspect explains partial effects, such as a
+variable shift count or an AVX-512 mask. For masked writes the arrows
+include possible inputs from lanes that might be preserved.
 
 ## Critical path experiment
 
 Select two or more instructions in one basic block to see the estimate.
 Turn on **Dependencies** to highlight a longest chain of register and
-flag dependencies in blue.
+flag dependencies in blue. If any instruction has missing or partial
+effects, Inspect identifies it and omits the path estimate.
 When every row has a measured latency, Lensm weights the chain by
 the selected CPU's worst measured operand latencies. Otherwise each
 instruction has equal weight and Lensm reports a length without cycles.

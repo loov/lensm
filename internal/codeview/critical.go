@@ -7,6 +7,9 @@ import (
 )
 
 func chain(p analysis.CriticalPath) (title, value string) {
+	if p.Incomplete != "" {
+		return "Critical path", "Incomplete dependency information for " + p.Incomplete
+	}
 	if p.Count == 0 {
 		return "Critical path", "Select instructions in one basic block"
 	}

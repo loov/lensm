@@ -53,7 +53,11 @@ func inspectLoop(body []disasm.Inst) LoopStats {
 			st.Linear = false
 			continue
 		}
-		st.Known++
+		if e.Partial == "" {
+			st.Known++
+		} else {
+			st.Linear = false
+		}
 		if e.Load {
 			st.Loads++
 		}

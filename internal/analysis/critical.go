@@ -11,6 +11,7 @@ import (
 // Analyze only a selected run in one block. The path uses operand-form
 // latency, which can overstate the latency of a particular input.
 type CriticalPath struct {
+	Incomplete          string // first instruction with missing or partial effects
 	Rows                []int
 	Cycles              int
 	Count, Timed, Ports int
@@ -27,8 +28,14 @@ func estimate(insts []disasm.Inst, inputs [][]Dependency, perf []Measurement, fi
 	groups := map[string]int{}
 	for i := first; i <= last; i++ {
 		e := insts[i].Effects
-		if e == nil || i < last && e.Flow != "" {
+		if e == nil && insts[i].Text == "" || e != nil && i < last && e.Flow != "" {
 			return CriticalPath{}
+		}
+		if e == nil || e.Partial != "" {
+			if path.Incomplete == "" {
+				path.Incomplete = insts[i].Text
+			}
+			continue
 		}
 		p := perf[i]
 		if !p.Known {
@@ -40,6 +47,9 @@ func estimate(insts []disasm.Inst, inputs [][]Dependency, perf []Measurement, fi
 		if addPorts(groups, p.Ports) {
 			path.Ports++
 		}
+	}
+	if path.Incomplete != "" {
+		return CriticalPath{Incomplete: path.Incomplete}
 	}
 	// Each micro-op restricted to a subset of a group must use one of
 	// that group's ports. Consider the observed groups and their subsets.

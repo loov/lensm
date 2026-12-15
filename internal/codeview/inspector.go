@@ -203,6 +203,7 @@ func (sel inspected) details(cpu string) []detail {
 		add("Effect", h.Explanation, true)
 	}
 	if e := ix.Effects; e != nil {
+		add("Dependencies · partial", e.Partial, false)
 		var operands []string
 		for _, operand := range e.Operands {
 			op := operand.Text
@@ -230,7 +231,11 @@ func (sel inspected) details(cpu string) []detail {
 			}
 		}
 		if len(e.Undefined) > 0 {
-			flags = append(flags, "Undefined "+strings.Join(e.Undefined, ", "))
+			label := "Undefined "
+			if e.Partial != "" {
+				label = "Unknown "
+			}
+			flags = append(flags, label+strings.Join(e.Undefined, ", "))
 		}
 		add("Condition flags", strings.Join(flags, "\n"), false)
 		memory := "No data access"
@@ -250,7 +255,7 @@ func (sel inspected) details(cpu string) []detail {
 			add("Example", instructionExample(ix), false)
 		}
 	} else {
-		add("Effects", "Register and memory effects are unavailable for this instruction.", false)
+		add("Effects", "Register and memory effects are unavailable for this instruction. Dependency tracking stops here.", false)
 	}
 	if p := sel.fn.Costs(cpu)[sel.row]; p.Known {
 		lines := []string{p.Form, uopsLabel(p.Uops)}

@@ -48,3 +48,20 @@ func TestSelectionWithoutEffects(t *testing.T) {
 		t.Fatalf("expected only the selection summary, got %+v", ui.stats.rows)
 	}
 }
+
+func TestIncompleteSelection(t *testing.T) {
+	for _, effects := range []*disasm.Effects{nil, disasm.DecodeEffects("amd64", []byte{0x48, 0xd3, 0xea})} {
+		code := &disasm.Code{Arch: "amd64", Insts: []disasm.Inst{
+			{Text: "MOVQ AX, DX", Effects: &disasm.Effects{Writes: []string{"RDX"}}},
+			{Text: "SHRQ CL, DX", Effects: effects},
+		}}
+		ui := Style{UI: &UI{Code: code}}
+		ui.Selection.Begin(ViewGoAsm, 0, false)
+		ui.Selection.Extend(ViewGoAsm, 1)
+		ui.updateSelectionStats()
+		p := ui.stats.path
+		if p == nil || len(p.Rows) > 0 || p.Cycles != 0 || !strings.Contains(pathLabel(*p), "Incomplete dependency information for SHRQ CL, DX") {
+			t.Errorf("unexpected estimate: %+v", p)
+		}
+	}
+}

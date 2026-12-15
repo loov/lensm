@@ -37,3 +37,10 @@ func TestLoopPartialRegister(t *testing.T) {
 		}
 	}
 }
+
+func TestLoopWithUnknownShift(t *testing.T) {
+	rows := decodedRows(t, "amd64", "48d3ea", "4889d0")
+	if st := inspectLoop(rows); st.Linear || st.Known != 1 || len(st.Carried) != 0 {
+		t.Fatal(st)
+	}
+}

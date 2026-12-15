@@ -103,7 +103,7 @@ func loopSummary(s analysis.LoopStats) string {
 func carriedText(s analysis.LoopStats) string {
 	switch {
 	case !s.Linear:
-		return "Unknown across calls, internal branches or missing effects."
+		return "Unknown across calls, internal branches or incomplete effects."
 	case len(s.Carried) > 0:
 		return strings.Join(s.Carried, ", ") + "\nRead before the next write on each pass."
 	}
