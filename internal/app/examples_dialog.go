@@ -16,6 +16,7 @@ import (
 	"loov.dev/lensm/internal/codeview"
 	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
+	"loov.dev/lensm/internal/sidebar"
 	"loov.dev/lensm/internal/syntax"
 )
 
@@ -29,6 +30,7 @@ type exampleSheet struct {
 	arch     int
 	native   widget.Bool
 	code     codeview.UI
+	loops    sidebar.Loops
 	listings [len(exampleTargets)][]*disasm.Code
 	pending  chan exampleResult
 	cancel   context.CancelFunc
@@ -195,12 +197,26 @@ func (s *exampleSheet) layoutCode(gtx layout.Context, ui *FileUI) layout.Dimensi
 	if s.code.Selection.View == codeview.ViewGoAsm || s.code.Selection.View == codeview.ViewNativeAsm {
 		s.code.Selection.View = view
 	}
-	return codeview.Style{
+	loops := sidebar.LoopStyle{
+		Loops: &s.loops, CPU: ui.Settings.cpuFor(&s.code), Native: s.native.Value,
+		Listing: sidebar.Listing{Code: &s.code, Theme: th},
+	}
+	viewStyle := codeview.Style{
 		UI: &s.code, Theme: th, TextHeight: th.TextSize,
-		CPU: ui.Settings.cpuFor(&s.code), Cost: ui.Settings.Cost, ShowDependencies: ui.ShowDependencies,
+		CPU: loops.CPU, LoopInfo: loops.Info, Cost: ui.Settings.Cost, ShowDependencies: ui.ShowDependencies,
 		Syntax: syntax.PaletteFor(ui.Settings.SyntaxStyle, codeview.SyntaxColors(th.Colors)),
 		ShowGo: !s.native.Value, ShowNative: s.native.Value, ShowSource: true, ShowHelp: true,
 		Marks: disasm.AllMarks, SyncScroll: true,
 		CopyText: func(gtx layout.Context, text string) { ui.writeClipboardText(gtx, text, "Copied selection") },
-	}.Layout(gtx)
+	}
+	names := sumVariables[examples[s.list.Selected].name]
+	if len(names) == 0 {
+		return viewStyle.Layout(gtx)
+	}
+	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return loops.LayoutAccumulators(gtx, names) }),
+		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+			viewStyle.LoopTrace = loops.Trace
+			return viewStyle.Layout(gtx)
+		}))
 }

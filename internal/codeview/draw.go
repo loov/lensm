@@ -332,12 +332,6 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 			})
 		}
 	}
-	if l := ui.LoopTrace; l != nil {
-		header, limiting = l.Header, nil
-		if l.Limiting {
-			limiting = l.Value.Path
-		}
-	}
 	ui.layoutLoopLimits(gtx, c, header, limiting, first, last)
 	ui.layoutLoopLabels(gtx, c, loops)
 	trace.draw(gtx, c, &ui.Theme.Colors)

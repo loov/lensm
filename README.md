@@ -147,6 +147,10 @@ to step through the matching instructions. Escape returns to your file.
 
 Compare **One accumulator**, **Two accumulators** and **Four accumulators**.
 They sum the same input with one, two or four independent running totals.
+Each register shows the partial sums for the integers 1 through 8.
+Hover over a sum to follow it into the next iteration. These are worked
+examples for that input. The CPU estimate models a steady stream of
+integers and excludes setup, leftovers and the final additions.
 Open `main.sumInts`, `main.sumPairs` and `main.sumQuads` with
 `make run/amd64` or `make run/arm64`. Compare the first loop in each.
 Divide cycles per iteration by the number of elements processed per pass.

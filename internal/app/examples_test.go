@@ -17,6 +17,7 @@ import (
 	"loov.dev/lensm/internal/analysis"
 	"loov.dev/lensm/internal/codeview"
 	"loov.dev/lensm/internal/disasm"
+	"loov.dev/lensm/internal/sidebar"
 )
 
 func TestBuildExamples(t *testing.T) {
@@ -46,6 +47,7 @@ func TestBuildExamples(t *testing.T) {
 							n++
 						}
 					}
+					testSumHover(t, code, sumVariables[ex.name])
 					if n != want {
 						t.Errorf("%s: expected %d accumulators, got %+v", ex.name, want, stats.Carried)
 					}
@@ -125,5 +127,37 @@ func TestExampleSheet(t *testing.T) {
 	draw(false)
 	if ui.examples.open || ui.activeTab() != original {
 		t.Fatal("Escape should return to the original tab")
+	}
+}
+
+func testSumHover(t *testing.T, code *disasm.Code, names []string) {
+	t.Helper()
+	loops := sidebar.LoopStyle{Loops: new(sidebar.Loops), Listing: sidebar.Listing{Code: &codeview.UI{Code: code}, Theme: NewPreview().Theme}}
+	var router input.Router
+	draw := func() {
+		gtx := layout.Context{Source: router.Source(), Ops: new(op.Ops), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Constraints: layout.Constraints{Max: image.Pt(800, 320)}}
+		loops.LayoutAccumulators(gtx, names)
+		router.Frame(gtx.Ops)
+	}
+	move := func(x float32) {
+		router.Queue(pointer.Event{Source: pointer.Mouse, Kind: pointer.Move, Position: f32.Pt(x, 35)})
+		draw()
+	}
+	for _, native := range []bool{false, true} {
+		loops.Native = native
+		draw()
+		writers := map[int]bool{}
+		for i, name := range names {
+			move(float32(800*i+400) / float32(len(names)))
+			trace := loops.Trace
+			if trace == nil || trace.Value.Role != "Accumulator" || writers[trace.Value.Writer] {
+				t.Fatalf("%s %s native=%v: hovering %s gave %v", code.Name, code.Arch, native, name, trace)
+			}
+			writers[trace.Value.Writer] = true
+		}
+		move(0)
+		if loops.Trace != nil {
+			t.Fatal("sum still traced after pointer left")
+		}
 	}
 }

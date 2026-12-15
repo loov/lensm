@@ -64,6 +64,12 @@ func (ui Style) layoutLoopLimits(gtx layout.Context, c codeColumns, header int, 
 	left := int(c.asm.Min)
 	right := int(c.gutter.Min)
 	col := ui.Theme.Colors.LoopLimit
+	if l := ui.LoopTrace; l != nil {
+		header, rows = l.Header, l.Value.Path
+		if !l.Limiting {
+			col = ui.Theme.Colors.LoopCarry
+		}
+	}
 	tint := col
 	tint.A = 40
 	for _, row := range rows {

@@ -81,7 +81,7 @@ func carriedText(s analysis.LoopStats, rows []carriedRow) string {
 	return strings.Join(lines, "\n")
 }
 
-func (ui LoopStyle) valueRow(gtx layout.Context, row *carriedRow) layout.Dimensions {
+func (ui LoopStyle) valueRow(gtx layout.Context, row *carriedRow, label, content string) layout.Dimensions {
 	th := ui.Theme
 	hovered := row.hover.Update(gtx.Source)
 	if hovered {
@@ -108,10 +108,10 @@ func (ui LoopStyle) valueRow(gtx layout.Context, row *carriedRow) layout.Dimensi
 		}, func(gtx layout.Context) layout.Dimensions {
 			name := th.Label(row.name, 0.95)
 			name.Font.Weight = font.Bold
-			role := th.Label("  "+row.trace.Value.Role, 0.85)
+			role := th.Label("  "+label, 0.85)
 			role.MaxLines = 1
 			cost := th.Label(row.cost, 0.9)
-			flow := th.Label(row.flow, 0.9)
+			flow := th.Label(content, 0.9)
 			flow.Color = th.Colors.LoopCarry
 			return layout.Inset{Left: 9, Right: 8, Top: 4, Bottom: 4}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Axis: layout.Vertical}.Layout(gtx,

@@ -12,14 +12,20 @@ import (
 	"loov.dev/lensm/testdata"
 )
 
+var sumVariables = map[string][]string{
+	"sumInts":  {"total"},
+	"sumPairs": {"a", "b"},
+	"sumQuads": {"a", "b", "c", "d"},
+}
+
 var examples = []struct{ name, title, guide string }{
 	{"timesFive", "Multiply by five", "Try x = 7. A scaled addition computes 7 + 4×7 = 35. Look for an address calculation on amd64 or a shifted operand on arm64. Neither needs a memory read."},
 	{"tens", "Divide by ten", "Look for a large constant and the high half of a product. Multiplying by a scaled reciprocal and shifting can give the exact integer quotient without a divide instruction."},
 	{"weighted", "Arguments and results", "Trace the three incoming registers through the scaled additions. Which register carries the result back to the caller? Try x = 1, y = 2 and z = 3. The answer is 17."},
 	{"sliceParts", "Inside a slice", "A slice carries a pointer, a length and a capacity. Find the check for an empty slice and the load through the pointer. The length and capacity are already available."},
-	{"sumInts", "One accumulator", "Follow the backward jump. Each addition needs the previous total. For 1 through 8, the running sum goes from 1 to 3 to 6 and eventually reaches 36."},
-	{"sumPairs", "Two accumulators", "One sum takes 1, 3, 5, 7 and the other takes 2, 4, 6, 8. The two chains can overlap. Find the final addition that combines 16 and 20, and the check for an odd length."},
-	{"sumQuads", "Four accumulators", "Each pass adds four integers to separate totals. For 1 through 8 the partial sums are 6, 8, 10 and 12. Find the four updates, the short loop for leftovers and the final reduction to 36."},
+	{"sumInts", "One accumulator", "Sum the integers 1 through 8. Each addition needs the previous total, so all eight additions form one chain. Follow the backward jump to see where the next pass starts."},
+	{"sumPairs", "Two accumulators", "Sum 1 through 8 in pairs. One sum takes the odd numbers and the other takes the even numbers. Their additions can overlap. Find the final addition that combines 16 and 20 into 36."},
+	{"sumQuads", "Four accumulators", "Sum 1 through 8 in two passes of four integers each. Find the four independent updates and the final additions that combine 6, 8, 10 and 12 into 36. The short loop handles leftovers."},
 	{"dot", "Bounds checks", "The loop stays inside a, but b might be shorter. Follow the branch to the panic call. Compare with One accumulator, where the loop itself guarantees a valid index."},
 	{"inlineSquare", "Inlining and calls", "Look for a multiply from square and a call to timesFive. The compiler can inline square, while a noinline directive keeps timesFive separate. Which values must survive the call?"},
 	{"popcountAll", "Counting bits", "Count the set bits in 13 (1101). The answer is three. Look for a dedicated instruction, vector byte counts or a fallback call. Switch architectures to compare."},
