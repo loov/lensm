@@ -14,13 +14,16 @@ func TestSelectionStats(t *testing.T) {
 		{Text: "first", Size: 3, Effects: &disasm.Effects{Writes: []string{"A"}}},
 		{Text: "second", Size: 2, Effects: &disasm.Effects{Reads: []string{"A"}}},
 	}
-	ui := Style{UI: &UI{Code: &disasm.Code{Name: "main.f", Arch: "amd64", Insts: insts}}, CPU: "SKL", ShowDependencies: true}
-	ui.inputs = disasm.Dependencies(insts)
+	ui := Style{UI: &UI{Code: &disasm.Code{Name: "main.f", Arch: "amd64", Insts: insts}}, CPU: "SKL"}
 	ui.hl.perf = []instPerf{
 		{asmhelp.Perf{Arch: "SKL", Uops: 1, Latency: 2, Ports: "1*p0"}, true},
 		{asmhelp.Perf{Arch: "SKL", Uops: 1, Latency: 3, Ports: "1*p0"}, true},
 	}
 	ui.Selection.Begin(ViewNativeAsm, 1, false)
+	ui.updateSelectionStats()
+	if ui.inputs != nil {
+		t.Fatal("single instruction triggered dependency analysis")
+	}
 	ui.Selection.Extend(ViewNativeAsm, 0)
 	if !ui.updateSelectionStats() || ui.updateSelectionStats() {
 		t.Fatal("expected to compute the selection once")
@@ -31,6 +34,10 @@ func TestSelectionStats(t *testing.T) {
 		rows[2].label != "Port demand" || !strings.Contains(rows[2].value, "2.00 cycles") {
 		t.Fatalf("selection in Inspect: %+v", rows)
 	}
+	ui.ShowDependencies = true
+	if ui.updateSelectionStats() || !slices.Equal(ui.stats.rows, rows) {
+		t.Fatal("toggling arrows changed selection analysis")
+	}
 	ui.CPU = "ZEN4"
 	ui.hl.perf = make([]instPerf, len(insts))
 	ui.updateSelectionStats()
@@ -40,6 +47,18 @@ func TestSelectionStats(t *testing.T) {
 	ui.Selection.View = ViewSource
 	if !ui.updateSelectionStats() || len(ui.stats.rows) != 0 {
 		t.Fatal("source selection retained assembly stats")
+	}
+}
+
+func TestSelectionWithoutEffects(t *testing.T) {
+	code := &disasm.Code{Arch: "wasm", Insts: []disasm.Inst{{Text: "i32.add", Size: 1}, {Text: "return", Size: 1}}}
+	ui := Style{UI: &UI{Code: code}}
+	ui.hl.perf = make([]instPerf, len(code.Insts))
+	ui.Selection.Begin(ViewGoAsm, 0, false)
+	ui.Selection.Extend(ViewGoAsm, 1)
+	ui.updateSelectionStats()
+	if ui.inputs != nil || len(ui.stats.rows) != 1 || ui.stats.summary != "2 instructions · 2 B" {
+		t.Fatalf("expected only the selection summary, got %+v", ui.stats.rows)
 	}
 }
 

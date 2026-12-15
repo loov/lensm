@@ -17,7 +17,7 @@ func TestDependenciesFollowHover(t *testing.T) {
 		{Text: "ADDQ CX, AX", Effects: &disasm.Effects{Reads: []string{"RCX"}, Writes: []string{"RAX"}}},
 		{Text: "MOVQ AX, BX", Effects: &disasm.Effects{Reads: []string{"RAX"}}},
 	}
-	ui := Style{UI: &UI{Code: &disasm.Code{Arch: "amd64", Insts: insts}, inputs: disasm.Dependencies(insts), SelectedAsm: 2}, ShowDependencies: true}
+	ui := Style{UI: &UI{Code: &disasm.Code{Arch: "amd64", Insts: insts}, SelectedAsm: 2}, ShowDependencies: true}
 	c := codeColumns{asm: bounds{0, 120}, native: bounds{120, 240}, lineHeight: 16}
 	trace := func(x, y float32) dependencyTrace {
 		ui.mousePosition = f32.Pt(x, y)

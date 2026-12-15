@@ -152,19 +152,17 @@ func (s *Inspector) Layout(gtx layout.Context, ui Style) layout.Dimensions {
 
 // A pin holds the instruction, while the selection always belongs to
 // the active tab. Name the function so the two can be told apart.
-func (s selectionStats) details(function, arch string) []detail {
+func (s selectionStats) details(function string) []detail {
 	if s.summary == "" {
 		s.summary = "No measurements available."
 	}
 	rows := []detail{{"Selection · " + function, s.summary, false}}
-	if s.dependencies {
+	if s.path != nil {
 		title, value := s.path.chain()
 		rows = append(rows, detail{title, value, false})
 		if ports := s.path.portDemand(); ports != "" {
 			rows = append(rows, detail{"Port demand", ports, false})
 		}
-	} else if disasm.SupportsEffects(arch) {
-		rows = append(rows, detail{"Critical path", "Turn on Dependencies to analyze the selection.", false})
 	}
 	return rows
 }

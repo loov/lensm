@@ -424,9 +424,6 @@ func (ui Style) Layout(gtx layout.Context) layout.Dimensions {
 	}
 	ui.UI.hl.update(ui.Code, ui.Syntax, ui.CPU)
 	ui.ShowDependencies = ui.ShowDependencies && (ui.ShowGo || ui.ShowNative) && disasm.SupportsEffects(ui.Arch)
-	if ui.ShowDependencies && ui.inputs == nil {
-		ui.inputs = disasm.Dependencies(ui.Insts)
-	}
 
 	paint.FillShape(gtx.Ops, ui.Theme.Colors.Background, clip.Rect{Max: gtx.Constraints.Max}.Op())
 	defer clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops).Pop()

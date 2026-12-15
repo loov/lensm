@@ -157,13 +157,7 @@ func TestInspectorHoverAndDoubleClick(t *testing.T) {
 	if !s.pin.Value || s.shown.inst != &code.Insts[0] || len(s.selection) != 2 || s.selection[0].label != "Selection · "+code.Name {
 		t.Fatalf("selection should appear above the pinned jump: %+v", s.selection)
 	}
-	if !strings.Contains(s.selection[1].value, "Turn on Dependencies") {
-		t.Fatalf("missing hint: %+v", s.selection)
-	}
-	ui.ShowDependencies = true
-	draw()
-	draw()
-	if len(s.selection) != 2 || !strings.Contains(s.selection[1].value, "one basic block") {
+	if !strings.Contains(s.selection[1].value, "one basic block") {
 		t.Fatalf("selection crosses a jump: %+v", s.selection)
 	}
 	click(ret)

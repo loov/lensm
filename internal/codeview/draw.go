@@ -156,7 +156,7 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 				Max: image.Pt(int(gutter.Min), (i+1)*lineHeight+int(ui.asm.Offset)),
 			}.Op())
 		}
-		if ui.ShowDependencies {
+		if ui.ShowDependencies && ui.stats.path != nil {
 			if _, onPath := slices.BinarySearch(ui.stats.path.rows, i); onPath {
 				top, x := i*lineHeight+int(ui.asm.Offset), int(c.asm.Min)
 				paint.FillShape(gtx.Ops, ui.Theme.Colors.Accent, clip.Rect(image.Rect(x-gtx.Dp(4), top, x, top+lineHeight)).Op())

@@ -15,6 +15,7 @@ import (
 	"gioui.org/widget/material"
 
 	"loov.dev/lensm/internal/asmhelp"
+	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
 )
 
@@ -269,12 +270,11 @@ func (ui Style) selectionPerf() string {
 // The footer and Inspect share the same analysis. A pointer move over
 // another instruction doesn't change the selected range.
 type selectionStats struct {
-	selection    TextSelection
-	cpu          string
-	dependencies bool
-	summary      string
-	path         criticalPath
-	rows         []detail
+	selection TextSelection
+	cpu       string
+	summary   string
+	path      *criticalPath
+	rows      []detail
 }
 
 func (s selectionStats) multiple() bool {
@@ -284,20 +284,18 @@ func (s selectionStats) multiple() bool {
 
 func (ui Style) updateSelectionStats() bool {
 	s := &ui.stats
-	if s.selection == ui.Selection && s.cpu == ui.CPU && s.dependencies == ui.ShowDependencies {
+	if s.selection == ui.Selection && s.cpu == ui.CPU {
 		return false
 	}
 	wasMultiple := s.multiple()
-	*s = selectionStats{
-		selection: ui.Selection, cpu: ui.CPU,
-		dependencies: ui.ShowDependencies, summary: ui.selectionPerf(),
-	}
-	if s.dependencies && s.multiple() {
-		a, b, _ := ui.Selection.Range()
-		s.path = estimate(ui.Insts, ui.inputs, ui.hl.perf, a, b)
-	}
+	*s = selectionStats{selection: ui.Selection, cpu: ui.CPU, summary: ui.selectionPerf()}
 	if s.multiple() {
-		s.rows = s.details(ui.Code.Name, ui.Code.Arch)
+		if disasm.SupportsEffects(ui.Arch) {
+			a, b, _ := ui.Selection.Range()
+			path := estimate(ui.Insts, ui.dependencyInputs(), ui.hl.perf, a, b)
+			s.path = &path
+		}
+		s.rows = s.details(ui.Code.Name)
 	}
 	return wasMultiple || s.multiple()
 }
@@ -305,7 +303,7 @@ func (ui Style) updateSelectionStats() bool {
 func (ui Style) layoutSelectionPerf(gtx layout.Context, c codeColumns) {
 	text := ui.stats.summary
 	var path string
-	if ui.stats.dependencies && ui.stats.multiple() {
+	if ui.stats.path != nil {
 		path = ui.stats.path.label()
 	}
 	if text == "" && path == "" {

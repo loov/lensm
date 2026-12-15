@@ -157,8 +157,8 @@ or functions. Double-click another instruction to move the pin, or clear
 clears the pin.
 
 Drag across two or more assembly rows to see their size and measured
-micro-ops at the top of Inspect. With **Dependencies** on, the panel
-also shows the critical path and any available port estimates. Pinning
+micro-ops at the top of Inspect. On x86 and ARM64, the panel also
+shows the critical path and any available port estimates. Pinning
 holds the instruction details while the stats follow your selection.
 With Inspect closed, the stats appear below the assembly.
 
@@ -264,8 +264,9 @@ refer to the same memory.
 
 ## Critical path experiment
 
-With Dependencies on, select two or more instructions in one basic
-block. Blue marks a longest chain of register and flag dependencies.
+Select two or more instructions in one basic block to see the estimate.
+Turn on **Dependencies** to highlight a longest chain of register and
+flag dependencies in blue.
 When every row has a measured latency, Lensm weights the chain by
 the selected CPU's worst measured operand latencies. Otherwise each
 instruction has equal weight and Lensm reports a length without cycles.
