@@ -78,6 +78,8 @@ func (i Instruction) LaneFlow() LaneFlow {
 		if len(a) == 3 && dst.Register >= disasm.V0 {
 			return blockFlow(a[2], e.Store, dst.Bits/8, laneName(dst), laneName(a[1]))
 		}
+	case "PSHUFB", "VPSHUFB", "VPERMB", "TBL":
+		return byteLookup(op, a)
 	case "ZIP1", "ZIP2", "UZP1", "UZP2", "TRN1", "TRN2":
 		if len(a) == 3 && dst.LaneBits != 0 {
 			return pairFlow(a, op, int(dst.LaneBits), dst.Bits)

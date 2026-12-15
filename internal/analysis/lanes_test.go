@@ -20,7 +20,7 @@ func TestLaneFlow(t *testing.T) {
 		{"arm64", "26189d4e", "UZP1", "V6", []Lane{{0, 0}, {0, 2}, {1, 0}, {1, 2}}},
 		{"arm64", "5568c34e", "TRN2", "V21", []Lane{{0, 1}, {1, 1}}},
 		{"arm64", "614d004c", "ST3", "[X11]", []Lane{{0, 0}, {1, 0}, {2, 0}, {0, 1}, {1, 1}, {2, 1}}},
-		{"amd64", "660f3800c1", "PSHUFB", "", nil},
+		{"amd64", "62825d018dfa", "VPERMB", "", nil},
 		{"amd64", "62f1fe486f00", "VMOVDQU64", "Z0", []Lane{{0, 0}, {0, 1}, {0, 2}, {0, 3}, {0, 4}, {0, 5}, {0, 6}, {0, 7}}},
 		{"amd64", "62f1fe496f00", "VMOVDQU64", "", nil},
 		{"amd64", "66450f3a22db07", "PINSRD", "X11", []Lane{{0, 0}, {0, 1}, {0, 2}, {1, 0}}},
@@ -198,6 +198,22 @@ func TestCombinedLanes(t *testing.T) {
 		ix.Mnemonic = tc.op
 		f := (Instruction{Arch: tc.arch, Inst: &ix}).LaneFlow()
 		if len(f.Results) <= tc.index || f.Results[tc.index].Label != tc.label || !slices.Equal(f.Results[tc.index].Sources, tc.sources) {
+			t.Errorf("%s: %+v", tc.op, f)
+		}
+	}
+}
+
+func TestByteLookup(t *testing.T) {
+	for _, tc := range []struct{ arch, hex, op, table, index string }{
+		{"amd64", "660f3800c1", "PSHUFB", "X0", "X1"},
+		{"amd64", "c4e2310013", "VPSHUFB", "X9", "[RBX]"},
+		{"amd64", "62825d008dfa", "VPERMB", "X26", "X20"},
+		{"arm64", "6803030e", "TBL", "V27", "V3"},
+	} {
+		ix := decodedRows(t, tc.arch, tc.hex)[0]
+		ix.Mnemonic = tc.op
+		f := (Instruction{Arch: tc.arch, Inst: &ix}).LaneFlow()
+		if len(f.Inputs) != 2 || f.Inputs[0].Name != tc.table || len(f.Inputs[0].Lanes) != 1 || f.Inputs[1].Name != tc.index || len(f.Results) != 3 || f.Results[2].Label != "A0[B2]" || !slices.Equal(f.Results[2].Sources, []Lane{{0, 0}, {1, 2}}) {
 			t.Errorf("%s: %+v", tc.op, f)
 		}
 	}

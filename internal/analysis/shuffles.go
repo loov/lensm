@@ -125,3 +125,31 @@ func shuffleFlow(a []disasm.Operand, op string) LaneFlow {
 	f.Outputs = []LaneGroup{out}
 	return f
 }
+
+// Runtime indices select from a table, so the data arrow represents the
+// whole table. Only the index has a fixed one-to-one lane mapping.
+func byteLookup(op string, a []disasm.Operand) LaneFlow {
+	table, index := a[len(a)-2], a[len(a)-1]
+	f := LaneFlow{Title: "Byte lookup · first three results", Outputs: []LaneGroup{{Name: laneName(a[0])}}}
+	switch op {
+	case "TBL":
+		f.Caption = fmt.Sprintf("A0 is a %d-byte table. Out-of-range indices give zero.", 16*table.RegisterCount)
+	case "VPERMB":
+		table, index = index, table
+		f.Caption = fmt.Sprintf("A0 is a %d-byte table. Indices wrap at its size.", table.Bits/8)
+	default:
+		if table.Bits < 128 {
+			return LaneFlow{}
+		}
+		f.Caption = "A0 is the first 16-byte block. Low 4 bits select a byte. Bit 7 gives zero."
+	}
+	name := laneName(table)
+	if table.RegisterCount > 1 {
+		name = table.Text
+	}
+	f.Inputs = []LaneGroup{laneGroup(name, 0, 1), laneGroup(laneName(index), 1, 3)}
+	for j := range 3 {
+		f.result(fmt.Sprintf("A0[B%d]", j), Lane{0, 0}, Lane{1, j})
+	}
+	return f
+}
