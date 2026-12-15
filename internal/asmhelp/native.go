@@ -216,11 +216,16 @@ func explainNativeInstruction(mnemonic string, operands []string) string {
 			return destination + " := " + value(operands[1]) + " * " + value(operands[2]) + " + " + value(operands[3])
 		case mnemonic == "MSUB" && len(operands) >= 4:
 			return destination + " := " + value(operands[3]) + " - " + value(operands[1]) + " * " + value(operands[2])
-		case mnemonic == "NEG":
-			// arm64 two-operand form: neg x0, x1 is x0 := -x1.
-			return destination + " := -" + value(operands[1])
-		case mnemonic == "NOT" || mnemonic == "MVN":
-			return destination + " := ^" + value(operands[1])
+		case mnemonic == "NEG", mnemonic == "NOT", mnemonic == "MVN":
+			op := "^"
+			if mnemonic == "NEG" {
+				op = "-"
+			}
+			source := value(operands[1])
+			if len(operands) > 2 {
+				source = "(" + armShift(source, operands[2]) + ")"
+			}
+			return destination + " := " + op + source
 		case mnemonic == "DIV" || mnemonic == "IDIV" || mnemonic == "SDIV" || mnemonic == "UDIV":
 			return explainNativeDestinationFirst(destination, operands[1:], "/", value)
 		case mnemonic == "AND":
@@ -358,7 +363,7 @@ func armShift(reg, modifier string) string {
 	}
 	index := reg
 	switch fields[0] {
-	case "LSL":
+	case "LSL", "LSR", "ASR", "ROR":
 		if len(fields) != 2 {
 			return reg + ", " + modifier
 		}
@@ -380,6 +385,14 @@ func armShift(reg, modifier string) string {
 	}
 	if n == 0 {
 		return index
+	}
+	switch fields[0] {
+	case "LSR":
+		return reg + " >> " + strconv.Itoa(int(n))
+	case "ASR":
+		return "signed(" + reg + ") >> " + strconv.Itoa(int(n))
+	case "ROR":
+		return "rotateRight(" + reg + ", " + strconv.Itoa(int(n)) + ")"
 	}
 	if n > 4 {
 		return index + " << " + strconv.Itoa(int(n))

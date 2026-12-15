@@ -380,7 +380,11 @@ func explainUnaryPrefix(operator string) func([]string) string {
 			return ""
 		}
 		destination := formatDestination(operands[len(operands)-1])
-		return destination + " := " + operator + destination
+		source := formatValue(operands[0])
+		if strings.ContainsAny(source, "<>@") {
+			source = "(" + source + ")"
+		}
+		return destination + " := " + operator + source
 	}
 }
 

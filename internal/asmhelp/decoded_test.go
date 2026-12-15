@@ -93,3 +93,27 @@ func TestRISCVExtensions(t *testing.T) {
 		}
 	}
 }
+
+func TestUnarySource(t *testing.T) {
+	for _, tc := range []struct {
+		arch, encoding, op string
+		goText, native     string
+		wantGo, wantNative string
+	}{
+		{"arm64", "e00301cb", "NEG", "NEG R1, R0", "neg x0, x1", "R0 := -R1", "x0 := -x1"},
+		{"arm64", "e97f6daa", "MVN", "MVN R13>>31, R9", "mvn x9, x13, lsr #31", "R9 := ^(R13>>31)", "x9 := ^(x13 >> 31)"},
+		{"amd64", "48f7d8", "NEG", "NEGQ AX", "neg %rax", "AX := -AX", "%rax := -%rax"},
+	} {
+		b, err := hex.DecodeString(tc.encoding)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ix := disasm.Inst{Text: tc.goText, NativeText: tc.native, Mnemonic: tc.op, Effects: disasm.DecodeEffects(tc.arch, b)}
+		for native, want := range map[bool]string{false: tc.wantGo, true: tc.wantNative} {
+			h, ok := ForDecoded("", tc.arch, ix, native)
+			if !ok || h.Explanation != want {
+				t.Errorf("%s native=%v got %q want %q", tc.op, native, h.Explanation, want)
+			}
+		}
+	}
+}
