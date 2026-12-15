@@ -76,44 +76,65 @@ func (i Instruction) LaneFlow() LaneFlow {
 		if len(a) == 3 && dst.LaneBits != 0 {
 			return pairFlow(a, op, int(dst.LaneBits), dst.Bits)
 		}
-	case "PSHUFD", "VPSHUFD", "SHUFPS", "VSHUFPS", "VPERMILPS":
-		if len(a) >= 3 && a[len(a)-1].Kind == disasm.OperandImmediate && dst.Bits >= 128 && a[len(a)-2].Bits == dst.Bits {
-			return shuffleFlow(a, op)
+	case "REV16", "REV32", "REV64":
+		if dst.LaneBits != 0 {
+			bits := int(dst.LaneBits)
+			block := map[string]int{"REV16": 16, "REV32": 32, "REV64": 64}[op] / bits
+			n := min(dst.Bits/bits, 8)
+			src, out := laneGroup(laneName(a[1]), 0, n), laneGroup(laneName(dst), 0, n)
+			for j := range out.Lanes {
+				out.Lanes[j].Index = j ^ (block - 1)
+			}
+			return LaneFlow{Title: "Reverse within blocks", Caption: laneCaption(bits, n, dst.Bits/bits), Inputs: []LaneGroup{src}, Outputs: []LaneGroup{out}}
 		}
-	case "MOV", "MOVSS", "MOVSD_XMM", "LDR", "LDUR", "STR", "STUR", "MOVUPS", "MOVAPS", "MOVDQU", "MOVDQA", "MOVUPD", "MOVAPD":
-		src := a[1]
-		if e.Store && i.Arch == "arm64" {
-			dst, src = src, dst
-		}
-		width := dst.Bits
+	case "DUP", "VBROADCASTSS", "VBROADCASTSD", "VBROADCASTI128", "VBROADCASTF128", "VPBROADCASTB", "VPBROADCASTW", "VPBROADCASTD", "VPBROADCASTQ":
+		bits := int(dst.LaneBits)
 		switch op {
-		case "MOVSS":
-			width = 32
-		case "MOVSD_XMM":
-			width = 64
-		default:
-			if src.Bits != dst.Bits {
-				return LaneFlow{}
+		case "VPBROADCASTB":
+			bits = 8
+		case "VPBROADCASTW":
+			bits = 16
+		case "VPBROADCASTD", "VBROADCASTSS":
+			bits = 32
+		case "VPBROADCASTQ", "VBROADCASTSD":
+			bits = 64
+		case "VBROADCASTI128", "VBROADCASTF128":
+			bits = 128
+		}
+		if bits > 0 && dst.Bits >= bits {
+			n := min(dst.Bits/bits, 8)
+			return LaneFlow{Title: "Broadcast", Caption: laneCaption(bits, n, dst.Bits/bits),
+				Inputs:  []LaneGroup{laneGroup(laneName(a[1]), 0, 1)},
+				Outputs: []LaneGroup{{laneName(dst), make([]Lane, n)}}}
+		}
+	case "MOV", "FMOV", "UMOV", "SMOV", "INS", "LDR", "LDUR", "STR", "STUR", "MOVSS", "MOVSD_XMM", "VMOVSS", "VMOVSD", "MOVD", "VMOVD", "MOVQ", "VMOVQ",
+		"MOVUPS", "MOVAPS", "MOVDQU", "MOVDQA", "MOVUPD", "MOVAPD", "MOVNTDQ", "MOVNTDQA", "MOVNTPS", "MOVNTPD",
+		"VMOVUPS", "VMOVAPS", "VMOVDQU", "VMOVDQA", "VMOVUPD", "VMOVAPD", "VMOVNTDQ", "VMOVNTDQA", "VMOVNTPS", "VMOVNTPD",
+		"VMOVDQA32", "VMOVDQA64", "VMOVDQU8", "VMOVDQU16", "VMOVDQU32", "VMOVDQU64":
+		if len(a) == 2 {
+			return i.copyFlow(dst, a[1])
+		}
+		if (op == "VMOVSS" || op == "VMOVSD") && len(a) == 3 {
+			bits := 32
+			if op == "VMOVSD" {
+				bits = 64
+			}
+			return insertFlow(a, bits, 0)
+		}
+	}
+	last := a[len(a)-1]
+	if last.Kind == disasm.OperandImmediate && len(a) >= 3 {
+		if bits := disasm.IndexedLaneBits(op); bits > 0 {
+			return indexedFlow(a, bits, int(last.Immediate))
+		}
+		switch op {
+		case "EXT", "PALIGNR", "VPALIGNR":
+			return alignFlow(a, op, int(uint8(last.Immediate)))
+		case "VPERM2I128", "VPERM2F128", "PSHUFD", "VPSHUFD", "SHUFPS", "VSHUFPS", "VPERMILPS", "SHUFPD", "VSHUFPD", "VPERMILPD", "PSHUFLW", "PSHUFHW", "VPSHUFLW", "VPSHUFHW":
+			if dst.Bits >= 128 && a[len(a)-2].Bits == dst.Bits {
+				return shuffleFlow(a, op)
 			}
 		}
-		if len(a) != 2 || !dst.Write || !src.Read || width == 0 || width > 128 ||
-			src.Kind == disasm.OperandImmediate || dst.LaneBits != 0 || src.LaneBits != 0 ||
-			dst.Kind == disasm.OperandRegister && dst.Register == disasm.NoRegister {
-			return LaneFlow{}
-		}
-		bits := 8
-		if width == 128 {
-			bits = 32
-		}
-		g := laneGroup(laneName(src), 0, width/bits)
-		f := LaneFlow{Title: "Copy", Caption: fmt.Sprintf("%d-bit cells · low bits first", bits),
-			Inputs: []LaneGroup{g}, Outputs: []LaneGroup{{laneName(dst), g.Lanes}}}
-		if width < dst.Bits {
-			f.Caption = fmt.Sprintf("Low %d bits · low byte first", width)
-		} else if dst.Bits == 32 && dst.Kind == disasm.OperandRegister && dst.Register < disasm.V0 && i.Arch != "386" {
-			f.Caption = fmt.Sprintf("High 32 bits of %s cleared", dst.Register)
-		}
-		return f
 	}
 	switch strings.TrimPrefix(op, "V") {
 	case "UNPCKLPS", "UNPCKHPS", "PUNPCKLDQ", "PUNPCKHDQ",
@@ -138,6 +159,52 @@ func (i Instruction) LaneFlow() LaneFlow {
 		return pairFlow(a, zip, bits, 128)
 	}
 	return LaneFlow{}
+}
+
+func laneCaption(bits, shown, total int) string {
+	caption := fmt.Sprintf("%d-bit lanes", bits)
+	if shown < total {
+		caption += fmt.Sprintf(" · first %d of %d", shown, total)
+	}
+	return caption
+}
+
+func (i Instruction) copyFlow(dst, src disasm.Operand) LaneFlow {
+	if i.Inst.Effects.Store && i.Arch == "arm64" {
+		dst, src = src, dst
+	}
+	if !dst.Write || !src.Read || src.Kind == disasm.OperandImmediate || dst.Kind == disasm.OperandRegister && dst.Register == disasm.NoRegister {
+		return LaneFlow{}
+	}
+	width := min(dst.Bits, src.Bits)
+	switch i.Inst.Mnemonic {
+	case "MOVSS", "VMOVSS", "MOVD", "VMOVD":
+		width = 32
+	case "MOVSD_XMM", "VMOVSD", "MOVQ", "VMOVQ":
+		width = 64
+	default:
+		if src.Bits != dst.Bits && dst.RegisterCount == 0 && src.RegisterCount == 0 {
+			return LaneFlow{}
+		}
+	}
+	if width <= 0 || width > 512 {
+		return LaneFlow{}
+	}
+	bits := 8
+	if width >= 128 {
+		bits = max(32, width/8)
+	}
+	g := laneGroup(laneName(src), 0, width/bits)
+	f := LaneFlow{Title: "Copy", Caption: fmt.Sprintf("%d-bit cells · low bits first", bits), Inputs: []LaneGroup{g}, Outputs: []LaneGroup{{laneName(dst), g.Lanes}}}
+	if width < max(src.Bits, dst.Bits) {
+		f.Caption = fmt.Sprintf("Low %d bits · low byte first", width)
+		if i.Inst.Mnemonic == "SMOV" {
+			f.Caption = fmt.Sprintf("Sign extend %d to %d bits", width, dst.Bits)
+		}
+	} else if dst.Bits == 32 && dst.Kind == disasm.OperandRegister && dst.Register < disasm.V0 && i.Arch != "386" {
+		f.Caption = fmt.Sprintf("High 32 bits of %s cleared", dst.Register)
+	}
+	return f
 }
 
 func blockFlow(addr disasm.Operand, store bool, size int, names ...string) LaneFlow {
@@ -254,31 +321,6 @@ func pairFlow(a []disasm.Operand, op string, bits, width int) LaneFlow {
 		for j := range f.Inputs[0].Lanes {
 			out.Lanes = append(out.Lanes, f.Inputs[0].Lanes[j], f.Inputs[1].Lanes[j])
 		}
-	}
-	f.Outputs = []LaneGroup{out}
-	return f
-}
-
-func shuffleFlow(a []disasm.Operand, op string) LaneFlow {
-	imm := uint8(a[len(a)-1].Immediate)
-	f := LaneFlow{Title: "Shuffle", Caption: fmt.Sprintf("32-bit lanes · mask %#02x", imm)}
-	if a[0].Bits > 128 {
-		f.Caption += " · low 128 bits"
-	}
-	src := a[len(a)-2 : len(a)-1]
-	if op == "SHUFPS" || op == "VSHUFPS" {
-		src = a[len(a)-3 : len(a)-1]
-	}
-	for s, arg := range src {
-		f.Inputs = append(f.Inputs, laneGroup(laneName(arg), s, 4))
-	}
-	out := LaneGroup{Name: laneName(a[0])}
-	for j := range 4 {
-		s := 0
-		if len(src) == 2 {
-			s = j / 2
-		}
-		out.Lanes = append(out.Lanes, Lane{s, int(imm >> (2 * j) & 3)})
 	}
 	f.Outputs = []LaneGroup{out}
 	return f

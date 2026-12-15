@@ -152,6 +152,9 @@ func x86Masks(in x86.Inst, op string, reg x86.Reg, bits, i int, vectorPrefix boo
 	return read, write
 }
 
+// IndexedLaneBits returns the width selected by an insert or extract immediate.
+func IndexedLaneBits(op string) int { return laneBits[op] }
+
 var laneBits = map[string]int{
 	"PEXTRB": 8, "VPEXTRB": 8, "PINSRB": 8, "VPINSRB": 8,
 	"PEXTRW": 16, "PEXTRW_SSE4": 16, "VPEXTRW": 16, "VPEXTRW_C5": 16, "PINSRW": 16, "VPINSRW": 16,

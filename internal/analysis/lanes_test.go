@@ -21,7 +21,17 @@ func TestLaneFlow(t *testing.T) {
 		{"arm64", "5568c34e", "TRN2", "V21", []Lane{{0, 1}, {1, 1}}},
 		{"arm64", "614d004c", "ST3", "[X11]", []Lane{{0, 0}, {1, 0}, {2, 0}, {0, 1}, {1, 1}, {2, 1}}},
 		{"amd64", "660f3800c1", "PSHUFB", "", nil},
-		{"amd64", "62f1fe486f00", "VMOVDQU64", "", nil},
+		{"amd64", "62f1fe486f00", "VMOVDQU64", "Z0", []Lane{{0, 0}, {0, 1}, {0, 2}, {0, 3}, {0, 4}, {0, 5}, {0, 6}, {0, 7}}},
+		{"amd64", "62f1fe496f00", "VMOVDQU64", "", nil},
+		{"amd64", "66450f3a22db07", "PINSRD", "X11", []Lane{{0, 0}, {0, 1}, {0, 2}, {1, 0}}},
+		{"amd64", "66450f3a16db07", "PEXTRD", "R11L", []Lane{{0, 3}}},
+		{"amd64", "66450fc6db07", "SHUFPD", "X11", []Lane{{0, 1}, {1, 1}}},
+		{"amd64", "f3450f70db07", "PSHUFHW", "X11", []Lane{{0, 7}, {0, 5}, {0, 4}, {0, 4}}},
+		{"amd64", "c4430546db21", "VPERM2I128", "Y11", []Lane{{0, 1}, {1, 0}}},
+		{"amd64", "660f3a0fc108", "PALIGNR", "X0", []Lane{{0, 1}, {1, 0}}},
+		{"arm64", "2340026e", "EXT", "V3", []Lane{{0, 1}, {1, 0}}},
+		{"arm64", "f4071b4e", "DUP", "V20", []Lane{{}, {}, {}, {}, {}, {}, {}, {}}},
+		{"arm64", "4108606e", "REV32", "V1", []Lane{{0, 1}, {0, 0}, {0, 3}, {0, 2}, {0, 5}, {0, 4}, {0, 7}, {0, 6}}},
 	} {
 		ix := decodedRows(t, tc.arch, tc.hex)[0]
 		ix.Mnemonic = tc.op
@@ -102,6 +112,8 @@ func TestDeinterleave(t *testing.T) {
 
 func TestLaneAddresses(t *testing.T) {
 	for _, tc := range []struct{ arch, hex, op, input, output string }{
+		{"amd64", "660f3a0fc100", "PALIGNR", "X1", "X0"},
+		{"amd64", "f3480f7e04c8", "MOVQ", "[RAX + 8 * RCX]", "X0"},
 		{"amd64", "f20f1004c8", "MOVSD_XMM", "[RAX + 8 * RCX]", "X0"},
 		{"amd64", "488944cbf0", "MOV", "RAX", "[RBX + 8 * RCX - 0x10]"},
 		{"amd64", "64488b00", "MOV", "FS:[RAX]", "RAX"},
