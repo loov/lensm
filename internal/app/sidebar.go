@@ -148,9 +148,7 @@ func (ui *FileUI) layoutPanel(gtx layout.Context) layout.Dimensions {
 	gtx.Constraints = layout.Exact(gtx.Constraints.Max)
 	switch ui.side.Panel {
 	case panelInspector:
-		return ui.side.Inspector.Layout(gtx, codeview.Style{
-			UI: ui.activeCode(), Theme: ui.Theme, CPU: ui.Settings.CPU, ShowGo: ui.ShowGoAsm.Value, ShowNative: ui.ShowNativeAsm.Value,
-		})
+		return ui.side.Inspector.Layout(gtx, ui.inspectorStyle())
 	case panelComments:
 		return ui.layoutCommentsPanel(gtx)
 	case panelPerformance:
@@ -184,10 +182,19 @@ func (ui *FileUI) loopStyle() sidebar.LoopStyle {
 	return sidebar.LoopStyle{Loops: &ui.side.Loops, Listing: ui.listing()}
 }
 
+func (ui *FileUI) inspectorStyle() codeview.Style {
+	return codeview.Style{UI: ui.activeCode(), Theme: ui.Theme, CPU: ui.Settings.CPU, ShowGo: ui.ShowGoAsm.Value, ShowNative: ui.ShowNativeAsm.Value}
+}
+
 func (ui *FileUI) performanceStyle() sidebar.PerformanceStyle {
 	return sidebar.PerformanceStyle{
 		Performance: &ui.side.Performance, Listing: ui.listing(), CPU: ui.Settings.CPU,
 		HiddenMarks: ui.Settings.HiddenMarks, HiddenNotes: ui.Settings.HiddenNotes,
+		Inspect: func(row int) {
+			ui.revealAssembly(row, -1)
+			ui.side.Inspector.Pin(ui.inspectorStyle(), row, ui.assemblyView())
+			ui.showPanel(panelInspector)
+		},
 		Change: func(marks disasm.Mark, notes disasm.NoteKind) {
 			ui.applySetting(func(s *AppSettings) { s.HiddenMarks, s.HiddenNotes = marks, notes })
 		},

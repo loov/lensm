@@ -1,11 +1,20 @@
 package sidebar
 
 import (
+	"image"
 	"strings"
 	"testing"
 
+	"gioui.org/layout"
+	"gioui.org/op"
+	"gioui.org/text"
+	"gioui.org/unit"
+	"gioui.org/widget/material"
+
 	"loov.dev/lensm/internal/analysis"
+	"loov.dev/lensm/internal/codeview"
 	"loov.dev/lensm/internal/disasm"
+	"loov.dev/lensm/internal/gui"
 	"loov.dev/lensm/internal/pprof"
 )
 
@@ -83,5 +92,24 @@ func TestPerformanceFilters(t *testing.T) {
 	p.update(analysis.New(code), profile, "", filter)
 	if len(p.rows) != 2 || p.rows[0].Row != 1 || p.rows[1].Title != "Allocation" {
 		t.Fatal("stale ranking", p.rows)
+	}
+}
+
+func TestInspectObservation(t *testing.T) {
+	th := material.NewTheme()
+	th.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	code := &codeview.UI{SelectedAsm: 2, Code: &disasm.Code{Arch: "arm64", Insts: []disasm.Inst{
+		{Text: "NOP"}, {}, {Text: "BL", PC: 8, Marks: disasm.MarkAlloc},
+	}}}
+	picked := -1
+	ui := PerformanceStyle{Performance: new(Performance), Listing: Listing{Theme: gui.NewTheme(th, false), Code: code}, Inspect: func(row int) { picked = row }}
+	draw := func() {
+		ui.Layout(layout.Context{Ops: new(op.Ops), Metric: unit.Metric{PxPerSp: 1, PxPerDp: 1}, Constraints: layout.Exact(image.Pt(250, 500))})
+	}
+	draw()
+	ui.observations.inspect.Click()
+	draw()
+	if picked != 2 {
+		t.Fatalf("inspected listing row %d", picked)
 	}
 }

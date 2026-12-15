@@ -33,6 +33,7 @@ type PerformanceStyle struct {
 	HiddenMarks disasm.Mark
 	HiddenNotes disasm.NoteKind
 	Change      func(disasm.Mark, disasm.NoteKind)
+	Inspect     func(row int)
 }
 
 type observationPanel struct {
@@ -42,6 +43,7 @@ type observationPanel struct {
 	cpu     string
 	rows    []analysis.Observation
 	list    gui.ClickList
+	inspect widget.Clickable
 }
 
 // update only examines the open function. A new tab, profile or reference
@@ -126,6 +128,10 @@ func (ui PerformanceStyle) layoutObservations(gtx layout.Context) layout.Dimensi
 	check := "Select a row to see what to check."
 	if selected >= 0 {
 		check = p.rows[selected].Check
+		if p.inspect.Clicked(gtx) && ui.Inspect != nil {
+			ui.Inspect(p.rows[selected].Row)
+			gtx.Execute(op.InvalidateCmd{})
+		}
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(gui.PanelNote(th, note)),
@@ -136,6 +142,13 @@ func (ui PerformanceStyle) layoutObservations(gtx layout.Context) layout.Dimensi
 		layout.Rigid(gui.HorizontalLine{Height: 1, Color: th.Colors.Divider}.Layout),
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 			return layout.Inset{Top: 12, Bottom: 12}.Layout(gtx, gui.PanelNote(th, check))
+		}),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			if selected < 0 || ui.Inspect == nil {
+				return layout.Dimensions{}
+			}
+			button := gui.Button{Theme: th, Clickable: &p.inspect, Text: "Inspect instruction"}
+			return layout.Inset{Left: 16, Right: 12, Bottom: 12}.Layout(gtx, button.Layout)
 		}),
 	)
 }

@@ -313,6 +313,10 @@ Use `-test.bench=BenchmarkDot` to sample just the dot product, or add
 
 ### Performance
 
+Select an observation and choose **Inspect instruction** to pin its
+assembly, worked example and available CPU measurements in Inspect.
+Clear **Pin** to resume following the pointer.
+
 Click the light bulb in the sidebar for the open function's spills,
 bounds checks, allocations, indirect calls and other candidates. The
 panel flags x86 instructions with a reference latency of at least eight

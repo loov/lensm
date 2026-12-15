@@ -324,3 +324,12 @@ func TestCostExplanation(t *testing.T) {
 		t.Fatal("explained missing latency")
 	}
 }
+
+func TestPinBeforeReveal(t *testing.T) {
+	ui := Style{ShowNative: true, ShowGo: true, UI: &UI{keyboardRow: true, Code: &disasm.Code{Arch: "amd64", Insts: []disasm.Inst{{Text: "NOP"}, {Text: "RET", NativeText: "ret"}}}}}
+	var s Inspector
+	s.Pin(ui, 1, ViewNativeAsm)
+	if !s.pin.Value || s.shown.row != 1 || !s.shown.native || ui.SelectedAsm != 0 {
+		t.Fatal("pinned the old selection")
+	}
+}

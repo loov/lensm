@@ -53,8 +53,7 @@ func (s *Inspector) follow(gtx layout.Context, ui Style, row int, view View, pin
 	if pin {
 		// The panel has already drawn. Pin the clicked row even when both
 		// clicks arrived before it could show the new hover.
-		s.pin.Value = true
-		s.show(s.inspected(ui), ui.CPU)
+		s.Pin(ui, row, view)
 	}
 	if pin || !s.pin.Value {
 		gtx.Execute(op.InvalidateCmd{})
@@ -69,7 +68,22 @@ func (s *Inspector) inspected(ui Style) inspected {
 	if s.hoverCode == ui.Code && !ui.keyboardRow {
 		row, view = s.hoverRow, s.hoverView
 	}
-	if view == ViewSource || row < 0 || row >= len(ui.Insts) {
+	return inspectedRow(ui, row, view)
+}
+
+// Pin uses the requested row even if a pending reveal has not scrolled yet.
+func (s *Inspector) Pin(ui Style, row int, view View) {
+	item := inspectedRow(ui, row, view)
+	if item.Inst == nil {
+		return
+	}
+	s.hoverCode, s.hoverRow, s.hoverView = ui.Code, row, view
+	s.pin.Value = true
+	s.show(item, ui.CPU)
+}
+
+func inspectedRow(ui Style, row int, view View) inspected {
+	if ui.UI == nil || ui.Code == nil || view == ViewSource || row < 0 || row >= len(ui.Insts) {
 		return inspected{}
 	}
 	ix := &ui.Insts[row]
