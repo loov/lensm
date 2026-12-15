@@ -129,6 +129,7 @@ lists the newest visit first and marks the current one.
 | `Cmd+1`, `Cmd+2` | show Functions or Comments |
 | `Cmd+3`, `Cmd+4`, `Cmd+5` | show Instruction inspector, Loops or Performance |
 | `Cmd+6` | show Calls |
+| `Cmd+S` | open Sort by in Functions, then press a number or use `Up` and `Down` followed by `Enter`. `Escape` cancels |
 | `Ctrl+Tab`, `Ctrl+Shift+Tab` | next and previous tab |
 | `Cmd+W` | close the tab |
 | `Alt+Left`, `Alt+Right` | back and forward between functions, also `Cmd+[` and `Cmd+]` |

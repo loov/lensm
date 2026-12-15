@@ -59,6 +59,7 @@ func panelShortcut(panel int) string { return shortcut(strconv.Itoa(panel + 1)) 
 func (ui *FileUI) showPanel(panel int) {
 	ui.Panel, ui.GraphFull = panel, false
 	ui.showSidebar(true)
+	ui.AppMenu.Open, ui.HistoryMenu.Open, ui.ProfileMenu.Open = false, false, false
 	ui.funcSort.Menu.Open = false
 	row := panel
 	for _, p := range sidebarPanels[:panel+1] {

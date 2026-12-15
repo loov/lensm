@@ -38,6 +38,7 @@ var (
 	renderCompare     = flag.String("render.compare", "", "binary to compare the open one with")
 	renderGraph       = flag.Bool("render.graph", false, "show the whole profile's graph")
 	renderGraphFull   = flag.Bool("render.graphfull", false, "show the profile's graph filling the window")
+	renderSortMenu    = flag.Bool("render.sortmenu", false, "open the function sort menu")
 	renderProfileMenu = flag.Bool("render.profilemenu", false, "open the menu of the profile's values")
 	renderGraphFind   = flag.String("render.graphfind", "", "search the profile graph for this")
 	renderHideRuntime = flag.Bool("render.hideruntime", false, "hide the runtime in the profile graph")
@@ -133,6 +134,9 @@ func TestRender(t *testing.T) {
 	ui.ShowGraph = *renderGraph || *renderGraphFull
 	ui.GraphFull = *renderGraphFull
 	ui.ProfileMenu.Open = *renderProfileMenu
+	if *renderSortMenu {
+		ui.funcSort.OpenNumbered()
+	}
 	ui.GraphTools.Find.SetText(*renderGraphFind)
 	ui.GraphTools.HideRuntime.Value = *renderHideRuntime
 	ui.GraphTools.Flame = *renderFlame

@@ -19,9 +19,10 @@ import (
 type MenuItem struct {
 	Label string
 	// Shortcut is shown right-aligned, for example "⌘O".
-	Shortcut string
-	Checked  bool
-	Disabled bool
+	Shortcut  string
+	Checked   bool
+	Disabled  bool
+	highlight bool
 	// Separator draws a line instead of an item.
 	Separator bool
 }
@@ -188,6 +189,8 @@ func (m *Menu) layoutItem(gtx layout.Context, th *Theme, i int, item MenuItem, w
 		switch {
 		case item.Disabled:
 			fg = c.MutedText
+		case item.highlight:
+			paint.FillShape(gtx.Ops, c.Selection, clip.UniformRRect(image.Rectangle{Max: size}, gtx.Metric.Dp(5)).Op(gtx.Ops))
 		case hovered:
 			fg, muted = c.AccentText, c.AccentText
 			paint.FillShape(gtx.Ops, c.Accent, clip.UniformRRect(image.Rectangle{Max: size}, gtx.Metric.Dp(5)).Op(gtx.Ops))

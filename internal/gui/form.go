@@ -4,8 +4,11 @@ import (
 	"cmp"
 	"image"
 	"image/color"
+	"strconv"
 
 	"gioui.org/font"
+	"gioui.org/io/event"
+	"gioui.org/io/key"
 	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -183,6 +186,9 @@ type Select struct {
 	Menu Menu
 	// Width is the least width of the button; 0 is 170dp.
 	Width unit.Dp
+
+	numbered bool
+	cursor   int // one-based keyboard highlight, zero until the first arrow
 }
 
 // Update returns the index of a newly chosen option.
@@ -190,11 +196,73 @@ func (s *Select) Update(gtx layout.Context) (int, bool) {
 	return s.Menu.Update(gtx)
 }
 
+// OpenNumbered opens the same popup as clicking the select button.
+func (s *Select) OpenNumbered() {
+	s.cursor = 0
+	s.Menu.Open = true
+}
+
+// UpdateNumbered adds digit and arrow shortcuts to a short option list.
+// The checkmark stays on the current value until the user confirms.
+func (s *Select) UpdateNumbered(gtx layout.Context, current, count int) (int, bool) {
+	s.numbered = true
+	i, chosen := s.Update(gtx)
+	if !s.Menu.Open || chosen {
+		s.cursor = 0
+		return i, chosen && i < count
+	}
+	if s.cursor > count {
+		s.cursor = 0
+	}
+	filters := []event.Filter{
+		key.Filter{Name: key.NameUpArrow},
+		key.Filter{Name: key.NameDownArrow},
+		key.Filter{Name: key.NameReturn},
+		key.Filter{Name: key.NameEnter},
+	}
+	for i := 1; i <= min(count, 9); i++ {
+		filters = append(filters, key.Filter{Name: key.Name(strconv.Itoa(i))})
+	}
+	for {
+		ev, ok := gtx.Event(filters...)
+		if !ok {
+			return 0, false
+		}
+		k, ok := ev.(key.Event)
+		if !ok || k.State != key.Press {
+			continue
+		}
+		pos := cmp.Or(s.cursor, current+1)
+		switch k.Name {
+		case key.NameUpArrow:
+			s.cursor = max(1, pos-1)
+		case key.NameDownArrow:
+			s.cursor = min(count, pos+1)
+		default:
+			if n, err := strconv.Atoi(string(k.Name)); err == nil {
+				pos = n
+			}
+			s.Menu.Open = false
+			s.cursor = 0
+			return pos - 1, pos > 0 && pos <= count
+		}
+		// Scroll only on navigation so a later wheel scroll still works.
+		p := s.Menu.list.Position
+		if row := s.cursor - 1; row <= p.First || row >= p.First+p.Count-1 {
+			s.Menu.list.ScrollTo(row)
+		}
+	}
+}
+
 func (s *Select) Layout(gtx layout.Context, th *Theme, options []string, current int) layout.Dimensions {
 	c := th.Colors
 	items := make([]MenuItem, len(options))
 	for i, option := range options {
 		items[i] = MenuItem{Label: option, Checked: i == current}
+		items[i].highlight = s.cursor == i+1
+		if s.numbered && i < 9 {
+			items[i].Shortcut = strconv.Itoa(i + 1)
+		}
 	}
 	return s.Menu.Layout(gtx, th, items, func(gtx layout.Context, open bool) layout.Dimensions {
 		bg := c.Control

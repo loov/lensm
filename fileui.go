@@ -126,6 +126,7 @@ type FileUI struct {
 	CallersList            gui.ClickList
 	callersView, graphView widget.Bool
 	funcSort               gui.Select
+	funcSortTip            gui.Tooltip
 	funcSortKey            int
 	funcOrder              functionOrder
 	Inspector              codeview.Inspector
@@ -578,6 +579,7 @@ func (ui *FileUI) handleActions(gtx layout.Context) {
 	editorFocused := gtx.Focused(&ui.Comment.Editor) || gtx.Focused(&ui.Funcs.Filter) || gtx.Focused(&ui.QuickOpen.Editor) || gtx.Focused(&ui.Find.Editor)
 	filters := []event.Filter{
 		key.Filter{Required: key.ModShortcut, Name: key.Name("B")},
+		key.Filter{Required: key.ModShortcut, Name: key.Name("S")},
 		key.Filter{Required: key.ModShortcut, Name: key.Name("[")},
 		key.Filter{Required: key.ModShortcut, Name: key.Name("]")},
 		key.Filter{Required: key.ModShortcut, Name: key.Name("W")},
@@ -626,6 +628,12 @@ func (ui *FileUI) handleActions(gtx layout.Context) {
 			ui.navigateForward()
 		case "?", "/":
 			ui.Shortcuts.Open = true
+		case "S":
+			if !ui.QuickOpen.Open && !ui.Shortcuts.Open {
+				ui.showPanel(panelFunctions)
+				ui.funcSort.OpenNumbered()
+				gtx.Execute(key.FocusCmd{Tag: &ui.Funcs.List})
+			}
 		case key.Name("B"):
 			ui.showSidebar(ui.Settings.HideSidebar)
 		case key.Name("W"):

@@ -34,6 +34,7 @@ func shortcutSections() []struct {
 	for i, panel := range sidebarPanels {
 		panels = append(panels, shortcutRow{panelShortcut(i), panel.name})
 	}
+	panels = append(panels, shortcutRow{shortcut("S"), "Open Sort by, then press a number or use ↑ ↓ and Enter"})
 	return []struct {
 		title string
 		rows  []shortcutRow

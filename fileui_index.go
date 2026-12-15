@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"gioui.org/io/key"
 	"gioui.org/layout"
 	"gioui.org/op"
 
@@ -204,18 +205,28 @@ func (ui *FileUI) functionSummary(i int) string {
 
 func (ui *FileUI) layoutFunctionsPanel(gtx layout.Context) layout.Dimensions {
 	keys := ui.functionSortKeys()
-	if i, ok := ui.funcSort.Update(gtx); ok {
-		ui.funcSortKey = i
-	}
 	if ui.funcSortKey >= len(keys) {
 		ui.funcSortKey = sortName
+	}
+	if ui.QuickOpen.Open || ui.Shortcuts.Open || ui.SettingsDialog.open || ui.examples.open {
+		ui.funcSort.Menu.Open = false
+	}
+	wasOpen := ui.funcSort.Menu.Open
+	if i, ok := ui.funcSort.UpdateNumbered(gtx, ui.funcSortKey, len(keys)); ok {
+		ui.funcSortKey = i
+	}
+	if !wasOpen && ui.funcSort.Menu.Open {
+		// Keep the digits for the popup out of a focused text editor.
+		gtx.Execute(key.FocusCmd{Tag: &ui.Funcs.List})
 	}
 	ui.sortFunctions()
 	th := ui.Theme
 	sortBy := func(gtx layout.Context) layout.Dimensions {
 		ui.funcSort.Menu.MaxHeight = max(1, gtx.Constraints.Max.Y-gtx.Dp(60))
 		return layout.Inset{Left: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-			return ui.funcSort.Layout(gtx, th, keys, ui.funcSortKey)
+			return ui.funcSortTip.Layout(gtx, th, "Sort by  "+shortcut("S"), func(gtx layout.Context) layout.Dimensions {
+				return ui.funcSort.Layout(gtx, th, keys, ui.funcSortKey)
+			})
 		})
 	}
 	title := "SORT BY"

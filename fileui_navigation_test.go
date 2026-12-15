@@ -18,6 +18,7 @@ import (
 
 	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
+	"loov.dev/lensm/internal/pprof"
 )
 
 type navigationTestFunc string
@@ -391,6 +392,57 @@ func TestPanelShortcuts(t *testing.T) {
 	press(key.Event{Name: "1", Modifiers: key.ModShortcut, State: key.Press})
 	if ui.Panel != panelCalls || !ui.Settings.HideSidebar {
 		t.Fatal("panel opened behind the shortcuts dialog")
+	}
+}
+
+func TestSortShortcuts(t *testing.T) {
+	ui, press := sidebarKeys(t)
+	ui.Index = &disasm.Index{Stats: []disasm.FuncStats{{Size: 10}, {Size: 20}}}
+	open := key.Event{Name: "S", Modifiers: key.ModShortcut, State: key.Press}
+	down := key.Event{Name: key.NameDownArrow, State: key.Press}
+	ui.Panel = panelLoops
+	ui.Settings.HideSidebar = true
+	press(open)
+	if ui.Panel != panelFunctions || ui.Settings.HideSidebar || !ui.funcSort.Menu.Open {
+		t.Fatal("Sort by did not open from the hidden Loops panel")
+	}
+	press(down)
+	if ui.funcSortKey != sortName || !ui.funcSort.Menu.Open {
+		t.Fatal("moved the sort before confirmation")
+	}
+	press(key.Event{Name: key.NameReturn, State: key.Press})
+	if ui.funcSortKey != sortSize || ui.funcSort.Menu.Open || ui.Funcs.Filtered[0].Name() != "b" || ui.activeTab().Name != "a" {
+		t.Fatalf("sort %d, open %v, order %v, tab %v", ui.funcSortKey, ui.funcSort.Menu.Open, ui.Funcs.Filtered, ui.activeTab().Name)
+	}
+	press(open)
+	press(down)
+	press(key.Event{Name: key.NameEscape, State: key.Press})
+	if ui.funcSortKey != sortSize || ui.funcSort.Menu.Open {
+		t.Fatal("Escape changed the order")
+	}
+	ui.Funcs.SetFilter("a")
+	press(key.Event{Name: "F", Modifiers: key.ModShortcut, State: key.Press})
+	press(open)
+	press(key.Event{Name: "8", State: key.Press})
+	if !ui.funcSort.Menu.Open {
+		t.Fatal("profile sorting was available without a profile")
+	}
+	press(key.Event{Name: "3", State: key.Press})
+	if ui.funcSortKey != sortFirstMark || ui.funcSort.Menu.Open || ui.Funcs.Filter.Text() != "a" {
+		t.Fatal("digit did not select Spills or changed the filter")
+	}
+	ui.Profile = &pprof.Profile{Total: 100}
+	ui.ProfileFlat = []int64{0, 100}
+	press(open)
+	press(key.Event{Name: "8", State: key.Press})
+	if ui.funcSortKey != sortProfile || ui.funcSort.Menu.Open {
+		t.Fatal("could not select profile by number")
+	}
+	press(open)
+	press(key.Event{Name: "4", Modifiers: key.ModShortcut, State: key.Press})
+	press(key.Event{Name: "1", Modifiers: key.ModShortcut, State: key.Press})
+	if ui.funcSort.Menu.Open || ui.funcSortKey != sortProfile {
+		t.Fatal("changing panels left the menu open or changed sort order")
 	}
 }
 
