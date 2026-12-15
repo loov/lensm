@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -32,7 +33,7 @@ func TestLoaderDebouncesWrites(t *testing.T) {
 	}, true)
 	defer l.Close()
 
-	l.Request(1, path)
+	l.Request(fileLoadRequest{generation: 1, path: path})
 	result := <-l.Results()
 	if result.generation != 1 || result.err != nil {
 		t.Fatalf("first load = %+v", result)
@@ -81,7 +82,7 @@ func TestLoaderWatchToggle(t *testing.T) {
 	}, false)
 	defer l.Close()
 
-	l.Request(1, path)
+	l.Request(fileLoadRequest{generation: 1, path: path})
 	<-l.Results()
 
 	mod := time.Now().Add(time.Second)
@@ -132,7 +133,7 @@ func TestLoaderWatchPackage(t *testing.T) {
 	}, true)
 	defer l.Close()
 
-	l.Request(1, pkg)
+	l.Request(fileLoadRequest{generation: 1, path: pkg})
 	<-l.Results()
 
 	touch := func(path string, mod time.Time) {
@@ -161,5 +162,66 @@ func TestLoaderWatchPackage(t *testing.T) {
 	case <-l.Results():
 	case <-time.After(5 * time.Second):
 		t.Fatal("no reload after deleting an older file")
+	}
+}
+
+func TestWatchAfterFailedOpen(t *testing.T) {
+	if testing.Short() {
+		t.Skip("waits for the debounce")
+	}
+	for _, initial := range []bool{false, true} {
+		dir := t.TempDir()
+		a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
+		write := func(path, text string) {
+			if err := os.WriteFile(path, []byte(text), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		write(a, "open")
+		write(b, "partial")
+		l := newLoader(func(path string) (disasm.File, error) {
+			data, err := os.ReadFile(path)
+			if err != nil {
+				return nil, err
+			}
+			if string(data) == "partial" {
+				return nil, errors.New("partial")
+			}
+			return navigationTestFile{[]disasm.Func{navigationTestFunc(filepath.Base(path))}}, nil
+		}, true)
+		defer l.Close()
+		ui := FileUI{loader: l}
+		want := "b"
+		if !initial {
+			ui.requestLoad(a)
+			r := <-l.Results()
+			if r.err != nil {
+				t.Fatal(r.err)
+			}
+			ui.Document = Document{File: disasm.Share(r.file), loadedPath: a, loadedTimes: r.times}
+			defer ui.File.Close()
+			want = "a"
+		}
+		ui.requestLoad(b)
+		ui.finishLoad(<-l.Results())
+		if ui.LoadError == nil {
+			t.Fatal("expected a failed open")
+		}
+		for _, path := range []string{a, b} {
+			write(path, "rebuilt")
+			mod := time.Now().Add(time.Second)
+			if err := os.Chtimes(path, mod, mod); err != nil {
+				t.Fatal(err)
+			}
+		}
+		select {
+		case r := <-l.Results():
+			if r.err != nil || r.generation != ui.requested.generation || r.file.Funcs()[0].Name() != want || filepath.Base(ui.requested.path) != want {
+				t.Fatal(want, r, ui.requested)
+			}
+			r.file.Close()
+		case <-time.After(5 * time.Second):
+			t.Fatal("no watch result for", want)
+		}
 	}
 }

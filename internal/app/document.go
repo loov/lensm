@@ -14,6 +14,7 @@ import (
 type Document struct {
 	loadedPath           string
 	loadedInfo           os.FileInfo
+	loadedTimes          map[string]time.Time
 	File                 *disasm.Shared
 	Comments             *comments.Store
 	Index                *disasm.Index
@@ -36,11 +37,20 @@ func (ui *FileUI) finishLoad(result fileLoadResult) {
 		}
 		if result.generation == ui.requested.generation {
 			ui.LoadError = result.err
+			if ui.File != nil && ui.loader != nil && comments.CleanPath(ui.requested.path) != ui.loadedPath {
+				// Invalidate queued results from the failed open, including watch retries.
+				ui.requested = fileLoadRequest{generation: ui.requested.generation + 1, path: ui.loadedPath, resume: ui.loadedTimes}
+				if ui.requested.resume == nil {
+					ui.requested.resume = map[string]time.Time{}
+				}
+				ui.loader.Request(ui.requested)
+			}
 		}
 		return
 	}
 	ui.Config.Path = ui.requested.path
 	ui.SetFile(result.file)
+	ui.loadedTimes = result.times
 }
 
 func (ui *FileUI) SetFile(file disasm.File) {
@@ -104,7 +114,7 @@ func (ui *FileUI) requestLoad(path string) {
 		return
 	}
 	ui.requested = fileLoadRequest{generation: ui.requested.generation + 1, path: path}
-	ui.loader.Request(ui.requested.generation, path)
+	ui.loader.Request(ui.requested)
 }
 
 // currentPath identifies the code on screen while the next file is

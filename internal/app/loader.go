@@ -16,11 +16,13 @@ import (
 type fileLoadRequest struct {
 	generation uint64
 	path       string
+	resume     map[string]time.Time // watch the displayed build without reopening it
 }
 
 type fileLoadResult struct {
 	generation uint64
 	file       disasm.File
+	times      map[string]time.Time
 	err        error
 }
 
@@ -57,12 +59,12 @@ func (l *loader) Close() { close(l.stop) }
 
 // Request replaces any queued request; only the latest path matters.
 // Main event loop only.
-func (l *loader) Request(generation uint64, path string) {
+func (l *loader) Request(req fileLoadRequest) {
 	select {
 	case <-l.requests:
 	default:
 	}
-	l.requests <- fileLoadRequest{generation: generation, path: path}
+	l.requests <- req
 }
 
 // finish publishes a result, replacing an unconsumed previous one and
@@ -114,7 +116,7 @@ func (l *loader) run() {
 		pending = nil
 
 		file, err := l.loadFile(path)
-		l.finish(fileLoadResult{generation: generation, file: file, err: err})
+		l.finish(fileLoadResult{generation: generation, file: file, err: err, times: times})
 	}
 
 	for {
@@ -122,9 +124,10 @@ func (l *loader) run() {
 		case req := <-l.requests:
 			path = strings.TrimSpace(req.path)
 			generation = req.generation
-			last = nil
-			pending = nil
-			load(true, time.Now())
+			last, pending = req.resume, nil
+			if last == nil {
+				load(true, time.Now())
+			}
 		case now := <-tick.C:
 			if l.watch.Load() {
 				load(false, now)
