@@ -158,7 +158,11 @@ func (ui *FileUI) layoutPanel(gtx layout.Context) layout.Dimensions {
 	case panelLoops:
 		return ui.loopStyle().Layout(gtx)
 	case panelCalls:
-		return sidebar.CallsStyle{Calls: &ui.side.Calls, Style: ui.graphStyle(), Index: ui.Index, Loaded: ui.File != nil}.Layout(gtx)
+		var body disasm.FuncRef
+		if tab := ui.activeTab(); tab != nil {
+			body = disasm.Ref(tab.Func)
+		}
+		return sidebar.CallsStyle{Body: body, OpenBody: func(ref disasm.FuncRef) { ui.openTab(disasm.Resolve(ui.File, ref), true) }, Calls: &ui.side.Calls, Style: ui.graphStyle(), Index: ui.Index, Loaded: ui.File != nil}.Layout(gtx)
 	}
 	f := &ui.side.Functions
 	if ui.QuickOpen.Open || ui.Shortcuts.Open || ui.SettingsDialog.open || ui.examples.open {

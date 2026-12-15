@@ -330,3 +330,31 @@ func TestWasmStatementsUseOpenedBuild(t *testing.T) {
 		t.Fatalf("got %q beside %q", in.Text, in.NativeText)
 	}
 }
+
+func TestWasmTailCall(t *testing.T) {
+	b, err := watgo.CompileWATToWASM([]byte(`(module (func $double (export "double") (param i32) (result i32) local.get 0 local.get 0 i32.add)
+ (func $tail (export "tail") (param i32) (result i32) local.get 0 return_call $double))`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "tail.wasm")
+	if err := os.WriteFile(path, b, 0600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	tail := disasm.FindFunc(f, "tail")
+	code, err := tail.Load(disasm.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ix := code.Insts[1]; ix.Call != "double" || ix.NativeText != "return double(p0)" {
+		t.Fatal(ix)
+	}
+	if callers := f.Index().Callers[disasm.FuncRef{Name: "double"}]; !slices.Equal(callers, []disasm.FuncRef{disasm.Ref(tail)}) {
+		t.Fatal(callers)
+	}
+}

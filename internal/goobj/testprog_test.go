@@ -204,8 +204,8 @@ func checkIndex(t *testing.T, file *File) {
 	if got := disasm.FindPC(file, addr+size-1); got != dot {
 		t.Errorf("FindPC(end of main.dot) = %v", got)
 	}
-	if got := index.Callers["main.dot"]; !slices.Contains(got, "main.main") {
-		t.Errorf("callers of main.dot = %q, want main.main", got)
+	if got := index.Callers[disasm.Ref(dot)]; !slices.Contains(got, disasm.Ref(disasm.FindFunc(file, "main.main"))) {
+		t.Errorf("callers of main.dot = %v, want main.main", got)
 	}
 	for i, fn := range file.Funcs() {
 		if !strings.HasPrefix(fn.Name(), "main.") {
@@ -241,5 +241,16 @@ func checkQualified(t *testing.T, file *File) {
 	}
 	if disasm.FindFunc(file, "runtime.gogo") == nil {
 		t.Error("runtime.gogo is missing")
+	}
+}
+
+func TestCallerBodies(t *testing.T) {
+	a, b := disasm.FuncRef{Name: "f", Entry: 10}, disasm.FuncRef{Name: "f", Entry: 20}
+	c := disasm.FuncRef{Name: "g", Entry: 30}
+	ix := disasm.Index{Callers: map[disasm.FuncRef][]disasm.FuncRef{}}
+	ix.AddCaller(a, []disasm.FuncRef{a, b, c})
+	ix.AddCaller(b, []disasm.FuncRef{c})
+	if len(ix.Callers[a]) != 0 || !slices.Equal(ix.Callers[b], []disasm.FuncRef{a}) || !slices.Equal(ix.Callers[c], []disasm.FuncRef{a, b}) {
+		t.Fatal(ix.Callers)
 	}
 }

@@ -1,6 +1,7 @@
 package goobj
 
 import (
+	"cmp"
 	"runtime/debug"
 	"slices"
 
@@ -16,7 +17,7 @@ var _ disasm.Indexer = (*File)(nil)
 // between.
 func (file *File) Index() *disasm.Index {
 	index := &disasm.Index{
-		Callers: map[string][]string{},
+		Callers: map[disasm.FuncRef][]disasm.FuncRef{},
 		Stats:   make([]disasm.FuncStats, len(file.funcs)),
 	}
 	for i, f := range file.funcs {
@@ -27,12 +28,12 @@ func (file *File) Index() *disasm.Index {
 			return nil
 		}
 		index.Stats[i] = stats
-		for _, callee := range calls {
-			index.Callers[callee] = append(index.Callers[callee], fn.Name())
-		}
+		index.AddCaller(disasm.Ref(fn), calls)
 	}
 	for callee, callers := range index.Callers {
-		slices.Sort(callers)
+		slices.SortFunc(callers, func(a, b disasm.FuncRef) int {
+			return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.Entry, b.Entry))
+		})
 		index.Callers[callee] = slices.Compact(callers)
 	}
 	return index
@@ -40,7 +41,7 @@ func (file *File) Index() *disasm.Index {
 
 // scan decodes fn for the functions it calls and its stats. It
 // reports false when reading the binary faults, see File.disassemble.
-func (file *File) scan(fn *Func) (calls []string, stats disasm.FuncStats, ok bool) {
+func (file *File) scan(fn *Func) (calls []disasm.FuncRef, stats disasm.FuncStats, ok bool) {
 	file.mu.Lock()
 	defer file.mu.Unlock()
 	defer debug.SetPanicOnFault(debug.SetPanicOnFault(true))
@@ -63,7 +64,7 @@ func (file *File) scan(fn *Func) (calls []string, stats disasm.FuncStats, ok boo
 	for i, in := range decoded {
 		var call string
 		if stack == nil {
-			call = wasmCall(in)
+			call = file.wasmCall(in)
 		} else {
 			call = callName(file.bin, fn, in)
 			var effects *disasm.Effects
@@ -77,9 +78,17 @@ func (file *File) scan(fn *Func) (calls []string, stats disasm.FuncStats, ok boo
 				}
 			}
 		}
-		if in.Call && call != "" && call != fn.Name() {
-			calls = append(calls, call)
+		if call == "" {
+			continue
 		}
+		target := disasm.FuncRef{Name: call}
+		if stack != nil {
+			if !in.Call && in.Op != "JMP" && in.Op != "B" && in.Op != "JAL" && in.Op != "J" {
+				continue
+			}
+			target.Entry = in.Ref
+		}
+		calls = append(calls, target)
 	}
 	return calls, stats, true
 }

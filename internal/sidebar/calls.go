@@ -2,6 +2,7 @@ package sidebar
 
 import (
 	"cmp"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -23,8 +24,10 @@ type Calls struct {
 type CallsStyle struct {
 	*Calls
 	graphs.Style
-	Index  *disasm.Index
-	Loaded bool
+	Index    *disasm.Index
+	Body     disasm.FuncRef
+	OpenBody func(disasm.FuncRef)
+	Loaded   bool
 }
 
 // Layout shares the function selection between the static
@@ -52,9 +55,9 @@ func (ui CallsStyle) Layout(gtx layout.Context) layout.Dimensions {
 func (ui CallsStyle) layoutCallers(gtx layout.Context) layout.Dimensions {
 	th := ui.Theme
 
-	var callers []string
+	var callers []disasm.FuncRef
 	if ui.Focus != "" && ui.Index != nil {
-		callers = ui.Index.Callers[ui.Focus]
+		callers = ui.Index.Callers[ui.Body]
 	}
 	// With a profile the callers that spend the most through the open
 	// function come first.
@@ -62,10 +65,10 @@ func (ui CallsStyle) layoutCallers(gtx layout.Context) layout.Dimensions {
 	if ui.Profile != nil && ui.Focus != "" {
 		sent = func(caller string) int64 { return ui.Profile.Edges[pprof.Edge{Caller: caller, Callee: ui.Focus}] }
 		callers = slices.Clone(callers)
-		slices.SortStableFunc(callers, func(a, b string) int { return cmp.Compare(sent(b), sent(a)) })
+		slices.SortStableFunc(callers, func(a, b disasm.FuncRef) int { return cmp.Compare(sent(b.Name), sent(a.Name)) })
 	}
 	if i, ok := ui.list.Clicked(gtx); ok && i < len(callers) {
-		ui.Open(callers[i])
+		ui.OpenBody(callers[i])
 		gtx.Execute(op.InvalidateCmd{})
 	}
 	var empty string
@@ -81,10 +84,13 @@ func (ui CallsStyle) layoutCallers(gtx layout.Context) layout.Dimensions {
 		return gui.PanelNote(th, empty)(gtx)
 	}
 	return ui.list.Layout(gtx, th, len(callers), -1, func(i int) (string, string) {
-		pkg, name := gui.SplitPackage(callers[i])
+		pkg, name := gui.SplitPackage(callers[i].Name)
 		detail := strings.TrimSuffix(pkg, ".")
+		if i > 0 && callers[i-1].Name == callers[i].Name || i+1 < len(callers) && callers[i+1].Name == callers[i].Name {
+			detail += fmt.Sprintf("  %#x", callers[i].Entry)
+		}
 		if sent != nil {
-			if v := sent(callers[i]); v > 0 {
+			if v := sent(callers[i].Name); v > 0 {
 				detail += "  " + percentOf(v, ui.Profile.Total)
 			}
 		}

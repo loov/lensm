@@ -2,9 +2,8 @@ package disasm
 
 // Index is what a scan of every function in a file finds.
 type Index struct {
-	// Callers maps a function's name to the names of the functions
-	// that call it, sorted and each once.
-	Callers map[string][]string
+	// Callers lists distinct caller bodies for each callee.
+	Callers map[FuncRef][]FuncRef
 	// Stats are per function, in File.Funcs order.
 	Stats []FuncStats
 }
@@ -30,4 +29,13 @@ func (s *Shared) Index() *Index {
 		return ix.Index()
 	}
 	return nil
+}
+
+// AddCaller excludes self recursion but keeps calls between namesakes.
+func (index *Index) AddCaller(caller FuncRef, targets []FuncRef) {
+	for _, target := range targets {
+		if caller != target {
+			index.Callers[target] = append(index.Callers[target], caller)
+		}
+	}
 }

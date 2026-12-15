@@ -58,7 +58,10 @@ func disassembleWasm(file *File, fn *Func, opts disasm.Options) (*disasm.Code, e
 			// has one rather than from the entry.
 			code.File = inst.File
 		}
-		inst.Call = wasmCall(in)
+		inst.Call = file.wasmCall(in)
+		if inst.Call != "" && in.Op == "return_call" {
+			inst.Text = "return_call " + inst.Call
+		}
 		refs.Add(inst.File, inst.Line, i)
 		code.Insts = append(code.Insts, inst)
 	}
@@ -136,7 +139,15 @@ func wasmBranches(insts []disasm.Inst) map[int]bool {
 // the calling module. Lookup can't stand in: in a component it
 // resolves the index in the first module, whichever module the call
 // is in. An unnamed callee stays a bare index and gets no link.
-func wasmCall(in objfile.Inst) string {
+func (file *File) wasmCall(in objfile.Inst) string {
+	// objfile only symbolizes plain calls. A core module has one index space.
+	if in.Op == "return_call" && file.wasm != nil {
+		_, arg, _ := strings.Cut(in.Text, " ")
+		if index, err := strconv.ParseUint(arg, 10, 64); err == nil {
+			name, _ := file.bin.Lookup(index)
+			return name
+		}
+	}
 	if !in.Call {
 		return ""
 	}
