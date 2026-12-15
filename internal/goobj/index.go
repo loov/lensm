@@ -64,7 +64,7 @@ func (file *File) scan(fn *Func) (calls []disasm.FuncRef, stats disasm.FuncStats
 	for i, in := range decoded {
 		var call string
 		if stack == nil {
-			call = file.wasmCall(in)
+			call = fn.wasmCall(in)
 		} else {
 			call = callName(file.bin, fn, in)
 			var effects *disasm.Effects

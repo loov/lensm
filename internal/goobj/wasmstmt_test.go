@@ -358,3 +358,39 @@ func TestWasmTailCall(t *testing.T) {
 		t.Fatal(callers)
 	}
 }
+
+func TestComponentTailCalls(t *testing.T) {
+	b, err := watgo.CompileWATToWASM([]byte(`(module (func $target) (func $tail return_call $target))`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	component := []byte("\x00asm\x0d\x00\x01\x00")
+	for range 2 {
+		component = appendUleb(append(component, 1), uint64(len(b)))
+		component = append(component, b...)
+	}
+	path := filepath.Join(t.TempDir(), "component.wasm")
+	if err := os.WriteFile(path, component, 0600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	index := f.Index()
+	for _, prefix := range []string{"module0/", "module1/"} {
+		tail := disasm.FindFunc(f, prefix+"tail")
+		if tail == nil {
+			t.Fatal("missing", prefix)
+		}
+		code, err := tail.Load(disasm.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		target := prefix + "target"
+		if code.Insts[0].Call != target || !slices.Equal(index.Callers[disasm.FuncRef{Name: target}], []disasm.FuncRef{disasm.Ref(tail)}) {
+			t.Fatal(code.Insts, index.Callers)
+		}
+	}
+}

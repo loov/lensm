@@ -58,7 +58,7 @@ func disassembleWasm(file *File, fn *Func, opts disasm.Options) (*disasm.Code, e
 			// has one rather than from the entry.
 			code.File = inst.File
 		}
-		inst.Call = file.wasmCall(in)
+		inst.Call = fn.wasmCall(in)
 		if inst.Call != "" && in.Op == "return_call" {
 			inst.Text = "return_call " + inst.Call
 		}
@@ -139,13 +139,16 @@ func wasmBranches(insts []disasm.Inst) map[int]bool {
 // the calling module. Lookup can't stand in: in a component it
 // resolves the index in the first module, whichever module the call
 // is in. An unnamed callee stays a bare index and gets no link.
-func (file *File) wasmCall(in objfile.Inst) string {
+func (fn *Func) wasmCall(in objfile.Inst) string {
 	// objfile only symbolizes plain calls. A core module has one index space.
-	if in.Op == "return_call" && file.wasm != nil {
+	if in.Op == "return_call" {
 		_, arg, _ := strings.Cut(in.Text, " ")
 		if index, err := strconv.ParseUint(arg, 10, 64); err == nil {
-			name, _ := file.bin.Lookup(index)
-			return name
+			if fn.file.wasm != nil {
+				name, _ := fn.file.bin.Lookup(index)
+				return name
+			}
+			return fn.componentTarget(index)
 		}
 	}
 	if !in.Call {
@@ -167,4 +170,22 @@ func isWasmOpener(op string) bool {
 		return true
 	}
 	return false
+}
+
+// objfile qualifies component functions as module/name. A function
+// index by itself can refer to a different body in every module.
+func (fn *Func) componentTarget(index uint64) string {
+	module, _, qualified := strings.Cut(fn.fn.Name, "/")
+	var target string
+	for i := range fn.file.bin.Funcs {
+		candidate := &fn.file.bin.Funcs[i]
+		if candidate.Addr != index || qualified && !strings.HasPrefix(candidate.Name, module+"/") {
+			continue
+		}
+		if target != "" {
+			return ""
+		}
+		target = candidate.Name
+	}
+	return target
 }
