@@ -134,11 +134,9 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 	viewHeight := gtx.Constraints.Max.Y
 	first := max(0, -int(ui.asm.Offset)/lineHeight)
 	last := min(len(ui.Code.Insts), first+viewHeight/lineHeight+2)
+	trace := ui.dependencies(c, hover, first, last)
 	for i := first; i < last; i++ {
 		ix := ui.Code.Insts[i]
-		if ui.ShowDependencies && ui.SelectedAsm >= 0 && ui.SelectedAsm < len(ui.inputs) {
-			ui.drawDependency(gtx, c, i)
-		}
 		if ui.Selection.Contains(ViewGoAsm, i) {
 			paint.FillShape(gtx.Ops, ui.Theme.Colors.Selection, clip.Rect{
 				Min: image.Pt(int(asm.Min), i*lineHeight+int(ui.asm.Offset)),
@@ -169,6 +167,7 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 				Bold:       highlightAsmIndex == i || ui.SelectedAsm == i,
 				Color:      ui.Syntax.Plain,
 			}
+			line.onSpan = trace.capture(ui.Arch, ViewGoAsm, i)
 			line.Width = ui.layoutAsmComment(gtx, ViewGoAsm, i, c.goCol, line, lineHeight)
 			if line.Width > 0 {
 				line.Layout(ui.Theme.Theme, gtx)
@@ -198,6 +197,7 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 				Bold:       highlightAsmIndex == i || ui.SelectedAsm == i,
 				Color:      ui.Syntax.Plain,
 			}
+			line.onSpan = trace.capture(ui.Arch, ViewNativeAsm, i)
 			line.Width = ui.layoutAsmComment(gtx, ViewNativeAsm, i, c.nativeCol, line, lineHeight)
 			if line.Width > 0 {
 				line.Layout(ui.Theme.Theme, gtx)
@@ -287,6 +287,7 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 			})
 		}
 	}
+	trace.draw(gtx, c, ui.Theme.Colors.Dependencies)
 	asmClip.Pop()
 }
 

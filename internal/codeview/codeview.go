@@ -30,9 +30,8 @@ type UI struct {
 	asm scrollRegion
 	src scrollRegion
 
-	hl      highlightCache
-	inputs  [][]disasm.Dependency
-	outputs [][]string
+	hl     highlightCache
+	inputs [][]disasm.Dependency
 
 	mousePosition f32.Point
 	SelectedAsm   int
@@ -371,23 +370,13 @@ func (ui Style) Layout(gtx layout.Context) layout.Dimensions {
 		ui.SelectedFile = ui.includeSourceLine(ui.SelectedFile, ui.SelectedLine)
 	}
 	if ui.hl.code != ui.Code {
-		ui.inputs, ui.outputs = nil, nil
+		ui.inputs = nil
 	}
 	ui.UI.hl.update(ui.Code, ui.Syntax, ui.CPU)
-	if ui.ShowDependencies && (ui.ShowGo || ui.ShowNative) && disasm.SupportsEffects(ui.Arch) {
-		if ui.inputs == nil {
-			ui.traceDependencies()
-		}
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Rigid(ui.dependencyLegend),
-			layout.Flexed(1, ui.layoutCode),
-		)
+	ui.ShowDependencies = ui.ShowDependencies && (ui.ShowGo || ui.ShowNative) && disasm.SupportsEffects(ui.Arch)
+	if ui.ShowDependencies && ui.inputs == nil {
+		ui.inputs = disasm.Dependencies(ui.Insts)
 	}
-	ui.ShowDependencies = false
-	return ui.layoutCode(gtx)
-}
-
-func (ui Style) layoutCode(gtx layout.Context) layout.Dimensions {
 
 	paint.FillShape(gtx.Ops, ui.Theme.Colors.Background, clip.Rect{Max: gtx.Constraints.Max}.Op())
 	defer clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops).Pop()

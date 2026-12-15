@@ -33,18 +33,25 @@ func (ui Style) layoutHelp(gtx layout.Context, c codeColumns, hover codeHover) {
 		if len(inst.Stack) > 0 {
 			op, _, _ := strings.Cut(inst.Text, " ")
 			help := asmhelp.Help{Mnemonic: op, Description: "the stack before it, top first", Explanation: strings.Join(inst.Stack, "\n")}
-			ui.layoutAssemblyHelp(gtx, help, instPerf{}, hover.position)
+			ui.layoutAssemblyHelp(gtx, help, instPerf{}, hover.position, bounds{})
 		}
 		return
 	}
 	nativeHovered := c.assemblyView(hover.position.X) == ViewNativeAsm
 	help, ok := asmhelp.ForDecoded(ui.CPU, ui.Code.Arch, inst, nativeHovered)
 	if ok {
-		ui.layoutAssemblyHelp(gtx, help, ui.UI.hl.perf[hover.asmIndex], hover.position)
+		var avoid bounds
+		if ui.ShowDependencies {
+			avoid = c.asm
+			if nativeHovered {
+				avoid = c.native
+			}
+		}
+		ui.layoutAssemblyHelp(gtx, help, ui.UI.hl.perf[hover.asmIndex], hover.position, avoid)
 	}
 }
 
-func (ui Style) layoutAssemblyHelp(gtx layout.Context, help asmhelp.Help, perf instPerf, position f32.Point) {
+func (ui Style) layoutAssemblyHelp(gtx layout.Context, help asmhelp.Help, perf instPerf, position f32.Point, avoid bounds) {
 	maxWidth := gtx.Metric.Dp(460)
 	if maxWidth > gtx.Constraints.Max.X-16 {
 		maxWidth = max(0, gtx.Constraints.Max.X-16)
@@ -111,6 +118,15 @@ func (ui Style) layoutAssemblyHelp(gtx layout.Context, help asmhelp.Help, perf i
 
 	left := int(position.X) + gtx.Metric.Dp(12)
 	top := int(position.Y) + gtx.Metric.Dp(18)
+	if avoid.Width() > 0 {
+		gap := gtx.Dp(6)
+		switch {
+		case int(avoid.Max)+gap+dims.Size.X <= gtx.Constraints.Max.X-4:
+			left = int(avoid.Max) + gap
+		case int(avoid.Min)-gap-dims.Size.X >= 4:
+			left = int(avoid.Min) - gap - dims.Size.X
+		}
+	}
 	if left+dims.Size.X > gtx.Constraints.Max.X-4 {
 		left = gtx.Constraints.Max.X - dims.Size.X - 4
 	}

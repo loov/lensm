@@ -126,6 +126,7 @@ func (ui Style) handleInput(gtx layout.Context, c codeColumns) (mouseClicked boo
 			case pointer.Cancel:
 				ui.selecting = false
 			case pointer.Scroll:
+				ui.keyboardRow = false
 				ui.mousePosition = ev.Position
 				// Clamp here, with the bounds layoutScrollbars uses, so the
 				// frame isn't drawn scrolled past the end.

@@ -29,7 +29,7 @@ import (
 //
 //	go test -run TestRender . -render /tmp/out.png -render.path ./testdata/testprog -render.func main.dot
 var (
-	renderDeps        = flag.Bool("render.dependencies", false, "show dependencies of the selected instruction")
+	renderDeps        = flag.Bool("render.dependencies", false, "show dependencies of the hovered instruction")
 	renderRow         = flag.Int("render.row", -1, "select this zero-based assembly row, including spacers")
 	renderOut         = flag.String("render", "", "render the window to this PNG file")
 	renderCompare     = flag.String("render.compare", "", "binary to compare the open one with")

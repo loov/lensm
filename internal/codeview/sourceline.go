@@ -28,6 +28,7 @@ type sourceLine struct {
 	Italic     bool
 	Bold       bool
 	Color      color.NRGBA
+	onSpan     func(string, image.Rectangle)
 }
 
 // codeLineHeightScale leaves room for ascenders and descenders when a
@@ -72,6 +73,10 @@ func (line sourceLine) Layout(th *material.Theme, gtx layout.Context) {
 			continue
 		}
 		dims := layoutSourceSpan(th, gtx, line, span, left)
+		if line.onSpan != nil && left+dims.Size.X <= line.Width {
+			at := line.TopLeft.Add(image.Pt(left, 0))
+			line.onSpan(span.Text, image.Rectangle{Min: at, Max: at.Add(image.Pt(dims.Size.X, codeLineHeightPx(gtx, line.TextHeight)))})
+		}
 		left += dims.Size.X
 	}
 }

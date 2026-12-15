@@ -137,10 +137,11 @@ don't count as changes, since they shift whenever code moves.
 
 ## Instruction dependencies
 
-Turn on **Dependencies** in the app menu (**View** on macOS). Click an instruction
-or move with the arrow keys. Blue marks the earlier rows supplying its
-inputs. Green marks later rows that use its outputs. The strip names
-the registers and flags shared with those rows.
+Turn on **Dependencies** in the app menu (**View** on macOS). Hover
+over an instruction or move with the arrow keys. Purple arrows point
+to earlier instructions that supply inputs. Teal arrows point to later
+instructions that use the result. For flags and implicit registers,
+the arrow points to the instruction name.
 
 The trace stays within one basic block on amd64, 386 and arm64.
 It follows address registers and stops at calls, jumps, branch targets
