@@ -2,13 +2,9 @@ package main
 
 import (
 	"slices"
-	"strings"
-
-	"gioui.org/layout"
 
 	"loov.dev/lensm/internal/comments"
 	"loov.dev/lensm/internal/disasm"
-	"loov.dev/lensm/internal/gui"
 )
 
 const navigationHistoryLimit = 256
@@ -218,22 +214,4 @@ func (ui *FileUI) navigateHistory(i, step int) {
 		}
 		i += step
 	}
-}
-
-func (ui *FileUI) layoutHistoryPanel(gtx layout.Context) layout.Dimensions {
-	entries, current := ui.Navigation.Entries()
-	// Newest first.
-	at := func(i int) int { return len(entries) - 1 - i }
-	if i, ok := ui.HistoryList.Clicked(gtx); ok && i < len(entries) {
-		ui.navigateHistory(at(i), 0)
-	}
-	return gui.PanelFrame{Theme: ui.Theme, Title: "HISTORY"}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		if len(entries) == 0 {
-			return gui.PanelNote(ui.Theme, "Functions you visit show up here.")(gtx)
-		}
-		return ui.HistoryList.Layout(gtx, ui.Theme, len(entries), at(current), func(i int) (string, string) {
-			pkg, name := gui.SplitPackage(entries[at(i)].Name)
-			return name, strings.TrimSuffix(pkg, ".")
-		})
-	})
 }

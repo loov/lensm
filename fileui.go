@@ -97,6 +97,8 @@ type FileUI struct {
 	ForwardButton  widget.Clickable
 	BackTip        gui.Tooltip
 	ForwardTip     gui.Tooltip
+	HistoryMenu    gui.Menu
+	HistoryTip     gui.Tooltip
 	SettingsTip    gui.Tooltip
 	QuickOpen      gui.QuickOpen[disasm.Func]
 	EmptyOpen      widget.Clickable
@@ -121,7 +123,6 @@ type FileUI struct {
 	// ClearComments deletes every comment on its second click in a row.
 	ClearComments          widget.Clickable
 	clearCommentsArmed     bool
-	HistoryList            gui.ClickList
 	CallersList            gui.ClickList
 	callersView, graphView widget.Bool
 	funcSort               gui.Select
@@ -667,6 +668,7 @@ func (ui *FileUI) handleActions(gtx layout.Context) {
 	for ui.ForwardButton.Clicked(gtx) {
 		ui.navigateForward()
 	}
+	ui.updateHistoryMenu(gtx)
 	for ui.GoToButton.Clicked(gtx) {
 		ui.QuickOpen.Show(gtx)
 	}

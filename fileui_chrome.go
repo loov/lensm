@@ -11,6 +11,7 @@ import (
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
+	"gioui.org/io/semantic"
 	"gioui.org/unit"
 
 	"gioui.org/font"
@@ -29,11 +30,10 @@ import (
 const (
 	panelFunctions = iota
 	panelComments
-	panelHistory
+	panelInspector
+	panelLoops
 	panelPerformance
 	panelCalls
-	panelLoops
-	panelInspector
 	panelCount
 )
 
@@ -150,8 +150,11 @@ func (ui *FileUI) layoutToolbarRow(gtx layout.Context) layout.Dimensions {
 				layout.Rigid(gui.IconButton{Theme: th, Clickable: &ui.BackButton, Tip: &ui.BackTip, Icon: BackIcon,
 					Description: "Back", Disabled: !ui.Navigation.CanBack()}.Layout),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return layout.Inset{Left: 2, Right: 8}.Layout(gtx, gui.IconButton{Theme: th, Clickable: &ui.ForwardButton, Tip: &ui.ForwardTip, Icon: ForwardIcon,
+					return layout.Inset{Left: 2}.Layout(gtx, gui.IconButton{Theme: th, Clickable: &ui.ForwardButton, Tip: &ui.ForwardTip, Icon: ForwardIcon,
 						Description: "Forward", Disabled: !ui.Navigation.CanForward()}.Layout)
+				}),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return layout.Inset{Right: 8}.Layout(gtx, ui.layoutHistoryMenu)
 				}),
 			)
 		}),
@@ -179,6 +182,46 @@ func (ui *FileUI) layoutToolbarRow(gtx layout.Context) layout.Dimensions {
 			})
 		}),
 	)
+}
+
+func (ui *FileUI) updateHistoryMenu(gtx layout.Context) {
+	ui.HistoryMenu.MaxHeight = max(1, gtx.Constraints.Max.Y-gtx.Dp(toolbarHeight+8))
+	if i, ok := ui.HistoryMenu.Update(gtx); ok {
+		entries, _ := ui.Navigation.Entries()
+		ui.navigateHistory(len(entries)-1-i, 0)
+	}
+}
+
+// layoutHistoryMenu shows visits newest first, including visits ahead
+// of the current one after Back.
+func (ui *FileUI) layoutHistoryMenu(gtx layout.Context) layout.Dimensions {
+	var items []gui.MenuItem
+	if ui.HistoryMenu.Open {
+		entries, current := ui.Navigation.Entries()
+		for i := len(entries) - 1; i >= 0; i-- {
+			pkg, name := gui.SplitPackage(entries[i].Name)
+			items = append(items, gui.MenuItem{Label: name, Shortcut: strings.TrimSuffix(pkg, "."), Checked: i == current})
+		}
+		if len(items) == 0 {
+			items = []gui.MenuItem{{Label: "No history yet", Disabled: true}}
+		}
+	}
+	th := ui.Theme
+	ui.HistoryTip.Below = true
+	return ui.HistoryMenu.Layout(gtx, th, items, func(gtx layout.Context, open bool) layout.Dimensions {
+		semantic.DescriptionOp("History").Add(gtx.Ops)
+		return ui.HistoryTip.Layout(gtx, th, "History", func(gtx layout.Context) layout.Dimensions {
+			color := th.Colors.MutedText
+			if open || ui.HistoryMenu.Hovered() {
+				color = th.Colors.Accent
+			}
+			return layout.Inset{Top: 5, Bottom: 5, Left: 2, Right: 2}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				side := gtx.Dp(16)
+				gtx.Constraints = layout.Exact(image.Pt(side, side))
+				return gui.ExpandMoreIcon.Layout(gtx, color)
+			})
+		})
+	})
 }
 
 // layoutBrand is the anchor of the app menu: the name and a chevron.
@@ -359,9 +402,8 @@ func (ui *FileUI) layoutStrip(gtx layout.Context) layout.Dimensions {
 		Theme:  th,
 		Scroll: &ui.panelStrip,
 		Top: []layout.Widget{
-			// Find or revisit a function.
+			// Navigate by function or comment.
 			tool(panelFunctions, FunctionsIcon, "Functions"),
-			tool(panelHistory, HistoryIcon, "History"),
 			tool(panelComments, CommentsIcon, "Comments"),
 
 			// Inspect the open function.
@@ -389,8 +431,6 @@ func (ui *FileUI) layoutPanel(gtx layout.Context) layout.Dimensions {
 		})
 	case panelComments:
 		return ui.layoutCommentsPanel(gtx)
-	case panelHistory:
-		return ui.layoutHistoryPanel(gtx)
 	case panelPerformance:
 		return ui.layoutPerformancePanel(gtx)
 	case panelLoops:

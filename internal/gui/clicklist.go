@@ -12,7 +12,7 @@ import (
 )
 
 // ClickList is a scrolling list of two-line rows that react to clicks,
-// for panels such as comments and history.
+// for panels such as Comments and Calls.
 type ClickList struct {
 	list widget.List
 	rows []widget.Clickable

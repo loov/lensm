@@ -98,6 +98,21 @@ The first visit to each architecture uses the local Go toolchain on
 PATH to build the bundled example program for Linux. Lensm reads
 the code without running it, then deletes the temporary files.
 
+## Sidebar and navigation
+
+The left sidebar groups six panels by task.
+
+- **Functions** and **Comments** help you find code. In Functions, filter
+  by name or package and sort the matches by size, cost mark count or
+  profile share. Choose Name to restore the usual order.
+- **Instruction inspector**, **Loops** and **Performance** explain the
+  open function, from individual instructions to whole loops.
+- **Calls** lists direct callers. With a profile, select Graph in the
+  panel header to see callers and callees around the open function.
+
+Use the chevron beside Back and Forward to open the history menu. It
+lists the newest visit first and marks the current one.
+
 ## Keys
 
 `Cmd` is `Ctrl` outside macOS. `?` in the app lists all of them.

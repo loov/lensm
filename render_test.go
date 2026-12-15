@@ -99,16 +99,26 @@ func TestRender(t *testing.T) {
 	ui.applySettings(st)
 	ui.ShowDependencies = *renderDeps
 
-	panels := map[string]int{"inspector": panelInspector, "loops": panelLoops, "observations": panelPerformance, "performance": panelPerformance, "functions": panelFunctions, "comments": panelComments, "history": panelHistory, "diagnostics": panelPerformance, "callers": panelCalls, "calls": panelCalls, "summary": panelFunctions, "graph": panelCalls}
-	panel, ok := panels[*renderPanel]
-	if !ok {
-		t.Fatalf("unknown -render.panel %q", *renderPanel)
-	}
-	ui.Panel = panel
-	ui.graphView.Value = *renderPanel == "graph"
-	ui.showFilters = *renderPanel == "diagnostics"
-	if *renderPanel == "summary" {
+	switch *renderPanel {
+	case "functions":
+	case "inspector":
+		ui.Panel = panelInspector
+	case "loops":
+		ui.Panel = panelLoops
+	case "comments":
+		ui.Panel = panelComments
+	case "calls", "callers", "graph":
+		ui.Panel = panelCalls
+		ui.graphView.Value = *renderPanel == "graph"
+	case "performance", "observations", "diagnostics":
+		ui.Panel = panelPerformance
+		ui.showFilters = *renderPanel == "diagnostics"
+	case "summary":
 		ui.funcSortKey = sortSize
+	case "history":
+		ui.HistoryMenu.Open = true
+	default:
+		t.Fatalf("unknown -render.panel %q", *renderPanel)
 	}
 
 	ui.Config = FileUIConfig{Path: *renderPath, Context: 3, ProfilePath: *renderProfile, BaseProfilePath: *renderBaseProfile}

@@ -418,3 +418,38 @@ func TestCallsViews(t *testing.T) {
 		}
 	}
 }
+
+func TestHistoryMenu(t *testing.T) {
+	funcs := []disasm.Func{navigationTestFunc("pkg.A"), sameNameFunc(16), sameNameFunc(32)}
+	ui := FileUI{Theme: gui.NewTheme(material.NewTheme(), false), Funcs: gui.NewFilterList[disasm.Func](), Panel: panelLoops}
+	ui.SetFile(navigationTestFile{funcs})
+	defer ui.File.Close()
+	ui.openTab(funcs[1], false)
+	ui.openTab(funcs[2], false)
+	var router input.Router
+	draw := func() {
+		gtx := layout.Context{Source: router.Source(), Ops: new(op.Ops), Now: time.Now(), Constraints: layout.Constraints{Max: image.Pt(440, 320)}}
+		ui.updateHistoryMenu(gtx)
+		ui.layoutHistoryMenu(gtx)
+		router.Frame(gtx.Ops)
+	}
+	click := func(p f32.Point) {
+		router.Queue(pointer.Event{Source: pointer.Mouse, Kind: pointer.Press, Buttons: pointer.ButtonPrimary, Position: p},
+			pointer.Event{Source: pointer.Mouse, Kind: pointer.Release, Position: p})
+		draw()
+	}
+	draw()
+	click(f32.Pt(10, 12))
+	if !ui.HistoryMenu.Open {
+		t.Fatal("history did not open")
+	}
+	// The second newest visit is the first of two identically named bodies.
+	click(f32.Pt(65, 68))
+	if ui.HistoryMenu.Open || ui.activeTab().Func != funcs[1] || !ui.CanForward() || ui.Panel != panelLoops {
+		t.Fatalf("after choosing history: open %v, tab %v, index %d, panel %d", ui.HistoryMenu.Open, ui.activeTab().Func, ui.index, ui.Panel)
+	}
+	ui.navigateForward()
+	if ui.activeTab().Func != funcs[2] {
+		t.Fatal("history lost the next visit")
+	}
+}

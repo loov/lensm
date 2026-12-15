@@ -19,7 +19,6 @@ var (
 	InspectorIcon      = mustIcon(icons.ActionInfoOutline)
 	FunctionsIcon      = mustIcon(icons.EditorFormatListBulleted)
 	CommentsIcon       = mustIcon(icons.CommunicationComment)
-	HistoryIcon        = mustIcon(icons.ActionHistory)
 	WatchIcon          = mustIcon(icons.ActionVisibility)
 	ProfileGraphIcon   = mustIcon(icons.EditorBubbleChart)
 	FullscreenIcon     = mustIcon(icons.NavigationFullscreen)
