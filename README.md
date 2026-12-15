@@ -198,7 +198,12 @@ macOS) or from Settings → Code view. The column works with or without
 a profile. Choose latency in cycles, reciprocal throughput in cycles
 per instruction, micro-ops, encoded size in bytes or memory access
 (read, write or both). Bars scale to the largest value in the function.
-Missing data stays blank. Profile samples keep their own column.
+Missing data stays blank. A zero is a measured value and ≤ marks an
+upper bound. Lensm uses the longest applicable input latency, including
+the address registers on a load. An instruction like `XORL AX, AX` can
+have a separate measurement for identical operands.
+
+Profile samples keep their own column.
 Select **Profile only** to hide the extra column.
 
 ## Instruction inspector
@@ -267,6 +272,12 @@ change, red where time grew and green where it shrank. When comparing
 profiles, flame graph widths count samples from both profiles so that
 calls that disappeared still show up.
 
+A sample anywhere inside an instruction counts toward that instruction.
+A recursive stack contributes only once to each source line it visits.
+With Watch enabled, a failed profile update leaves the last valid
+samples for the current build visible with a warning. Lensm retries
+when the file changes. Closing the profile also closes its comparison.
+
 In the graphs, drag or scroll to pan and hold `Cmd` and scroll to zoom.
 In the flame graph, click a frame to zoom to it, double-click or
 `Cmd`-click to open its function, and press `Escape` to zoom out.
@@ -309,6 +320,10 @@ left side keeps the pinned build for every function. The header compares
 instruction counts, symbol sizes where known and cost marks. Pin again
 to replace the baseline or choose Stop Comparing to release it.
 
+If several baseline functions share the name and none matches the
+current entry address, choose an entry in the comparison header to
+see the diff. You can also switch entries there to check the match.
+
 To include measured timings, save `go test -bench=. -count=5` output from
 each build under the same conditions. Open the two files with Before
 and After in the comparison. Next cycles through matching package and
@@ -334,7 +349,8 @@ The trace stays within one basic block on amd64, 386 and arm64.
 A read can have several sources. For example, writing AL replaces
 only the low byte of RAX. A later read of AH still uses the earlier
 writer, while a read of AX can use both. The trace also tracks
-overlapping XMM, YMM and ZMM registers and indexed arm64 vector lanes.
+overlapping XMM, YMM and ZMM registers, including the individual lanes
+selected by PINSR and PEXTR, and indexed arm64 vector lanes.
 
 It follows address registers and stops at calls, jumps, branch targets
 and unrecognized instructions. It cannot tell whether two addresses
@@ -374,7 +390,14 @@ returns 500 instructions at a time, and `views`, `offset` and `limit`
 pick what comes back. When several functions share a name, pass the
 corresponding address from the `entries` array in `list_functions` as
 `entry` to `get_function`. An empty address means the binary provides
-no entry. Omitting `entry` selects the first match.
+no entry. Omitting `entry` selects the first match for `get_function`.
+For a source comment, pass the same `entry` to `set_comment` or let
+Lensm find a body containing the requested file and line.
+
+`asm_total` and `asm_offset` count instructions. To continue a truncated
+page, add the number of returned instructions to `asm_offset`. The
+`index`, `ref_offset` and `related` fields refer to display rows, which
+include spacers before jump targets.
 
 The app can serve MCP over HTTP too. Settings starts a server at
 `http://127.0.0.1:7077/mcp`, or another port if that one is taken, for
