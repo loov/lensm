@@ -55,7 +55,9 @@ func (file *File) scan(fn *Func) (calls []string, stats disasm.FuncStats, ok boo
 		return nil, stats, true
 	}
 	var stack []analysis.StackAccess
+	var raw []byte
 	if file.bin.Arch != "wasm" {
+		raw = fn.fn.Code()
 		stack = analysis.StackAccesses(file.bin.Arch, decoded)
 	}
 	for i, in := range decoded {
@@ -64,7 +66,11 @@ func (file *File) scan(fn *Func) (calls []string, stats disasm.FuncStats, ok boo
 			call = wasmCall(in)
 		} else {
 			call = callName(file.bin, fn, in)
-			marks := instMarks(stack[i], in, call)
+			var effects *disasm.Effects
+			if stack[i].Regs > 0 {
+				effects = decodeEffects(fn, raw, in)
+			}
+			marks := instMarks(stack[i], in, call, effects)
 			for k, m := range disasm.Marks {
 				if marks&m != 0 {
 					stats.Marks[k]++

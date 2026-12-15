@@ -63,11 +63,8 @@ func disassemble(bin *objfile.Binary, sym *Func, opts disasm.Options) (*disasm.C
 			// instruction itself.
 			refPC = in.Ref
 		}
-		marks := instMarks(stack[i], in, call)
-		var effects *disasm.Effects
-		if off := pc - sym.fn.Addr; in.Op != "" && off < uint64(len(raw)) && in.Len > 0 && in.Len <= len(raw)-int(off) {
-			effects = disasm.DecodeEffects(bin.Arch, raw[int(off):int(off)+in.Len])
-		}
+		effects := decodeEffects(sym, raw, in)
+		marks := instMarks(stack[i], in, call, effects)
 
 		// A jump to itself (for {}) needs no spacer before its target.
 		if refPC != 0 && refPC != pc {
@@ -132,8 +129,24 @@ func callName(bin *objfile.Binary, sym *Func, in objfile.Inst) string {
 	return ""
 }
 
+func decodeEffects(fn *Func, raw []byte, in objfile.Inst) *disasm.Effects {
+	off := in.Addr - fn.fn.Addr
+	if in.Op == "" || off >= uint64(len(raw)) || in.Len <= 0 || in.Len > len(raw)-int(off) {
+		return nil
+	}
+	return disasm.DecodeEffects(fn.file.bin.Arch, raw[int(off):int(off)+in.Len])
+}
+
 // instMarks are the run time costs of in, which calls call.
-func instMarks(stack analysis.StackAccess, in objfile.Inst, call string) disasm.Mark {
+func instMarks(stack analysis.StackAccess, in objfile.Inst, call string, effects *disasm.Effects) disasm.Mark {
+	// The stack scan knows frame aliases, but a memory-shaped operand
+	// may only compute an address or read a divisor.
+	if stack.Regs > 0 && effects != nil {
+		stack.Store = effects.Store
+		if !effects.Load && !effects.Store {
+			stack.Regs = 0
+		}
+	}
 	var marks disasm.Mark
 	switch {
 	case stack.Regs > 0 && stack.Store:
