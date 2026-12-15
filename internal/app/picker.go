@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"os"
 
@@ -79,7 +80,7 @@ func (ui *FileUI) pick(kind pickKind) {
 		}
 		// Load a binary to compare with here, off the UI goroutine.
 		if res.ok && kind == pickCompare {
-			res.file, res.err = loadFile(res.path)
+			res.file, res.err = loadFile(context.Background(), res.path)
 			res.ok = res.err == nil
 		}
 		select {

@@ -30,22 +30,23 @@ type fileLoadResult struct {
 // is on, polls the current path for modifications with a debounce so
 // a binary is not reloaded mid-write.
 type loader struct {
-	loadFile func(string) (disasm.File, error)
+	loadFile func(context.Context, string) (disasm.File, error)
 	watch    atomic.Bool
 	requests chan fileLoadRequest
 	results  chan fileLoadResult
-	stop     chan struct{}
+	cancel   context.CancelFunc
 }
 
-func newLoader(loadFile func(string) (disasm.File, error), watch bool) *loader {
+func newLoader(loadFile func(context.Context, string) (disasm.File, error), watch bool) *loader {
+	ctx, cancel := context.WithCancel(context.Background())
 	l := &loader{
 		loadFile: loadFile,
 		requests: make(chan fileLoadRequest, 1),
 		results:  make(chan fileLoadResult, 1),
-		stop:     make(chan struct{}),
+		cancel:   cancel,
 	}
 	l.watch.Store(watch)
-	go l.run()
+	go l.run(ctx)
 	return l
 }
 
@@ -55,7 +56,15 @@ func (l *loader) Results() <-chan fileLoadResult { return l.results }
 // that changed while it was off, since the last load's timestamps stay.
 func (l *loader) SetWatch(on bool) { l.watch.Store(on) }
 
-func (l *loader) Close() { close(l.stop) }
+// Wait for an in-flight load and release any result the window never took.
+func (l *loader) Close() {
+	l.cancel()
+	for result := range l.results {
+		if result.file != nil {
+			_ = result.file.Close()
+		}
+	}
+}
 
 // Request replaces any queued request; only the latest path matters.
 // Main event loop only.
@@ -80,7 +89,8 @@ func (l *loader) finish(result fileLoadResult) {
 	l.results <- result
 }
 
-func (l *loader) run() {
+func (l *loader) run(ctx context.Context) {
+	defer close(l.results)
 	var last, pending map[string]time.Time
 	var pendingSince time.Time
 	var path string
@@ -115,7 +125,7 @@ func (l *loader) run() {
 		last = times
 		pending = nil
 
-		file, err := l.loadFile(path)
+		file, err := l.loadFile(ctx, path)
 		l.finish(fileLoadResult{generation: generation, file: file, err: err, times: times})
 	}
 
@@ -132,7 +142,7 @@ func (l *loader) run() {
 			if l.watch.Load() {
 				load(false, now)
 			}
-		case <-l.stop:
+		case <-ctx.Done():
 			return
 		}
 	}
@@ -153,9 +163,9 @@ func modTimes(path string) (map[string]time.Time, error) {
 // loadFile opens path, building it first when it is a package
 // directory, returning a nil interface on failure rather than
 // a nil *goobj.File that would compare non-nil.
-func loadFile(path string) (disasm.File, error) {
+func loadFile(ctx context.Context, path string) (disasm.File, error) {
 	if gobuild.IsPackage(path) {
-		return loadPackage(path)
+		return loadPackage(ctx, path)
 	}
 	info, err := os.Stat(path)
 	if err != nil {
@@ -175,8 +185,8 @@ type diskFile struct {
 	info os.FileInfo
 }
 
-func loadPackage(dir string) (disasm.File, error) {
-	build, err := gobuild.Run(context.Background(), dir)
+func loadPackage(ctx context.Context, dir string) (disasm.File, error) {
+	build, err := gobuild.Run(ctx, dir)
 	if err != nil {
 		return nil, err
 	}

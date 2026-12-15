@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -21,7 +22,7 @@ func TestPinExecutable(t *testing.T) {
 	if err := os.WriteFile(path, data, 0600); err != nil {
 		t.Fatal(err)
 	}
-	file, err := loadFile(path)
+	file, err := loadFile(context.Background(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -27,7 +28,7 @@ func TestLoaderDebouncesWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	var loads, closed atomic.Int32
-	l := newLoader(func(string) (disasm.File, error) {
+	l := newLoader(func(context.Context, string) (disasm.File, error) {
 		loads.Add(1)
 		return loaderTestFile{&closed}, nil
 	}, true)
@@ -77,7 +78,7 @@ func TestLoaderWatchToggle(t *testing.T) {
 		t.Fatal(err)
 	}
 	var closed atomic.Int32
-	l := newLoader(func(string) (disasm.File, error) {
+	l := newLoader(func(context.Context, string) (disasm.File, error) {
 		return loaderTestFile{&closed}, nil
 	}, false)
 	defer l.Close()
@@ -128,7 +129,7 @@ func TestLoaderWatchPackage(t *testing.T) {
 		}
 	}
 	var closed atomic.Int32
-	l := newLoader(func(string) (disasm.File, error) {
+	l := newLoader(func(context.Context, string) (disasm.File, error) {
 		return loaderTestFile{&closed}, nil
 	}, true)
 	defer l.Close()
@@ -179,7 +180,7 @@ func TestWatchAfterFailedOpen(t *testing.T) {
 		}
 		write(a, "open")
 		write(b, "partial")
-		l := newLoader(func(path string) (disasm.File, error) {
+		l := newLoader(func(_ context.Context, path string) (disasm.File, error) {
 			data, err := os.ReadFile(path)
 			if err != nil {
 				return nil, err
@@ -223,5 +224,33 @@ func TestWatchAfterFailedOpen(t *testing.T) {
 		case <-time.After(5 * time.Second):
 			t.Fatal("no watch result for", want)
 		}
+	}
+}
+
+func TestLoaderClose(t *testing.T) {
+	var closed atomic.Int32
+	l := newLoader(nil, false)
+	l.finish(fileLoadResult{file: loaderTestFile{&closed}})
+	l.Close()
+	if closed.Load() != 1 || len(l.results) != 0 {
+		t.Fatal("unclaimed result still open")
+	}
+
+	started := make(chan struct{})
+	l = newLoader(func(ctx context.Context, _ string) (disasm.File, error) {
+		close(started)
+		<-ctx.Done()
+		return loaderTestFile{&closed}, nil
+	}, false)
+	l.Request(fileLoadRequest{path: "loader_test.go"})
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		l.Close()
+		t.Fatal("load never started")
+	}
+	l.Close()
+	if closed.Load() != 2 {
+		t.Fatal("late result still open")
 	}
 }

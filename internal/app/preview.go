@@ -71,7 +71,7 @@ func (o Preview) Prepare(ctx context.Context, ui *FileUI) error {
 
 	ui.Config = FileUIConfig{Path: o.Path, Context: 3, ProfilePath: o.Profile, BaseProfilePath: o.BaseProfile}
 	if o.Path != "" {
-		file, err := loadFile(o.Path)
+		file, err := loadFile(context.Background(), o.Path)
 		if err != nil {
 			return err
 		}
@@ -90,7 +90,7 @@ func (o Preview) Prepare(ctx context.Context, ui *FileUI) error {
 	ui.Settings.CallGraphBelow = o.GraphBelow
 	ui.Settings.FlameUp = o.FlameUp
 	if o.Compare != "" {
-		other, err := loadFile(o.Compare)
+		other, err := loadFile(context.Background(), o.Compare)
 		if err != nil {
 			return err
 		}
