@@ -407,3 +407,46 @@ func TestChangeCPUInOpenTab(t *testing.T) {
 		}
 	}
 }
+
+func TestLongInstructionUsesEmptyCommentSpace(t *testing.T) {
+	base := material.NewTheme()
+	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	inst := disasm.Inst{Text: "CALL internal/chacha8rand.block", Call: "internal/chacha8rand.block", PC: 1}
+	ui := Style{UI: &UI{Code: &disasm.Code{Name: "main.f", Insts: []disasm.Inst{inst}}, SelectedAsm: -1},
+		Theme: gui.NewTheme(base, false), Comments: comments.NewMemory("bin"), CommentEditor: new(CommentEditor),
+		OnComment: func(err error) {
+			if err != nil {
+				t.Fatal(err)
+			}
+		}, TextHeight: 12}
+	col := splitColumn(0, 240, 16, 64, 62)
+	line := sourceLine{Text: inst.Text, TextHeight: 12}
+	var router input.Router
+	draw := func(focus bool) int {
+		gtx := layout.Context{Ops: new(op.Ops), Source: router.Source(), Now: time.Now(), Constraints: layout.Exact(image.Pt(240, 60))}
+		if focus {
+			ui.editComment(gtx)
+		}
+		w := ui.layoutAsmComment(gtx, ViewGoAsm, 0, col, line, 16)
+		router.Frame(gtx.Ops)
+		return w
+	}
+	if w := draw(false); w != col.textWidth {
+		t.Fatalf("empty row width %d", w)
+	}
+	ui.SelectedAsm, ui.SelectedView = 0, ViewGoAsm
+	if w := draw(false); w != col.textWidth {
+		t.Fatalf("empty hint clipped the instruction to %d", w)
+	}
+	draw(true)
+	if w := draw(false); w != col.codeWidth {
+		t.Errorf("editor did not open, width %d", w)
+	}
+	ui.SelectedAsm = -1
+	if err := ui.Comments.Set(ui.asmCoord(ViewGoAsm, inst), "saved"); err != nil {
+		t.Fatal(err)
+	}
+	if w := draw(false); w != col.codeWidth {
+		t.Errorf("stored comment has no room, width %d", w)
+	}
+}

@@ -273,7 +273,8 @@ func (ui Style) resolveHover(gtx layout.Context, c codeColumns, mouseClicked boo
 		callTargetHovered := ui.Open != nil &&
 			ix.Call != "" &&
 			c.asm.Contains(mousePosition.X) &&
-			mousePosition.X <= float32(c.goCol.textLeft+c.goCol.codeWidth) &&
+			(mousePosition.X <= float32(c.goCol.textLeft+c.goCol.codeWidth) ||
+				ui.Comments.Get(ui.asmCoord(ViewGoAsm, *ix)) == "") &&
 			ui.callTargetHit(gtx, *ix, c.goCol.textLeft+ix.Indent*c.indentStep, mousePosition.X)
 		if callTargetHovered {
 			pointer.CursorPointer.Add(gtx.Ops)

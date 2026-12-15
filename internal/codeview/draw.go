@@ -158,21 +158,21 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 			}.Op())
 		}
 		indent := ix.Indent * c.indentStep
-		if ui.ShowGo {
-			sourceLine{
-				TopLeft:    image.Pt(c.goCol.textLeft+indent, i*lineHeight+int(ui.asm.Offset)),
-				Width:      max(c.goCol.codeWidth-indent, 0),
+		top := i*lineHeight + int(ui.asm.Offset)
+		if ui.ShowGo && ix.Text != "" {
+			line := sourceLine{
+				TopLeft:    image.Pt(c.goCol.textLeft+indent, top),
 				Text:       ix.Text,
 				Spans:      hl.asm[i],
 				TextHeight: ui.TextHeight,
 				Italic:     ix.Call != "",
 				Bold:       highlightAsmIndex == i || ui.SelectedAsm == i,
 				Color:      ui.Syntax.Plain,
-			}.Layout(ui.Theme.Theme, gtx)
-		}
-		if ui.ShowGo && ix.Text != "" {
-			ui.layoutRowComment(gtx, ui.asmCoord(ViewGoAsm, ix), ";", c.goCol, i*lineHeight+int(ui.asm.Offset), lineHeight,
-				ui.SelectedAsm == i && ui.SelectedView == ViewGoAsm)
+			}
+			line.Width = ui.layoutAsmComment(gtx, ViewGoAsm, i, c.goCol, line, lineHeight)
+			if line.Width > 0 {
+				line.Layout(ui.Theme.Theme, gtx)
+			}
 		}
 		if c.cost.Width() > 0 {
 			ui.layoutCost(gtx, c, i, i*lineHeight+int(ui.asm.Offset))
@@ -185,23 +185,23 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 				tip = t
 			}
 		}
-		if ui.ShowNative {
-			width := ui.layoutRowComment(gtx, ui.asmCoord(ViewNativeAsm, ix), ";", c.nativeCol, i*lineHeight+int(ui.asm.Offset), lineHeight,
-				ui.SelectedAsm == i && ui.SelectedView == ViewNativeAsm)
-			// Statements nest as the blocks do.
-			nativeIndent := 0
+		if ui.ShowNative && (ix.Text != "" || hl.nativeText[i] != "") {
+			left := c.nativeCol.textLeft
 			if ui.Code.Statements {
-				nativeIndent = indent
+				left += indent
 			}
-			sourceLine{
-				TopLeft:    image.Pt(c.nativeCol.textLeft+nativeIndent, i*lineHeight+int(ui.asm.Offset)),
-				Width:      max(width-nativeIndent, 0),
+			line := sourceLine{
+				TopLeft:    image.Pt(left, top),
 				Text:       hl.nativeText[i],
 				Spans:      hl.native[i],
 				TextHeight: ui.TextHeight,
 				Bold:       highlightAsmIndex == i || ui.SelectedAsm == i,
 				Color:      ui.Syntax.Plain,
-			}.Layout(ui.Theme.Theme, gtx)
+			}
+			line.Width = ui.layoutAsmComment(gtx, ViewNativeAsm, i, c.nativeCol, line, lineHeight)
+			if line.Width > 0 {
+				line.Layout(ui.Theme.Theme, gtx)
+			}
 		}
 	}
 

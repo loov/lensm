@@ -65,6 +65,30 @@ type commentEdit struct {
 // comment even if it is the same row in another function's code.
 func (e *CommentEditor) Reset() { e.reset = true }
 
+// Both assembly columns can use the full row until a comment or its
+// editor needs space. Keep an empty hint clear of long instructions.
+func (ui Style) layoutAsmComment(gtx layout.Context, view View, i int, col columnSplit, line sourceLine, height int) int {
+	coord := ui.asmCoord(view, ui.Insts[i])
+	selected := ui.SelectedAsm == i && ui.SelectedView == view
+	if selected && col.commentWidth > 0 && ui.Comments.Get(coord) == "" && (ui.CommentEditor == nil || !gtx.Focused(&ui.CommentEditor.Editor)) {
+		col.codeWidth = col.textWidth
+		if ui.CommentEditor != nil && ui.OnComment != nil {
+			end := line.TopLeft.X + glyphWidth(gtx, ui.Theme.Theme, line) + height/2
+			if end > col.commentLeft {
+				col.commentWidth -= end - col.commentLeft
+				col.commentLeft = end
+			}
+			if col.commentWidth < height*4 {
+				// Enter and double-click still need a focus target on this row.
+				event.Op(gtx.Ops, &ui.CommentEditor.Editor)
+				col.commentWidth = 0
+			}
+		}
+	}
+	width := ui.layoutRowComment(gtx, coord, ";", col, line.TopLeft.Y, height, selected)
+	return col.textLeft + width - line.TopLeft.X
+}
+
 // layoutRowComment draws the comment region of one row: the inline editor
 // when the row is selected, otherwise the stored comment if there is one.
 // It returns the width left for the row's text: the narrower codeWidth
