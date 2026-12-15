@@ -159,7 +159,9 @@ Divide cycles per iteration by the number of elements processed per pass.
 Run `make run/profile BENCH=BenchmarkAccumulators` to measure the same
 1,024 integers on the host.
 
-Use `make validate/loops` on an amd64 or arm64 host to compare predicted
+In an accumulator lesson, select your host architecture and click
+**Run benchmarks** to compile and run the bundled sums on your machine.
+Alternatively, use `make validate/loops` on amd64 or arm64 to compare predicted
 cycles per element with the median time per element over three runs.
 Set `CPU` to a Lensm model and `BENCHTIME` to a Go benchmark duration.
 Lensm analyzes the benchmark executable itself. Speedups compare each

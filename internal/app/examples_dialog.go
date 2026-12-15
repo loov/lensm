@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"image"
+	"runtime"
 	"time"
 
 	"gioui.org/io/key"
@@ -36,6 +37,10 @@ type exampleSheet struct {
 	pending  chan exampleResult
 	cancel   context.CancelFunc
 	err      error
+
+	measure   widget.Clickable
+	measuring chan string
+	report    string
 }
 
 type exampleResult struct {
@@ -50,6 +55,8 @@ func (s *exampleSheet) stop() {
 		s.pending = nil
 	}
 	s.err = nil
+	s.measuring = nil
+	s.report = ""
 }
 
 func (s *exampleSheet) show(gtx layout.Context) {
@@ -216,8 +223,50 @@ func (s *exampleSheet) layoutCode(gtx layout.Context, ui *FileUI) layout.Dimensi
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return loops.LayoutAccumulators(gtx, s.sums) }),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			if arch != runtime.GOARCH {
+				return layout.Dimensions{}
+			}
+			return s.layoutBenchmark(gtx, th, loops.CPU)
+		}),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			viewStyle.LoopTrace = loops.Trace
 			return viewStyle.Layout(gtx)
 		}))
+}
+
+func (s *exampleSheet) layoutBenchmark(gtx layout.Context, th *gui.Theme, cpu string) layout.Dimensions {
+	if s.measure.Clicked(gtx) && s.measuring == nil {
+		ctx, cancel := context.WithCancel(context.Background())
+		ch := make(chan string, 1)
+		s.measuring, s.cancel = ch, cancel
+		go func() {
+			report, err := benchmarkLoops(ctx, cpu, "200ms")
+			if err != nil {
+				ch <- err.Error()
+				return
+			}
+			ch <- report.String()
+		}()
+	}
+	if s.measuring != nil {
+		select {
+		case report := <-s.measuring:
+			s.stop()
+			s.report = report
+		default:
+			gtx.Execute(op.InvalidateCmd{At: gtx.Now.Add(100 * time.Millisecond)})
+			return th.Muted("Benchmarking one, two and four accumulators…", 0.9).Layout(gtx)
+		}
+	}
+	text := s.report
+	if text == "" {
+		text = "Compare all three loops on this machine. Speedups are relative to one accumulator."
+	}
+	return layout.Inset{Bottom: 6}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
+			layout.Rigid(gui.Button{Theme: th, Clickable: &s.measure, Text: "Run benchmarks"}.Layout),
+			layout.Rigid(layout.Spacer{Width: 10}.Layout),
+			layout.Flexed(1, th.Label(text, 0.88).Layout))
+	})
 }

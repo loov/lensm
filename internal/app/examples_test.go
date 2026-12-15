@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"image"
 	"strings"
 	"testing"
@@ -167,5 +168,22 @@ func testSumHover(t *testing.T, code *disasm.Code, names []string) {
 		if loops.Trace != nil {
 			t.Fatal("sum still traced after pointer left")
 		}
+	}
+}
+
+func TestExampleBenchmarkResult(t *testing.T) {
+	var s exampleSheet
+	ctx, cancel := context.WithCancel(t.Context())
+	s.cancel = cancel
+	s.measuring = make(chan string, 1)
+	s.measuring <- "timings"
+	gtx := layout.Context{Ops: new(op.Ops), Metric: unit.Metric{PxPerSp: 1, PxPerDp: 1}, Constraints: layout.Constraints{Max: image.Pt(720, 300)}}
+	s.layoutBenchmark(gtx, NewPreview().Theme, "")
+	if s.report != "timings" || s.measuring != nil || ctx.Err() == nil {
+		t.Fatal("did not consume result")
+	}
+	s.stop()
+	if s.report != "" {
+		t.Fatal("kept timings when switching architecture")
 	}
 }
