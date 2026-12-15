@@ -67,11 +67,7 @@ func TestShortSidebar(t *testing.T) {
 // that registers the key filters and the one that applies focus changes.
 func sidebarKeys(t *testing.T) (*FileUI, func(...key.Event)) {
 	t.Helper()
-	base := material.NewTheme()
-	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
-	ui := NewFileUI(&gui.Windows{}, base)
-	ui.settingsPath = ""
-	ui.Settings = DefaultAppSettings()
+	ui := NewPreview()
 	ui.ShowGoAsm.Value = true
 	ui.SetFile(navigationTestFile{[]disasm.Func{navigationTestFunc("a"), navigationTestFunc("b")}})
 	t.Cleanup(func() { ui.File.Close() })
@@ -198,11 +194,7 @@ func TestSortShortcuts(t *testing.T) {
 }
 
 func TestSidebarMoveAndEnter(t *testing.T) {
-	base := material.NewTheme()
-	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
-	ui := NewFileUI(&gui.Windows{}, base)
-	ui.settingsPath = ""
-	ui.Settings = DefaultAppSettings()
+	ui := NewPreview()
 	ui.ShowGoAsm.Value = true
 	ui.SetFile(navigationTestFile{[]disasm.Func{navigationTestFunc("a"), navigationTestFunc("b"), navigationTestFunc("c")}})
 	defer ui.File.Close()

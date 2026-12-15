@@ -109,12 +109,7 @@ func (f commentTestFunc) Load(disasm.Options) (*disasm.Code, error) {
 	return &disasm.Code{Name: f.Name(), Insts: []disasm.Inst{{PC: 1, Text: "RET"}}}, nil
 }
 func TestCommentDeleteBeforeTabSwitch(t *testing.T) {
-	base := material.NewTheme()
-	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
-	base.TextSize = 12
-	ui := NewFileUI(&gui.Windows{}, base)
-	ui.Settings = DefaultAppSettings()
-	ui.settingsPath = ""
+	ui := NewPreview()
 	ui.Config.Path = t.TempDir() + "/bin"
 	ui.ShowGoAsm.Value = true
 	ui.SetFile(navigationTestFile{[]disasm.Func{commentTestFunc("a"), commentTestFunc("b")}})

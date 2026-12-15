@@ -12,13 +12,10 @@ import (
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
-	"gioui.org/text"
 	"gioui.org/unit"
-	"gioui.org/widget/material"
 
 	"loov.dev/lensm/internal/codeview"
 	"loov.dev/lensm/internal/disasm"
-	"loov.dev/lensm/internal/gui"
 )
 
 func TestBuildExamples(t *testing.T) {
@@ -49,11 +46,7 @@ func TestBuildExamples(t *testing.T) {
 }
 
 func TestExampleSheet(t *testing.T) {
-	base := material.NewTheme()
-	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
-	ui := NewFileUI(&gui.Windows{}, base)
-	ui.settingsPath = ""
-	ui.applySettings(DefaultAppSettings())
+	ui := NewPreview()
 	ui.SetFile(navigationTestFile{[]disasm.Func{navigationTestFunc("original")}})
 	defer ui.File.Close()
 	original := ui.activeTab()
