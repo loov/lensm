@@ -69,7 +69,7 @@ func TestDependencyAnchors(t *testing.T) {
 		{"arm64", ViewNativeAsm, "V1", "D1", true},
 	} {
 		t.Run(tc.operand, func(t *testing.T) {
-			trace := dependencyTrace{view: tc.view, edges: []dependencyEdge{{from: 0, to: 1, name: tc.name}, {from: 0, to: 1, name: "ZF"}}}
+			trace := dependencyTrace{view: tc.view, edges: []dependencyEdge{{from: 0, to: 1, name: tc.name, mask: ^uint64(0)}, {from: 0, to: 1, name: "ZF"}}}
 			op, a, b := image.Rect(0, 0, 40, 16), image.Rect(50, 0, 70, 16), image.Rect(90, 0, 110, 16)
 			for i := range 2 {
 				capture := trace.capture(tc.arch, tc.view, i)
@@ -128,5 +128,26 @@ func TestDecodedDependencyAnchors(t *testing.T) {
 				t.Errorf("%v view %v: arrow attached to mnemonic: %+v", seq, view, e)
 			}
 		}
+	}
+}
+
+func TestByteDependencyAnchors(t *testing.T) {
+	// MOVQ BX, AX; MOVB CL, AL; CMPB AH, AL
+	code := &disasm.Code{Arch: "amd64"}
+	for _, b := range [][]byte{{0x48, 0x89, 0xd8}, {0x88, 0xc8}, {0x38, 0xe0}} {
+		code.Insts = append(code.Insts, disasm.Inst{Effects: disasm.DecodeEffects(code.Arch, b)})
+	}
+	ui := Style{UI: &UI{Code: code, keyboardRow: true, SelectedView: ViewGoAsm}, ShowDependencies: true}
+	trace := ui.dependencies(codeColumns{}, codeHover{asmIndex: 2}, 0, 3)
+	if len(trace.edges) != 2 {
+		t.Fatal(trace)
+	}
+	capture := trace.capture(code.Arch, ViewGoAsm, 2)
+	high, low := image.Rect(50, 0, 70, 16), image.Rect(90, 0, 110, 16)
+	capture("CMPB", image.Rect(0, 0, 40, 16))
+	capture("AH", high)
+	capture("AL", low)
+	if trace.edges[0].reader != high || trace.edges[1].reader != low {
+		t.Fatal(trace)
 	}
 }

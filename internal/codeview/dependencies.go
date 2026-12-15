@@ -25,6 +25,7 @@ type dependencyTrace struct {
 type dependencyEdge struct {
 	from, to       int
 	name           string
+	mask           uint64
 	writer, reader image.Rectangle
 }
 
@@ -46,7 +47,7 @@ func (ui Style) dependencies(c codeColumns, hover codeHover, first, last int) de
 	for i := row; i < last; i++ {
 		for _, in := range inputs[i] {
 			if in.From >= first && (i == row || in.From == row) {
-				trace.edges = append(trace.edges, dependencyEdge{from: in.From, to: i, name: in.Name})
+				trace.edges = append(trace.edges, dependencyEdge{from: in.From, to: i, name: in.Name, mask: in.Mask})
 			}
 		}
 	}
@@ -79,7 +80,8 @@ func (t dependencyTrace) capture(arch string, view View, row int) func(string, i
 			return
 		}
 		for _, word := range registerToken.FindAllStringIndex(text, -1) {
-			name := disasm.RegisterName(arch, text[word[0]:word[1]])
+			token := text[word[0]:word[1]]
+			name := disasm.RegisterName(arch, token)
 			if name == "" {
 				continue
 			}
@@ -88,7 +90,7 @@ func (t dependencyTrace) capture(arch string, view View, row int) func(string, i
 			box.Max.X = rect.Min.X + rect.Dx()*word[1]/len(text)
 			for j := range t.edges {
 				e := &t.edges[j]
-				if name != e.name {
+				if name != e.name || e.mask&disasm.RegisterByte(token) == 0 {
 					continue
 				}
 				// In a load like MOVQ (AX), AX the two occurrences have

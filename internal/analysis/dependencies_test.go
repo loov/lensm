@@ -9,6 +9,12 @@ import (
 	"loov.dev/lensm/internal/disasm"
 )
 
+const (
+	all = ^uint64(0)
+	xmm = 0xffff
+	ymm = 0xffffffff
+)
+
 func TestDependencies(t *testing.T) {
 	var insts []disasm.Inst
 	for _, b := range []string{
@@ -28,7 +34,7 @@ func TestDependencies(t *testing.T) {
 		insts = append(insts, disasm.Inst{Effects: disasm.DecodeEffects("amd64", []byte(b))})
 	}
 	insts[4].RefOffset = 3
-	want := [][]Dependency{nil, {{0, "RAX"}}, {{1, "RCX"}, {0, "RAX"}}, {{0, "RAX"}}, {{2, "CF"}}, nil, nil, nil, nil, nil, nil, nil}
+	want := [][]Dependency{nil, {{0, "RAX", all}}, {{1, "RCX", all}, {0, "RAX", all}}, {{0, "RAX", all}}, {{2, "CF", all}}, nil, nil, nil, nil, nil, nil, nil}
 	if got := Dependencies(insts); !reflect.DeepEqual(got, want) {
 		t.Fatalf("inputs %v, want %v", got, want)
 	}
@@ -38,7 +44,7 @@ func TestDataSymbolAndWideShift(t *testing.T) {
 	rows := decodedRows(t, "amd64", "488b3500000000", "48c1ee20", "0f92c0", "4889f1")
 	rows[0].Call = "pkg.data"
 	inputs := Dependencies(rows)
-	for i, want := range []Dependency{{0, "RSI"}, {1, "CF"}, {1, "RSI"}} {
+	for i, want := range []Dependency{{0, "RSI", all}, {1, "CF", all}, {1, "RSI", all}} {
 		if !slices.Contains(inputs[i+1], want) {
 			t.Fatalf("missing %v in %v", want, inputs)
 		}
@@ -100,15 +106,15 @@ func TestSIMDInputs(t *testing.T) {
 		ops  []string
 		want [][]Dependency
 	}{
-		{"byte comparison", []string{"f30f6f06", "f30f6f0f", "660f74c8", "660fd7c1"}, [][]Dependency{nil, nil, {{1, "X1"}, {0, "X0"}}, {{2, "X1"}}}},
-		{"packed add", []string{"0f1000", "0f58c1", "0f1101"}, [][]Dependency{nil, {{0, "X0"}}, {{1, "X0"}}}},
-		{"AVX2", []string{"c5fd6f00", "c5fdfec1", "c5fe7f01"}, [][]Dependency{nil, {{0, "X0"}}, {{1, "X0"}}}},
-		{"AVX512", []string{"62f1fe486f00", "62f17c4858c1", "62f1fe487f01"}, [][]Dependency{nil, {{0, "X0"}}, {{1, "X0"}}}},
-		{"mask producer", []string{"62f1fe486f00", "c5f892c8", "62f17c4958ca"}, [][]Dependency{nil, nil, {{1, "K1"}, {0, "X0"}}}},
-		{"unrelated integer", []string{"4889d8", "0f58c1", "0fb6c8"}, [][]Dependency{nil, nil, {{0, "RAX"}}}},
-		{"zero idiom", []string{"0f1000", "660fefc0", "660fd7c0"}, [][]Dependency{nil, nil, {{1, "X0"}}}},
-		{"zero upper", []string{"c5fc1000", "c5f877", "0f1101", "c5fc1101"}, [][]Dependency{nil, nil, {{0, "X0"}}, {{0, "X0"}, {1, "X0"}}}},
-		{"unknown shift count", []string{"4889d8", "48d3ea", "0fb6c8", "0f92c0"}, [][]Dependency{nil, nil, {{0, "RAX"}}, nil}},
+		{"byte comparison", []string{"f30f6f06", "f30f6f0f", "660f74c8", "660fd7c1"}, [][]Dependency{nil, nil, {{1, "X1", xmm}, {0, "X0", xmm}}, {{2, "X1", xmm}}}},
+		{"packed add", []string{"0f1000", "0f58c1", "0f1101"}, [][]Dependency{nil, {{0, "X0", xmm}}, {{1, "X0", xmm}}}},
+		{"AVX2", []string{"c5fd6f00", "c5fdfec1", "c5fe7f01"}, [][]Dependency{nil, {{0, "X0", ymm}}, {{1, "X0", ymm}}}},
+		{"AVX512", []string{"62f1fe486f00", "62f17c4858c1", "62f1fe487f01"}, [][]Dependency{nil, {{0, "X0", all}}, {{1, "X0", all}}}},
+		{"mask producer", []string{"62f1fe486f00", "c5f892c8", "62f17c4958ca"}, [][]Dependency{nil, nil, {{1, "K1", all}, {0, "X0", all}}}},
+		{"unrelated integer", []string{"4889d8", "0f58c1", "0fb6c8"}, [][]Dependency{nil, nil, {{0, "RAX", 1}}}},
+		{"zero idiom", []string{"0f1000", "660fefc0", "660fd7c0"}, [][]Dependency{nil, nil, {{1, "X0", xmm}}}},
+		{"zero upper", []string{"c5fc1000", "c5f877", "0f1101", "c5fc1101"}, [][]Dependency{nil, nil, {{0, "X0", xmm}}, {{0, "X0", xmm}, {1, "X0", ymm &^ xmm}}}},
+		{"unknown shift count", []string{"4889d8", "48d3ea", "0fb6c8", "0f92c0"}, [][]Dependency{nil, nil, {{0, "RAX", 1}}, nil}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := Dependencies(decodedRows(t, "amd64", tc.ops...)); !reflect.DeepEqual(got, tc.want) {
@@ -121,13 +127,13 @@ func TestSIMDInputs(t *testing.T) {
 func TestNEONDependencies(t *testing.T) {
 	// Load four replicated words, compare V1 with V0, store V0..V3.
 	rows := decodedRows(t, "arm64", "40e9604d", "238c206e", "20209f4c")
-	want := [][]Dependency{nil, {{0, "V1"}, {0, "V0"}}, {{0, "V0"}, {0, "V1"}, {0, "V2"}, {1, "V3"}}}
+	want := [][]Dependency{nil, {{0, "V1", xmm}, {0, "V0", xmm}}, {{0, "V0", xmm}, {0, "V1", xmm}, {0, "V2", xmm}, {1, "V3", xmm}}}
 	if got := Dependencies(rows); !reflect.DeepEqual(got, want) {
 		t.Fatalf("inputs %v, want %v", got, want)
 	}
 	// Load Q0, replace D[1], then read D[0] and D[1].
 	rows = decodedRows(t, "arm64", "2000c03d", "201c184e", "023c084e", "033c184e")
-	want = [][]Dependency{nil, nil, {{0, "V0"}}, {{1, "V0"}}}
+	want = [][]Dependency{nil, nil, {{0, "V0", 0xff}}, {{1, "V0", 0xff00}}}
 	if got := Dependencies(rows); !reflect.DeepEqual(got, want) {
 		t.Fatalf("lanes %v, want %v", got, want)
 	}

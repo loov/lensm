@@ -8,6 +8,7 @@ import (
 type Dependency struct {
 	From int
 	Name string
+	Mask uint64 // bytes supplied by this writer
 }
 
 // Dependencies returns the known inputs of each row within its basic
@@ -39,7 +40,7 @@ func Dependencies(insts []disasm.Inst) [][]Dependency {
 			wanted := e.ReadMask(name)
 			for _, w := range last[name] {
 				if w.mask&wanted != 0 {
-					inputs[i] = append(inputs[i], Dependency{w.row, name})
+					inputs[i] = append(inputs[i], Dependency{w.row, name, w.mask & wanted})
 				}
 			}
 		}

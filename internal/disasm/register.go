@@ -39,6 +39,18 @@ func RegisterName(arch, token string) string {
 	return name
 }
 
+// RegisterByte identifies explicit byte operands in instructions like
+// CMPB AH, AL. Go spells wider aliases alike, so leave those unrestricted.
+func RegisterByte(token string) uint64 {
+	switch strings.TrimPrefix(token, "%") {
+	case "AH", "BH", "CH", "DH":
+		return 2
+	case "AL", "BL", "CL", "DL":
+		return 1
+	}
+	return allBytes
+}
+
 // Go drops the width suffix on general registers. GNU uses XMM0
 // where Go and the decoder use X0.
 var x86Names = func() map[string]string {
