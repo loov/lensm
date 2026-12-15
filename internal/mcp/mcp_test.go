@@ -216,15 +216,15 @@ func TestMCPGetFunctionPages(t *testing.T) {
 	}
 
 	all := get(`{"name":"f"}`)
-	if all.AsmTotal != 3 || len(all.Asm) != 2 || all.Truncated {
-		t.Fatalf("want 2 rows of 3 without the spacer, got %+v", all)
+	if all.AsmTotal != 2 || len(all.Asm) != 2 || all.Truncated {
+		t.Fatalf("want two instructions without the spacer, got %+v", all)
 	}
 	if all.Asm[0].File != "" || all.Asm[1].File != "g.go" {
 		t.Errorf("file should only be set when it differs from f.go: %+v", all.Asm)
 	}
 
-	page := get(`{"name":"f","views":["native_asm"],"offset":2,"limit":1}`)
-	if len(page.Asm) != 1 || page.Asm[0].Native != "ret" || page.Asm[0].Go != "" || page.Truncated {
+	page := get(`{"name":"f","views":["native_asm"],"offset":1,"limit":1}`)
+	if page.AsmOffset != 1 || len(page.Asm) != 1 || page.Asm[0].Index != 2 || page.Asm[0].Native != "ret" || page.Asm[0].Go != "" || page.Truncated {
 		t.Fatalf("want only ret in native syntax, got %+v", page.Asm)
 	}
 

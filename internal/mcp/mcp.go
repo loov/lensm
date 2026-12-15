@@ -573,7 +573,7 @@ func mcpTools() []mcpTool {
 						string(comments.ViewNativeAsm),
 					}),
 				},
-				"offset": integerSchema("Index of the first instruction to return. Use asm_offset plus the page size to continue after a truncated response."),
+				"offset": integerSchema("Number of instructions to skip, excluding spacers. Continue at asm_offset plus the returned instruction count. Row indices and jump offsets include spacers."),
 				"limit":  integerSchema("Maximum instruction rows to return. Defaults to 500; 0 returns all."),
 			}, []string{"name"}),
 		},

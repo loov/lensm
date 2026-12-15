@@ -77,11 +77,10 @@ func BuildFunctionCodeDTO(binary string, code *disasm.Code, store *comments.Stor
 	}
 
 	dto := FunctionCodeDTO{
-		Binary:   comments.CleanPath(binary),
-		Name:     code.Name,
-		File:     code.File,
-		Arch:     code.Arch,
-		AsmTotal: len(code.Insts),
+		Binary: comments.CleanPath(binary),
+		Name:   code.Name,
+		File:   code.File,
+		Arch:   code.Arch,
 	}
 	if opts.Source {
 		for _, src := range code.Source {
@@ -106,20 +105,21 @@ func BuildFunctionCodeDTO(binary string, code *disasm.Code, store *comments.Stor
 		}
 	}
 
-	if !opts.GoAsm && !opts.NativeAsm {
-		return dto
-	}
-	from := min(max(opts.Offset, 0), len(code.Insts))
-	to := len(code.Insts)
-	if opts.Limit > 0 && from+opts.Limit < to {
-		to = from + opts.Limit
-		dto.Truncated = true
-	}
-	dto.AsmOffset = from
-	for i := from; i < to; i++ {
-		inst := code.Insts[i]
+	for i, inst := range code.Insts {
 		if inst.Text == "" && inst.NativeText == "" {
-			continue // a spacer row
+			continue
+		}
+		dto.AsmTotal++
+		if !opts.GoAsm && !opts.NativeAsm {
+			continue
+		}
+		if dto.AsmOffset < opts.Offset {
+			dto.AsmOffset++
+			continue
+		}
+		if opts.Limit > 0 && len(dto.Asm) >= opts.Limit {
+			dto.Truncated = true
+			continue
 		}
 		line := AsmLineDTO{
 			Index:     i,
