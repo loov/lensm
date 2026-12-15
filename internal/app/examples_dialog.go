@@ -31,6 +31,7 @@ type exampleSheet struct {
 	native   widget.Bool
 	code     codeview.UI
 	loops    sidebar.Loops
+	sums     []sidebar.Accumulator
 	listings [len(exampleTargets)][]*disasm.Code
 	pending  chan exampleResult
 	cancel   context.CancelFunc
@@ -184,6 +185,7 @@ func (s *exampleSheet) layoutCode(gtx layout.Context, ui *FileUI) layout.Dimensi
 	if s.code.Code != code {
 		s.code = codeview.UI{Code: code, SelectedAsm: -1}
 		s.code.ResetScroll()
+		s.sums = exampleSums(s.code.Analysis(), ui.Settings.cpuFor(&s.code), sumVariables[examples[s.list.Selected].name])
 	}
 	// Both syntaxes use the same instruction rows. Keep the range and
 	// move selection and keyboard focus to the visible column.
@@ -209,12 +211,11 @@ func (s *exampleSheet) layoutCode(gtx layout.Context, ui *FileUI) layout.Dimensi
 		Marks: disasm.AllMarks, SyncScroll: true,
 		CopyText: func(gtx layout.Context, text string) { ui.writeClipboardText(gtx, text, "Copied selection") },
 	}
-	names := sumVariables[examples[s.list.Selected].name]
-	if len(names) == 0 {
+	if len(s.sums) == 0 {
 		return viewStyle.Layout(gtx)
 	}
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return loops.LayoutAccumulators(gtx, names) }),
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions { return loops.LayoutAccumulators(gtx, s.sums) }),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			viewStyle.LoopTrace = loops.Trace
 			return viewStyle.Layout(gtx)

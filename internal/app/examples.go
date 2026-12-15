@@ -6,9 +6,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
 
+	"loov.dev/lensm/internal/analysis"
 	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/goobj"
+	"loov.dev/lensm/internal/sidebar"
 	"loov.dev/lensm/testdata"
 )
 
@@ -78,4 +83,41 @@ func buildExamples(ctx context.Context, arch string) ([]*disasm.Code, error) {
 		listings[i] = code
 	}
 	return listings, nil
+}
+
+// Match updates by source line once when opening an example. Register
+// allocation and instruction order can differ between architectures.
+func exampleSums(f *analysis.Function, cpu string, names []string) []sidebar.Accumulator {
+	if len(names) == 0 || len(f.Loops()) == 0 {
+		return nil
+	}
+	span := f.Loops()[0]
+	lines := strings.Split(string(testdata.ExampleSource), "\n")
+	sums := make([]sidebar.Accumulator, len(names))
+	for j, v := range f.LoopStats(cpu, span).Carried {
+		if v.Role != analysis.LoopAccumulator {
+			continue
+		}
+		ix := f.Code().Insts[span.From+v.Writer]
+		if ix.File != "main.go" || ix.Line <= 0 || ix.Line > len(lines) {
+			return nil
+		}
+		lhs, _, ok := strings.Cut(lines[ix.Line-1], "+=")
+		i := slices.Index(names, strings.TrimSpace(lhs))
+		if !ok || i < 0 || sums[i].Name != "" {
+			return nil
+		}
+		flow, total := "0", 0
+		for x := i + 1; x <= 8; x += len(names) {
+			total += x
+			flow += " → " + strconv.Itoa(total)
+		}
+		sums[i] = sidebar.Accumulator{Value: j, Name: names[i], Flow: flow}
+	}
+	for _, s := range sums {
+		if s.Name == "" {
+			return nil
+		}
+	}
+	return sums
 }

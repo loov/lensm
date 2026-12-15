@@ -133,10 +133,18 @@ func TestExampleSheet(t *testing.T) {
 func testSumHover(t *testing.T, code *disasm.Code, names []string) {
 	t.Helper()
 	loops := sidebar.LoopStyle{Loops: new(sidebar.Loops), Listing: sidebar.Listing{Code: &codeview.UI{Code: code}, Theme: NewPreview().Theme}}
+	sums := exampleSums(loops.Code.Analysis(), "", names)
+	if len(sums) != len(names) {
+		t.Fatalf("missing sums for %v", names)
+	}
+	want := map[int]string{1: "0 → 1 → 3 → 6 → 10 → 15 → 21 → 28 → 36", 2: "0 → 1 → 4 → 9 → 16", 4: "0 → 1 → 6"}
+	if sums[0].Flow != want[len(names)] {
+		t.Fatal(sums)
+	}
 	var router input.Router
 	draw := func() {
 		gtx := layout.Context{Source: router.Source(), Ops: new(op.Ops), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Constraints: layout.Constraints{Max: image.Pt(800, 320)}}
-		loops.LayoutAccumulators(gtx, names)
+		loops.LayoutAccumulators(gtx, sums)
 		router.Frame(gtx.Ops)
 	}
 	move := func(x float32) {
