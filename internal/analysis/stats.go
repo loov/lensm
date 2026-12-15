@@ -4,6 +4,7 @@ import "loov.dev/lensm/internal/disasm"
 
 type Stats struct {
 	Instructions int
+	Jumps        int
 	Marks        [len(disasm.Marks)]int
 }
 
@@ -17,6 +18,9 @@ func (f *Function) Stats() Stats {
 			continue
 		}
 		s.Instructions++
+		if inst.RefOffset != 0 {
+			s.Jumps++
+		}
 		marks := inst.CountedMarks()
 		for i, m := range disasm.Marks {
 			if marks&m != 0 {

@@ -429,8 +429,8 @@ func TestPinnedARM64CPU(t *testing.T) {
 		gtx := layout.Context{Ops: new(op.Ops), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Constraints: layout.Exact(image.Pt(500, 350))}
 		s.Layout(gtx, ui)
 		ui.Cost = "latency"
-		cell, ok := ui.cost(0)
-		if !ok || cell.value != tt.cycles || !s.pin.Value || !slices.ContainsFunc(s.rows, func(d detail) bool { return d.label == ui.CPU }) {
+		value, ok := ui.cost(0)
+		if !ok || value != tt.cycles || !s.pin.Value || !slices.ContainsFunc(s.rows, func(d detail) bool { return d.label == ui.CPU }) {
 			t.Errorf("%s: pinned instruction or latency did not update", ui.CPU)
 		}
 		ui.Cost = "uops"

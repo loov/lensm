@@ -35,12 +35,23 @@ func TestCostColumn(t *testing.T) {
 			t.Errorf("%s: missing data counted", cost)
 		}
 	}
+	ui.Cost = "latency"
+	ui.Marks = disasm.AllMarks
+	if n := testing.AllocsPerRun(30, func() { ui.columns(gtx) }); n != 0 {
+		t.Fatalf("warm columns: %g allocations", n)
+	}
+	ui.CPU = "unknown"
+	if ui.columns(gtx).cost.Width() > 0 {
+		t.Fatal("kept previous CPU scale")
+	}
+	ui.CPU = "SKL"
 	ui.Selection = TextSelection{View: ViewNativeAsm, Anchor: 0, Head: 2, Active: true}
 	if got := selectionSummary(ui.Analysis().Selection(ui.CPU, 0, 2)); got != "2 instructions · 5 B · 2 uops (SKL, 1/2 measured)" {
 		t.Errorf("summary = %q", got)
 	}
 	ui.Cost = "uops"
-	ui.UI = &UI{Code: &disasm.Code{Arch: "amd64", Insts: []disasm.Inst{{Text: "NOP", Mnemonic: "NOP", NativeText: "nop"}}}}
+	ui.columns(gtx)
+	ui.Code = &disasm.Code{Arch: "amd64", Insts: []disasm.Inst{{Text: "NOP", Mnemonic: "NOP", NativeText: "nop"}}}
 	if c := ui.columns(gtx); c.maxCost != 0 || c.cost.Width() == 0 {
 		t.Error("a measured zero disappeared")
 	}

@@ -26,6 +26,7 @@ import (
 type UI struct {
 	*disasm.Code
 	analysis *analysis.Function
+	scale    costScale
 
 	jumps jumpLayout
 	asm   scrollRegion
@@ -91,6 +92,7 @@ type highlightCache struct {
 	source [][][][]syntax.Span
 	// lineMarks counts the marks of the instructions of each source line.
 	lineMarks map[sourcePos]*lineMarks
+	widths    markWidths
 	// widest are the likely widest rows of the Go asm, native asm and
 	// source columns, by their characters, for sizing the columns.
 	widest [3]widestRow
@@ -177,6 +179,7 @@ func (hl *highlightCache) update(code *disasm.Code, palette syntax.Palette) {
 		}
 	}
 
+	hl.widths = markWidths{}
 	hl.lineMarks = map[sourcePos]*lineMarks{}
 	for _, ix := range code.Insts {
 		if ix.Marks == 0 {

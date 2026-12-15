@@ -395,20 +395,11 @@ func (ui *FileUI) layoutStatus(gtx layout.Context) layout.Dimensions {
 		left = append(left, th.StatusText(commandShortcut(menuSort)+"  Sort functions"))
 	}
 	if code := ui.activeCode(); code != nil && code.Code != nil {
-		instructions, jumps := 0, 0
-		for _, ix := range code.Code.Insts {
-			if ix.Text == "" {
-				continue
-			}
-			instructions++
-			if ix.RefOffset != 0 {
-				jumps++
-			}
-		}
+		stats := code.Analysis().Stats()
 		if code.Code.Arch != "" {
 			left = append(left, th.StatusText(code.Code.Arch))
 		}
-		left = append(left, th.StatusText(gui.Plural(instructions, "instruction")+" · "+gui.Plural(jumps, "jump")))
+		left = append(left, th.StatusText(gui.Plural(stats.Instructions, "instruction")+" · "+gui.Plural(stats.Jumps, "jump")))
 		if pos := selectedPosition(code); pos != "" {
 			right = append(right, th.StatusText(pos))
 		}

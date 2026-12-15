@@ -88,6 +88,7 @@ func TestSourceMarksLaneWidensForCounts(t *testing.T) {
 
 	// Twelve spills need room for a second digit.
 	one := c.markWidth(disasm.MarkSpill)
+	state.Code = &disasm.Code{Insts: []disasm.Inst{{Text: "RET"}}}
 	state.hl.lineMarks[sourcePos{"a.go", 3}] = &lineMarks{disasm.MarkSpill, markCounts{12, 0, 0, 0, 0}}
 	if two := style.columns(gtx).markWidth(disasm.MarkSpill); two <= one {
 		t.Errorf("spill cell is %d wide with twelve spills, %d with two", two, one)

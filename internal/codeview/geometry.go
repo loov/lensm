@@ -105,19 +105,15 @@ func (ui Style) columns(gtx layout.Context) codeColumns {
 	if ui.ShowSource {
 		gutterWidth = lineHeight * 8
 	}
+	metrics := ui.measureMarks()
 	perRow := 0
 	if showAsm {
-		perRow = ui.maxMarks()
+		perRow = metrics.perRow
 	}
 	var maxCost float64
 	var showCost bool
 	if showAsm && ui.Cost != "" {
-		for i := range ui.Code.Insts {
-			if v, ok := ui.cost(i); ok {
-				showCost = true
-				maxCost = max(maxCost, v.value)
-			}
-		}
+		maxCost, showCost = ui.measureCosts()
 	}
 	costWidth := lineHeight * 4
 	showMarks := perRow > 0
@@ -224,7 +220,7 @@ func (ui Style) columns(gtx layout.Context) codeColumns {
 	c.goCol = splitColumn(int(asm.Min)+pad/2, int(asm.Max), pad, minimumCommentWidth, 62)
 	c.nativeCol = splitColumn(int(native.Min), int(native.Max), pad, minimumCommentWidth, 62)
 	sourceRight := int(source.Max)
-	if slots, digits := ui.lineMarkKinds(); ui.ShowSource && slots != 0 {
+	if slots, digits := metrics.slots, metrics.digits; ui.ShowSource && slots != 0 {
 		c.sourceMarkSlots, c.sourceMarkDigits = slots, digits
 		w := 0
 		for _, m := range disasm.Marks {
@@ -267,35 +263,36 @@ func (ui Style) fitColumns(gtx layout.Context, widths *[3]int, shares [3]int, in
 	}
 }
 
-// maxMarks is the most shown marks on one instruction.
-func (ui Style) maxMarks() int {
-	most := 0
-	if ui.Marks == 0 {
-		return 0
-	}
-	for _, ix := range ui.Code.Insts {
-		if m := ix.Marks & ui.Marks; m != 0 {
-			most = max(most, bits.OnesCount8(uint8(m)))
-		}
-	}
-	return most
-}
-
-// markDigits counts digits per kind, in disasm.Marks order.
 type markDigits [len(disasm.Marks)]int
 
-// lineMarkKinds are the shown kinds found on any source line, and the
-// digits of the largest count above one of each.
-func (ui Style) lineMarkKinds() (kinds disasm.Mark, digits markDigits) {
+type markWidths struct {
+	shown  disasm.Mark
+	perRow int
+	slots  disasm.Mark
+	digits markDigits
+}
+
+func (ui Style) measureMarks() markWidths {
+	if ui.Marks == 0 {
+		return markWidths{}
+	}
+	if ui.hl.widths.shown == ui.Marks {
+		return ui.hl.widths
+	}
+	w := markWidths{shown: ui.Marks}
+	for _, ix := range ui.Insts {
+		w.perRow = max(w.perRow, bits.OnesCount8(uint8(ix.Marks&ui.Marks)))
+	}
 	for _, line := range ui.hl.lineMarks {
-		kinds |= line.marks
+		w.slots |= line.marks & ui.Marks
 		for i, n := range line.counts {
 			if n > 1 && ui.Marks&disasm.Marks[i] != 0 {
-				digits[i] = max(digits[i], len(strconv.Itoa(n)))
+				w.digits[i] = max(w.digits[i], len(strconv.Itoa(n)))
 			}
 		}
 	}
-	return kinds & ui.Marks, digits
+	ui.hl.widths = w
+	return w
 }
 
 // sourceMarksLeft is where the first cell of marks starts in the source

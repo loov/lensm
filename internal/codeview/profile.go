@@ -15,6 +15,8 @@ import (
 func (ui *UI) Analysis() *analysis.Function {
 	if ui.analysis == nil || ui.analysis.Code() != ui.Code {
 		ui.analysis = analysis.New(ui.Code)
+		ui.scale = costScale{}
+		ui.hl.widths = markWidths{}
 	}
 	return ui.analysis
 }
