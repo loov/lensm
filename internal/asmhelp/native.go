@@ -1,6 +1,7 @@
 package asmhelp
 
 import (
+	"strconv"
 	"strings"
 
 	"loov.dev/lensm/internal/asmref"
@@ -339,10 +340,51 @@ func parseNativeMemory(operand string) (base, address string, preIndex bool) {
 	parts := asmref.SplitOperands(inside)
 	base = strings.TrimSpace(parts[0])
 	address = base
-	if len(parts) > 1 {
+	if len(parts) == 3 {
+		index := armShift(strings.TrimSpace(parts[1]), strings.TrimSpace(parts[2]))
+		address = addNativeOffset(base, index)
+	} else if len(parts) > 1 {
 		address = addNativeOffset(base, strings.Join(parts[1:], ", "))
 	}
 	return base, address, preIndex
+}
+
+// A scaled index counts elements. Show the byte stride and keep any
+// extension before the scaling operation.
+func armShift(reg, modifier string) string {
+	fields := strings.Fields(strings.ToUpper(modifier))
+	if len(fields) == 0 || len(fields) > 2 {
+		return reg + ", " + modifier
+	}
+	index := reg
+	switch fields[0] {
+	case "LSL":
+		if len(fields) != 2 {
+			return reg + ", " + modifier
+		}
+	case "SXTW":
+		index = "int32(" + reg + ")"
+	case "UXTW":
+		index = "uint32(" + reg + ")"
+	case "SXTX":
+		index = "int64(" + reg + ")"
+	default:
+		return reg + " " + modifier
+	}
+	if len(fields) == 1 {
+		return index
+	}
+	n, err := strconv.ParseUint(strings.TrimPrefix(fields[1], "#"), 0, 6)
+	if err != nil {
+		return reg + " " + modifier
+	}
+	if n == 0 {
+		return index
+	}
+	if n > 4 {
+		return index + " << " + strconv.Itoa(int(n))
+	}
+	return index + " * " + strconv.Itoa(1<<n)
 }
 
 func addNativeOffset(base, offset string) string {
@@ -357,7 +399,11 @@ func explainNativeDestinationFirst(destination string, sources []string, operato
 	if len(sources) == 1 {
 		return destination + " := " + destination + " " + operator + " " + value(sources[0])
 	}
-	return destination + " := " + value(sources[0]) + " " + operator + " " + value(sources[1])
+	right := value(sources[1])
+	if len(sources) == 3 {
+		right = "(" + armShift(right, sources[2]) + ")"
+	}
+	return destination + " := " + value(sources[0]) + " " + operator + " " + right
 }
 
 // Go puts the update displacement before the base register in both modes.

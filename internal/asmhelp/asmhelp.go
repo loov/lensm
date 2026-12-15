@@ -491,7 +491,11 @@ func formatAddress(operand string) string {
 		terms = append(terms, base)
 	}
 	if index != "" {
-		index = strings.ReplaceAll(index, "*", " * ")
+		if reg, n, ok := strings.Cut(index, "<<"); ok {
+			index = armShift(reg, "LSL "+n)
+		} else {
+			index = strings.ReplaceAll(index, "*", " * ")
+		}
 		terms = append(terms, index)
 	}
 	if displacement != "" && displacement != "0" {

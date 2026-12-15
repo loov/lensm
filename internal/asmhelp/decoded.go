@@ -88,7 +88,7 @@ func ForDecoded(cpu, arch string, ix disasm.Inst, native bool) (Help, bool) {
 		default:
 			if op := operators[ix.Operation()]; op != "" && a[0].IsScalarRegister() {
 				if reg, shift, found := strings.Cut(y, ", "); found {
-					y = "(" + reg + " " + shift + ")"
+					y = "(" + armShift(reg, shift) + ")"
 				}
 				h.Explanation = dst + " := " + x + " " + op + " " + y
 			}

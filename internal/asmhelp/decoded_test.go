@@ -18,7 +18,7 @@ func TestDecodedHelpInBothSyntaxes(t *testing.T) {
 		{"amd64", "c5f058c2", "VADDPS", "VADDPS X2, X1, X0", "vaddps %xmm2,%xmm1,%xmm0", ""},
 		{"arm64", "fd7bc1a8", "LDP", "LDP.P 16(RSP), (R29, R30)", "ldp x29, x30, [sp], #16", "X29, X30 := pair(memory[SP]); SP := SP + 16"},
 		{"arm64", "fd7bbfa9", "STP", "STP.W (R29, R30), -16(RSP)", "stp x29, x30, [sp, #-16]!", "SP := SP - 16; memory[SP] := pair(X29, X30)"},
-		{"arm64", "200c028b", "ADD", "ADD R2<<3, R1, R0", "add x0, x1, x2, lsl #3", "X1 + (X2 LSL #3)"},
+		{"arm64", "200c028b", "ADD", "ADD R2<<3, R1, R0", "add x0, x1, x2, lsl #3", "X1 + (X2 * 8)"},
 	} {
 		t.Run(tc.op, func(t *testing.T) {
 			b, err := hex.DecodeString(tc.encoding)
@@ -51,6 +51,12 @@ func TestAddressAndBranchHelp(t *testing.T) {
 		arch, text, want string
 		native           bool
 	}{
+		{"arm64", "ldr d0, [x0,x2,lsl #3]", "d0 := memory[x0 + x2 * 8]", true},
+		{"arm64", "str x3, [x0,w2,sxtw #3]", "memory[x0 + int32(w2) * 8] := x3", true},
+		{"arm64", "ldr w3, [sp,w2,uxtw #2]", "w3 := memory[sp + uint32(w2) * 4]", true},
+		{"arm64", "ldr w3, [sp,w2,sxtw]", "w3 := memory[sp + int32(w2)]", true},
+		{"arm64", "MOVD (R0)(R2<<3), R3", "R3 := memory[R0 + R2 * 8]", false},
+		{"arm64", "add x0, x1, x2, lsl #20", "x0 := x1 + (x2 << 20)", true},
 		{"arm64", "MOVD.P 48(RSP), R30", "R30 := memory[RSP]; RSP := RSP + 48", false},
 		{"arm64", "MOVD.W R30, -48(RSP)", "RSP := RSP - 48; memory[RSP] := R30", false},
 		{"arm64", "MOVD 48(RSP), R30", "R30 := memory[RSP + 48]", false},
