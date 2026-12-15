@@ -106,11 +106,21 @@ func (ui *FileUI) finishPick(res pickerResult) {
 	case !res.ok:
 		return
 	case res.kind == pickProfile:
+		oldPath, oldSample, oldTime := ui.Config.ProfilePath, ui.Config.ProfileSample, ui.profileModTime
 		ui.Config.ProfilePath, ui.Config.ProfileSample = res.path, ""
 		ui.loadProfile()
+		if ui.profileError != nil && ui.Profile != nil && oldPath != res.path {
+			ui.Config.ProfilePath, ui.Config.ProfileSample, ui.profileModTime = oldPath, oldSample, oldTime
+			ui.saveSessionState()
+		}
 	case res.kind == pickBaseProfile:
+		oldPath, oldTime := ui.Config.BaseProfilePath, ui.baseModTime
 		ui.Config.BaseProfilePath = res.path
 		ui.loadBaseProfile()
+		if ui.baseError != nil && ui.BaseProfile != nil && oldPath != res.path {
+			ui.Config.BaseProfilePath, ui.baseModTime = oldPath, oldTime
+			ui.saveSessionState()
+		}
 	case res.kind == pickCompare:
 		ui.setCompare(res.path, res.file)
 	case res.kind == pickBinary:

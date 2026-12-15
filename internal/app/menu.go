@@ -210,7 +210,7 @@ func (ui *FileUI) runMenuItem(gtx layout.Context, item int) {
 		ui.Config.BaseProfilePath = ""
 		ui.loadBaseProfile()
 	case menuCloseProfile:
-		ui.Config.ProfilePath = ""
+		ui.Config.ProfilePath, ui.Config.BaseProfilePath, ui.Config.ProfileSample = "", "", ""
 		ui.loadProfile()
 	case menuReload:
 		ui.reload()
@@ -298,9 +298,9 @@ func (ui *FileUI) commandStates() map[int]menuState {
 		menuReload:           {false, ui.currentPath() != ""},
 		menuWatch:            {ui.Config.Watch, true},
 		menuOpenProfile:      {false, ui.File != nil},
-		menuCloseProfile:     {false, ui.Profile != nil},
+		menuCloseProfile:     {false, ui.Profile != nil || ui.Config.ProfilePath != ""},
 		menuBaseProfile:      {false, ui.Profile != nil},
-		menuCloseBaseProfile: {false, ui.BaseProfile != nil},
+		menuCloseBaseProfile: {false, ui.BaseProfile != nil || ui.Config.BaseProfilePath != ""},
 		menuPinBaseline:      {false, ui.File != nil && !ui.pickerOpen},
 		menuCompare:          {false, ui.File != nil},
 		menuStopCompare:      {false, ui.Compare.canStop()},

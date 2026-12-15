@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"os"
@@ -435,10 +436,10 @@ func (ui *FileUI) layoutMain(gtx layout.Context, colors gui.UIColors) layout.Dim
 	content := ui.withGraph(func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				if ui.LoadError != nil {
+				if err := cmp.Or(ui.LoadError, ui.profileError, ui.baseError); err != nil {
 					return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-							txt := ui.Theme.ErrorLabel(ui.LoadError.Error(), 1)
+							txt := ui.Theme.ErrorLabel(err.Error(), 1)
 							return layout.UniformInset(6).Layout(gtx, txt.Layout)
 						}),
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {

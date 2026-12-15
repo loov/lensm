@@ -1,0 +1,83 @@
+package app
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"gioui.org/layout"
+	"github.com/google/pprof/profile"
+
+	"loov.dev/lensm/internal/disasm"
+)
+
+func TestWatchProfileRecovery(t *testing.T) {
+	dir := t.TempDir()
+	path, base := filepath.Join(dir, "main.pprof"), filepath.Join(dir, "base.pprof")
+	ui := FileUI{Document: Document{loadedPath: filepath.Join(dir, "binary"), File: disasm.Share(navigationTestFile{[]disasm.Func{sameNameFunc(16)}})}}
+	defer ui.File.Close()
+	ui.Config.Watch = true
+	ui.Config.ProfilePath, ui.Config.BaseProfilePath = path, base
+	stamp := time.Now().Add(-time.Hour)
+	write := func(path, name string) {
+		t.Helper()
+		fn := &profile.Function{ID: 1, Name: name}
+		loc := &profile.Location{ID: 1, Address: 16, Line: []profile.Line{{Function: fn}}}
+		p := &profile.Profile{SampleType: []*profile.ValueType{{Type: "cpu", Unit: "nanoseconds"}}, Function: []*profile.Function{fn}, Location: []*profile.Location{loc}, Sample: []*profile.Sample{{Location: []*profile.Location{loc}, Value: []int64{100}}}}
+		f, err := os.Create(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := p.Write(f); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
+		stamp = stamp.Add(time.Second)
+		if err := os.Chtimes(path, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(path, "f")
+	write(base, "f")
+	ui.loadProfile()
+	old := ui.Profile
+	if old == nil || ui.BaseProfile == nil {
+		t.Fatal(ui.profileError, ui.baseError)
+	}
+	if err := os.WriteFile(path, []byte("partial"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ui.loadProfile()
+	if ui.Profile != old || ui.profileError == nil || ui.Config.ProfilePath != path || ui.profileChanged() {
+		t.Fatal("failed to retain stale data")
+	}
+	write(path, "mismatch")
+	if !ui.profileChanged() {
+		t.Fatal("missed changed file")
+	}
+	ui.loadProfile()
+	if ui.Profile != old || ui.profileError == nil {
+		t.Fatal("mismatch replaced valid data")
+	}
+	ui.Profile = nil
+	write(path, "f")
+	if !ui.profileChanged() {
+		t.Fatal("no retry after rebuild")
+	}
+	ui.loadProfile()
+	if ui.Profile == nil || ui.profileError != nil || ui.profileChanged() {
+		t.Fatal(ui.profileError)
+	}
+	ui.runMenuItem(layout.Context{}, menuCloseProfile)
+	s, _ := ui.Settings.session(ui.loadedPath)
+	if ui.Config.BaseProfilePath != "" || s.BaseProfile != "" || s.Profile != "" || ui.Profile != nil || ui.BaseProfile != nil {
+		t.Fatal(s)
+	}
+	ui.finishPick(pickerResult{kind: pickProfile, ok: true, path: base})
+	if ui.Profile == nil || ui.BaseProfile != nil {
+		t.Fatal("unexpected comparison after reopen")
+	}
+}

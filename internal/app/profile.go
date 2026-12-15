@@ -17,58 +17,74 @@ import (
 // the profile when there is none. Profiles are small enough to read
 // on the UI goroutine; move it to the loader if one is ever slow.
 func (ui *FileUI) loadProfile() {
-	ui.Profile, ui.BaseProfile, ui.ProfileFlat = nil, nil, nil
 	defer ui.saveSessionState()
+	ui.profileError = nil
 	if ui.Config.ProfilePath == "" || ui.File == nil {
+		ui.Profile, ui.BaseProfile, ui.ProfileFlat = nil, nil, nil
+		ui.baseError = nil
+		ui.profileModTime, ui.baseModTime = time.Time{}, time.Time{}
 		return
 	}
-	if info, err := os.Stat(ui.Config.ProfilePath); err == nil {
-		ui.profileModTime = info.ModTime()
-	}
+	ui.profileModTime = profileTime(ui.Config.ProfilePath)
 	prof, flat, err := analysis.LoadProfile(ui.File.Funcs(), ui.Config.ProfilePath, ui.Config.ProfileSample)
 	if err != nil {
-		ui.LoadError = fmt.Errorf("profile: %w", err)
-		ui.Config.ProfilePath = ""
+		ui.profileError = fmt.Errorf("profile: %w", err)
+		if ui.Profile != nil {
+			ui.profileError = fmt.Errorf("showing previous profile: %w", err)
+		}
 		return
+	}
+	if ui.Profile == nil || ui.Profile.Type != prof.Type {
+		ui.BaseProfile = nil
 	}
 	ui.Profile, ui.ProfileFlat = prof, flat
 	ui.loadBaseProfile()
 }
 
-// loadBaseProfile reads Config.BaseProfilePath, a profile to compare
-// the profile with, for the same value. It can come from another build,
-// so only its function names are read.
+// A comparison can come from another build. Only its names and sample
+// type have to match.
 func (ui *FileUI) loadBaseProfile() {
-	ui.BaseProfile = nil
+	defer ui.saveSessionState()
+	ui.baseError = nil
 	if ui.Config.BaseProfilePath == "" || ui.Profile == nil {
+		ui.BaseProfile = nil
+		ui.baseModTime = time.Time{}
 		return
 	}
+	ui.baseModTime = profileTime(ui.Config.BaseProfilePath)
 	base, err := pprof.Load(ui.Config.BaseProfilePath, ui.Profile.Type, nil, nil)
 	if err == nil && base.Type != ui.Profile.Type {
 		err = fmt.Errorf("it has no %s", ui.Profile.Type)
 	}
 	if err != nil {
-		ui.LoadError = fmt.Errorf("base profile: %w", err)
-		ui.Config.BaseProfilePath = ""
-		ui.saveSessionState()
+		ui.baseError = fmt.Errorf("base profile: %w", err)
+		if ui.BaseProfile != nil {
+			ui.baseError = fmt.Errorf("showing previous base profile: %w", err)
+		}
 		return
 	}
 	ui.BaseProfile = base
-	ui.saveSessionState()
 }
 
-// profileChanged reports whether, while watching, the profile file
-// changed and has been left alone for a moment, so it isn't read while
-// it is still being written.
+func profileTime(path string) time.Time {
+	if path != "" {
+		if info, err := os.Stat(path); err == nil {
+			return info.ModTime()
+		}
+	}
+	return time.Time{}
+}
+
+// Remember failed attempts too. Retry when the next write settles.
 func (ui *FileUI) profileChanged() bool {
-	if !ui.Config.Watch || ui.Profile == nil {
+	if !ui.Config.Watch || ui.File == nil || ui.Config.ProfilePath == "" {
 		return false
 	}
-	info, err := os.Stat(ui.Config.ProfilePath)
-	if err != nil {
-		return false
+	changed := func(path string, last time.Time) bool {
+		now := profileTime(path)
+		return !now.Equal(last) && time.Since(now) > 500*time.Millisecond
 	}
-	return !info.ModTime().Equal(ui.profileModTime) && time.Since(info.ModTime()) > 500*time.Millisecond
+	return changed(ui.Config.ProfilePath, ui.profileModTime) || ui.profileError == nil && ui.Profile != nil && changed(ui.Config.BaseProfilePath, ui.baseModTime)
 }
 
 // layoutProfileStatus names the loaded profile in the status bar; a
@@ -77,8 +93,13 @@ func (ui *FileUI) layoutProfileStatus(gtx layout.Context) layout.Dimensions {
 	th := ui.Theme
 	prof := ui.Profile
 	if i, ok := ui.ProfileMenu.Update(gtx); ok && i < len(prof.Types) && prof.Types[i] != prof.Type {
+		old := ui.Config.ProfileSample
 		ui.Config.ProfileSample = prof.Types[i]
 		ui.loadProfile()
+		if ui.profileError != nil {
+			ui.Config.ProfileSample = old
+			ui.saveSessionState()
+		}
 		if ui.Profile == nil {
 			return layout.Dimensions{}
 		}

@@ -12,15 +12,16 @@ import (
 // Document owns the successfully opened file and everything derived
 // from it. The window and MCP each hold a reference to File.
 type Document struct {
-	loadedPath           string
-	loadedInfo           os.FileInfo
-	loadedTimes          map[string]time.Time
-	File                 *disasm.Shared
-	Comments             *comments.Store
-	Index                *disasm.Index
-	Profile, BaseProfile *pprof.Profile
-	ProfileFlat          []int64 // in File.Funcs order
-	profileModTime       time.Time
+	loadedPath                  string
+	loadedInfo                  os.FileInfo
+	loadedTimes                 map[string]time.Time
+	File                        *disasm.Shared
+	Comments                    *comments.Store
+	Index                       *disasm.Index
+	Profile, BaseProfile        *pprof.Profile
+	ProfileFlat                 []int64 // in File.Funcs order
+	profileModTime, baseModTime time.Time
+	profileError, baseError     error
 }
 
 func (d *Document) close() {
