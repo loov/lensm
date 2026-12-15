@@ -41,6 +41,8 @@ func SupportsEffects(arch string) bool {
 type Effects struct {
 	// Zero means equal inputs cancel without a data dependency.
 	Zero bool
+	// Implicit inputs precede explicit operands in dependency order.
+	implicit, implicitHigh Register
 	// Address describes the explicit memory operand, including LEA.
 	Address *Address
 	// Partial explains which inputs or outputs depend on runtime values.
@@ -252,6 +254,7 @@ func x86Effects(in x86.Inst) *Effects {
 		e.Undefined = Registers(CF, OF, SF, AF, PF)
 		e.Partial = "The destination is undefined for a zero source."
 	case "CMPXCHG":
+		e.implicit = acc
 		write, flags = true, true
 		src, _ := in.Args[1].(x86.Reg)
 		_, bits := x86Reg(src, in.Mode)
@@ -273,6 +276,7 @@ func x86Effects(in x86.Inst) *Effects {
 			e.Writes = Registers(CF, OF)
 		}
 		if in.Args[1] == nil {
+			e.implicit = acc
 			r, _ := in.Args[0].(x86.Reg)
 			_, bits := x86Reg(r, in.Mode)
 			if bits == 0 {
@@ -290,6 +294,7 @@ func x86Effects(in x86.Inst) *Effects {
 					dest = AllBytes
 				}
 				e.touch(acc, lowBytes(bits), dest)
+				e.implicitHigh = high
 				e.touch(high, when(div, lowBytes(bits)), dest)
 			}
 		} else {
@@ -299,6 +304,7 @@ func x86Effects(in x86.Inst) *Effects {
 		e.touch(acc, lowBytes(in.DataSize), 0)
 		e.access(high, false, true)
 	case "CALL", "RET", "PUSH", "POP":
+		e.implicit = stack
 		e.access(stack, true, true)
 		e.Load = op == "POP" || op == "RET"
 		e.Store = !e.Load

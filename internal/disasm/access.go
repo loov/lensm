@@ -180,7 +180,7 @@ func (e *Effects) ordered(set RegisterSet, write bool, yield func(Register) bool
 	}
 	// Arithmetic instructions list the result flags before carry.
 	if write && set.Has(ZF) {
-		for _, r := range [...]Register{ZF, SF, PF, OF, AF, CF} {
+		for _, r := range [...]Register{e.implicit, ZF, SF, PF, OF, AF, CF} {
 			if !emit(r) {
 				return
 			}
@@ -194,13 +194,16 @@ func (e *Effects) ordered(set RegisterSet, write bool, yield func(Register) bool
 			return
 		}
 	}
-	if e.Flow == FlowCall && (!emit(RSP) || !emit(ESP)) {
+	if e.implicit != NoRegister && (!emit(e.implicit) || !emit(e.implicitHigh)) {
 		return
 	}
 	for i := range e.Operands {
 		op := &e.Operands[i]
 		if op.Kind == OperandMemory && e.Address != nil {
 			a := e.Address
+			if a.PostIndex && !emit(a.Index) {
+				return
+			}
 			if !emit(a.Base) || !emit(a.Index) || !emit(a.Segment) {
 				return
 			}

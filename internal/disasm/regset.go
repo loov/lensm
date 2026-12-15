@@ -12,9 +12,9 @@ type Register uint8
 const (
 	NoRegister Register = iota
 	CF
-	OF
 	ZF
 	SF
+	OF
 	PF
 	AF
 	NZCV
@@ -58,7 +58,7 @@ const (
 // Keep the register banks in decoder order.
 var registerNames = func() [RegisterCount]string {
 	names := [RegisterCount]string{
-		"", "CF", "OF", "ZF", "SF", "PF", "AF", "NZCV",
+		"", "CF", "ZF", "SF", "OF", "PF", "AF", "NZCV",
 		"RAX", "RCX", "RDX", "RBX", "RSP", "RBP", "RSI", "RDI",
 		"R8", "R9", "R10", "R11", "R12", "R13", "R14", "R15",
 		"EAX", "ECX", "EDX", "EBX", "ESP", "EBP", "ESI", "EDI",
