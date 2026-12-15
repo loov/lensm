@@ -69,7 +69,7 @@ func (file *File) scan(fn *Func, decoder *disasm.IndexDecoder) (calls []disasm.F
 		} else {
 			call = callName(file.bin, fn, in)
 			var effects *disasm.Effects
-			if stack[i].Regs > 0 {
+			if stack[i].Regs > 0 && !plainMove(in.Op) {
 				effects = decodeEffects(fn, raw, in)
 			}
 			marks := instMarks(stack[i], in, call, effects)
@@ -92,4 +92,16 @@ func (file *File) scan(fn *Func, decoder *disasm.IndexDecoder) (calls []disasm.F
 		calls = append(calls, target)
 	}
 	return calls, stats, true
+}
+
+// For ordinary moves the stack scan already has the direction from
+// Go operand order. Only more complex accesses need full effects.
+func plainMove(op string) bool {
+	switch op {
+	case "MOV", "MOVSX", "MOVSXD", "MOVZX", "MOVSS", "MOVSD_XMM", "MOVUPS", "MOVAPS",
+		"LDR", "LDRB", "LDRH", "LDRSB", "LDRSH", "LDRSW", "LDUR", "LDP",
+		"STR", "STRB", "STRH", "STUR", "STURB", "STURH", "STP":
+		return true
+	}
+	return false
 }

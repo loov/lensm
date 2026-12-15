@@ -24,6 +24,7 @@ func (d *IndexDecoder) Decode(bin *objfile.Binary, fn *objfile.Func) ([]objfile.
 		defer armDecodeMu.Unlock()
 	}
 	d.rows = d.rows[:0]
+	var armStack armStackRegs
 	var ref uint64
 	resolve := func(addr uint64) (string, uint64) {
 		if ref == 0 && bin.Contains(addr) {
@@ -31,7 +32,7 @@ func (d *IndexDecoder) Decode(bin *objfile.Binary, fn *objfile.Func) ([]objfile.
 		}
 		return bin.Lookup(addr)
 	}
-	// Once a register can hold a stack address, keep subsequent writes
+	// Once an x86 register can hold a stack address, keep subsequent writes
 	// for StackAccesses to track the alias until a call clears it.
 	aliases := false
 	mode := 64
@@ -48,7 +49,7 @@ func (d *IndexDecoder) Decode(bin *objfile.Binary, fn *objfile.Func) ([]objfile.
 			if err != nil || in.Op == 0 {
 				continue
 			}
-			if !aliases && !armIndexRow(in, &aliases) {
+			if !armStack.keep(in) {
 				continue
 			}
 			row.Len, row.Op = 4, in.Op.String()
@@ -77,30 +78,45 @@ func (d *IndexDecoder) Decode(bin *objfile.Binary, fn *objfile.Func) ([]objfile.
 	return d.rows, nil
 }
 
-func armIndexRow(in arm.Inst, aliases *bool) bool {
+// ARM64 prologues often copy SP into the frame pointer. Keep rows
+// touching possible aliases and let StackAccesses decide when they die.
+// W and X register numbers share the same low five bits.
+type armStackRegs uint32
+
+func (regs armStackRegs) has(r arm.Reg) bool { return regs&(1<<(r&31)) != 0 }
+
+func (regs *armStackRegs) keep(in arm.Inst) bool {
 	switch in.Op {
 	case arm.BL, arm.B:
 		return true
 	case arm.ADD, arm.SUB, arm.MOV:
-		if isSP(in.Args[1]) && !isSP(in.Args[0]) {
-			*aliases = true
+		if src, ok := in.Args[1].(arm.RegSP); ok && src&31 == 31 {
+			switch dst := in.Args[0].(type) {
+			case arm.RegSP:
+				*regs |= 1 << (dst & 31)
+			case arm.Reg:
+				*regs |= 1 << (dst & 31)
+			}
 			return true
 		}
 	}
 	for _, a := range in.Args {
-		if a == nil {
-			break
-		}
-		if mem, ok := a.(arm.MemImmediate); ok && isSP(mem.Base) {
-			return true
+		switch v := a.(type) {
+		case nil:
+			return false
+		case arm.Reg:
+			if v <= arm.XZR && regs.has(v) {
+				return true
+			}
+		case arm.RegSP:
+			if regs.has(arm.Reg(v)) {
+				return true
+			}
+		case arm.MemImmediate:
+			return v.Base&31 == 31 || regs.has(arm.Reg(v.Base))
 		}
 	}
 	return false
-}
-
-func isSP(arg arm.Arg) bool {
-	r, ok := arg.(arm.RegSP)
-	return ok && (arm.Reg(r) == arm.SP || arm.Reg(r) == arm.WSP)
 }
 
 func x86IndexRow(in x86.Inst, aliases *bool) bool {
