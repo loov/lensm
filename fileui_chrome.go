@@ -33,7 +33,6 @@ const (
 	panelMarks
 	panelCallers
 	panelLoops
-	panelSummary
 	panelObservations
 	panelGraph
 	panelInspector
@@ -364,7 +363,6 @@ func (ui *FileUI) layoutStrip(gtx layout.Context) layout.Dimensions {
 		Top: []layout.Widget{
 			// Find or revisit a function.
 			tool(panelFunctions, FunctionsIcon, "Functions"),
-			tool(panelSummary, SummaryIcon, "Function summary"),
 			tool(panelHistory, HistoryIcon, "History"),
 			tool(panelComments, CommentsIcon, "Comments"),
 
@@ -405,12 +403,10 @@ func (ui *FileUI) layoutPanel(gtx layout.Context) layout.Dimensions {
 		return ui.layoutLoopsPanel(gtx)
 	case panelObservations:
 		return ui.layoutObservations(gtx)
-	case panelSummary:
-		return ui.layoutSummaryPanel(gtx)
 	case panelCallers:
 		return ui.layoutCallersPanel(gtx)
 	}
-	return ui.Funcs.Layout(ui.Theme, gtx)
+	return ui.layoutFunctionsPanel(gtx)
 }
 
 // layoutCrumbs shows where the active function lives: its source file,

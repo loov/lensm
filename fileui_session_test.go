@@ -86,8 +86,8 @@ func TestReloadAfterFailedOpenUsesVisibleFile(t *testing.T) {
 	}
 }
 
-func TestSummaryBeforeFirstLoad(t *testing.T) {
-	ui := FileUI{Theme: gui.NewTheme(material.NewTheme(), false), Panel: panelSummary}
+func TestFunctionSortBeforeFirstLoad(t *testing.T) {
+	ui := FileUI{Theme: gui.NewTheme(material.NewTheme(), false), Funcs: gui.NewFilterList[disasm.Func](), funcSortKey: sortSize}
 	gtx := layout.Context{Ops: new(op.Ops), Constraints: layout.Exact(image.Pt(240, 600))}
 	ui.layoutPanel(gtx)
 }

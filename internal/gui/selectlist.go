@@ -181,6 +181,10 @@ func (list *SelectList) Layout(th *Theme, gtx layout.Context, length int, elemen
 // NameListItem draws a qualified name with its package path dimmed,
 // reacting to hover and selection.
 func NameListItem(th *Theme, state *SelectList, item func(int) string) layout.ListElement {
+	return nameListItem(th, state, item, nil)
+}
+
+func nameListItem(th *Theme, state *SelectList, item, value func(int) string) layout.ListElement {
 	return func(gtx layout.Context, index int) layout.Dimensions {
 		defer clip.Rect{Max: gtx.Constraints.Max}.Push(gtx.Ops).Pop()
 
@@ -205,20 +209,35 @@ func NameListItem(th *Theme, state *SelectList, item func(int) string) layout.Li
 		return layout.Inset{Left: 16, Right: 16}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 			return Start(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
+					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+						return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
+							layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+								if pkg == "" {
+									return layout.Dimensions{}
+								}
+								gtx.Constraints.Max.X = max(gtx.Constraints.Max.X-gtx.Metric.Dp(64), 0)
+								label := th.Label(pkg, 0.92)
+								label.Color, label.MaxLines = muted, 1
+								return label.Layout(gtx)
+							}),
+							layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+								label := th.Label(name, 0.92)
+								label.Color, label.MaxLines = fg, 1
+								return label.Layout(gtx)
+							}),
+						)
+					}),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-						if pkg == "" {
+						if value == nil {
 							return layout.Dimensions{}
 						}
-						label := th.Label(pkg, 0.92)
-						label.Color = muted
-						label.MaxLines = 1
-						return label.Layout(gtx)
-					}),
-					layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-						label := th.Label(name, 0.92)
-						label.Color = fg
-						label.MaxLines = 1
-						return label.Layout(gtx)
+						v := value(index)
+						if v == "" {
+							return layout.Dimensions{}
+						}
+						label := th.Label(v, 0.88)
+						label.Color, label.MaxLines = fg, 1
+						return layout.Inset{Left: 6}.Layout(gtx, label.Layout)
 					}),
 				)
 			})

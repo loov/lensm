@@ -28,6 +28,13 @@ type FilterList[T FilterListItem] struct {
 	FilterError string
 	Filtered    []T
 
+	// Keep matches in file order so changing the sort also works
+	// while an invalid regexp leaves the last results on screen.
+	matches        []bool
+	order, indices []int
+	// Value supplies a right-aligned label by original item index.
+	Value func(int) string
+
 	SelectedItem T
 
 	List SelectList
@@ -64,6 +71,8 @@ func (ui *FilterList[T]) SetItems(all []T) {
 	ui.All = all
 	// An invalid regexp keeps the last results only within the same file.
 	ui.Filtered = nil
+	ui.indices, ui.order = nil, nil
+	ui.matches = make([]bool, len(all))
 	var zero T
 	ui.SelectedItem = zero
 	ui.lower = make([]string, len(all))
@@ -84,8 +93,6 @@ func (ui *FilterList[T]) SetFilter(filter string) {
 
 // updateFiltered updates the filtered list from the unfiltered content.
 func (ui *FilterList[T]) updateFiltered() {
-	defer ui.SelectItem(ui.SelectedItem)
-
 	filter := ui.Filter.Text()
 	ui.FilterError = ""
 	// Most filters are plain text. A substring search over names
@@ -93,27 +100,51 @@ func (ui *FilterList[T]) updateFiltered() {
 	// 60 ms per keystroke on a binary with 66k functions.
 	if regexp.QuoteMeta(filter) == filter {
 		filter = strings.ToLower(filter)
-		ui.Filtered = ui.Filtered[:0]
+		for i, name := range ui.lower {
+			ui.matches[i] = strings.Contains(name, filter)
+		}
+	} else {
+		rx, err := regexp.Compile("(?i)" + filter)
+		if err != nil {
+			ui.FilterError = err.Error()
+			return
+		}
 		for i, item := range ui.All {
-			if strings.Contains(ui.lower[i], filter) {
-				ui.Filtered = append(ui.Filtered, item)
-			}
+			ui.matches[i] = rx.MatchString(item.Name())
 		}
-		return
 	}
+	ui.refresh()
+}
 
-	rx, err := regexp.Compile("(?i)" + filter)
-	if err != nil {
-		ui.FilterError = err.Error()
-		return
-	}
+// SetOrder displays a permutation of All, or the original order for nil.
+func (ui *FilterList[T]) SetOrder(order []int) {
+	ui.order = order
+	ui.List.Position = layout.Position{}
+	ui.List.Hovered = -1
+	ui.refresh()
+}
 
+func (ui *FilterList[T]) refresh() {
 	ui.Filtered = ui.Filtered[:0]
-	for _, item := range ui.All {
-		if rx.MatchString(item.Name()) {
-			ui.Filtered = append(ui.Filtered, item)
+	ui.indices = ui.indices[:0]
+	for i := range ui.All {
+		if ui.order != nil {
+			i = ui.order[i]
+		}
+		if ui.matches[i] {
+			ui.indices = append(ui.indices, i)
+			ui.Filtered = append(ui.Filtered, ui.All[i])
 		}
 	}
+	ui.SelectItem(ui.SelectedItem)
+}
+
+// SelectedIndex returns the original index of the selected result.
+func (ui *FilterList[T]) SelectedIndex() int {
+	if i := ui.List.Selected; i >= 0 && i < len(ui.indices) {
+		return ui.indices[i]
+	}
+	return -1
 }
 
 // Layout draws the list.
@@ -169,8 +200,13 @@ func (ui *FilterList[T]) Layout(th *Theme, gtx layout.Context) layout.Dimensions
 		}),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			return ui.List.Layout(th, gtx, len(ui.Filtered),
-				NameListItem(th, &ui.List, func(index int) string {
+				nameListItem(th, &ui.List, func(index int) string {
 					return ui.Filtered[index].Name()
+				}, func(index int) string {
+					if ui.Value == nil {
+						return ""
+					}
+					return ui.Value(ui.indices[index])
 				}))
 		}),
 	)

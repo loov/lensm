@@ -99,12 +99,15 @@ func TestRender(t *testing.T) {
 	ui.applySettings(st)
 	ui.ShowDependencies = *renderDeps
 
-	panels := map[string]int{"inspector": panelInspector, "loops": panelLoops, "observations": panelObservations, "functions": panelFunctions, "comments": panelComments, "history": panelHistory, "diagnostics": panelMarks, "callers": panelCallers, "summary": panelSummary, "graph": panelGraph}
+	panels := map[string]int{"inspector": panelInspector, "loops": panelLoops, "observations": panelObservations, "functions": panelFunctions, "comments": panelComments, "history": panelHistory, "diagnostics": panelMarks, "callers": panelCallers, "summary": panelFunctions, "graph": panelGraph}
 	panel, ok := panels[*renderPanel]
 	if !ok {
 		t.Fatalf("unknown -render.panel %q", *renderPanel)
 	}
 	ui.Panel = panel
+	if *renderPanel == "summary" {
+		ui.funcSortKey = sortSize
+	}
 
 	ui.Config = FileUIConfig{Path: *renderPath, Context: 3, ProfilePath: *renderProfile, BaseProfilePath: *renderBaseProfile}
 	if *renderPath != "" {

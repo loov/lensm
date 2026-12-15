@@ -93,92 +93,139 @@ func (ui *FileUI) layoutCallersPanel(gtx layout.Context) layout.Dimensions {
 	})
 }
 
-// summaryKeys name what the summary panel sorts by: size, the marks
-// in disasm.Marks order, and with a profile its samples.
-func (ui *FileUI) summaryKeys() []string {
-	keys := append([]string{"Size"}, markTitles[:]...)
-	if ui.ProfileFlat != nil {
+const (
+	sortName = iota
+	sortSize
+	sortFirstMark
+	sortProfile = sortFirstMark + len(markTitles)
+)
+
+// functionOrder identifies the data behind the current sort. The
+// asynchronous index and the profile can change independently.
+type functionOrder struct {
+	key     int
+	index   *disasm.Index
+	profile *pprof.Profile
+}
+
+func (ui *FileUI) functionSortKeys() []string {
+	keys := append([]string{"Name", "Size"}, markTitles[:]...)
+	if ui.Profile != nil {
 		keys = append(keys, "Profile")
 	}
 	return keys
 }
 
-// summaryValue is the stat of function i that key sorts by.
-func (ui *FileUI) summaryValue(i, key int) uint64 {
+func (ui *FileUI) sortFunctions() {
+	order := functionOrder{key: ui.funcSortKey}
+	switch order.key {
+	case sortName:
+	case sortProfile:
+		order.profile = ui.Profile
+		if order.profile == nil {
+			order.key = sortName
+		}
+	default:
+		order.index = ui.Index
+		if order.index == nil {
+			order.key = sortName
+		}
+	}
+	if ui.funcOrder == order {
+		return
+	}
+	ui.funcOrder = order
+	ui.Funcs.Value = nil
+	if order.key == sortName {
+		ui.Funcs.SetOrder(nil)
+		return
+	}
+
+	// Sort file indices once, then apply the search to that order.
+	// Keep zeroes so every function stays reachable.
+	indices := make([]int, len(ui.Funcs.All))
+	for i := range indices {
+		indices[i] = i
+	}
+	var compare func(a, b int) int
+	switch order.key {
+	case sortProfile:
+		compare = func(a, b int) int { return cmp.Compare(ui.ProfileFlat[b], ui.ProfileFlat[a]) }
+		ui.Funcs.Value = func(i int) string {
+			if ui.ProfileFlat[i] == 0 {
+				return "0%"
+			}
+			return pprof.Percent(ui.ProfileFlat[i], ui.Profile.Total)
+		}
+	case sortSize:
+		compare = func(a, b int) int { return cmp.Compare(ui.Index.Stats[b].Size, ui.Index.Stats[a].Size) }
+		ui.Funcs.Value = func(i int) string { return fmt.Sprintf("%d B", ui.Index.Stats[i].Size) }
+	default:
+		m := order.key - sortFirstMark
+		compare = func(a, b int) int { return cmp.Compare(ui.Index.Stats[b].Marks[m], ui.Index.Stats[a].Marks[m]) }
+		ui.Funcs.Value = func(i int) string { return fmt.Sprint(ui.Index.Stats[i].Marks[m]) }
+	}
+	slices.SortStableFunc(indices, compare)
+	ui.Funcs.SetOrder(indices)
+}
+
+func (ui *FileUI) functionSummary(i int) string {
 	s := ui.Index.Stats[i]
-	switch {
-	case key == 0:
-		return s.Size
-	case key <= len(s.Marks):
-		return uint64(s.Marks[key-1])
-	case ui.ProfileFlat != nil:
-		return uint64(ui.ProfileFlat[i])
+	detail := fmt.Sprintf("%d B", s.Size)
+	for m, n := range s.Marks {
+		if n > 0 {
+			detail += fmt.Sprintf("  %d %s", n, disasm.Marks[m])
+		}
 	}
-	return 0
+	if ui.Profile != nil && ui.ProfileFlat[i] > 0 {
+		detail += "  " + percentOf(ui.ProfileFlat[i], ui.Profile.Total)
+	}
+	return detail
 }
 
-// layoutSummaryPanel lists the functions with the most code or cost
-// marks first, to point at where to look.
-func (ui *FileUI) layoutSummaryPanel(gtx layout.Context) layout.Dimensions {
+func (ui *FileUI) layoutFunctionsPanel(gtx layout.Context) layout.Dimensions {
+	keys := ui.functionSortKeys()
+	if i, ok := ui.funcSort.Update(gtx); ok {
+		ui.funcSortKey = i
+	}
+	if ui.funcSortKey >= len(keys) {
+		ui.funcSortKey = sortName
+	}
+	ui.sortFunctions()
 	th := ui.Theme
-	if ui.File == nil {
-		return gui.PanelNote(th, "Open a binary to see its summary.")(gtx)
-	}
-	if i, ok := ui.SummarySelect.Update(gtx); ok {
-		ui.summaryKey = i
-	}
-	keys := ui.summaryKeys()
-	if ui.summaryKey >= len(keys) {
-		ui.summaryKey = 0
-	}
-	index := ui.Index
-	profile := ui.ProfileFlat
-	if index != nil && (ui.summaryFor != index || ui.summarySortedBy != ui.summaryKey || !sameSlice(ui.summaryProfile, profile)) {
-		// Sort once per scan and key: a binary can have 100k functions.
-		ui.summaryFor, ui.summarySortedBy, ui.summaryProfile = index, ui.summaryKey, profile
-		ui.summary = ui.summary[:0]
-		for i := range index.Stats {
-			if ui.summaryValue(i, ui.summaryKey) > 0 {
-				ui.summary = append(ui.summary, i)
-			}
-		}
-		slices.SortStableFunc(ui.summary, func(a, b int) int {
-			return cmp.Compare(ui.summaryValue(b, ui.summaryKey), ui.summaryValue(a, ui.summaryKey))
-		})
-	}
-	funcs := ui.File.Funcs()
-	if i, ok := ui.SummaryList.Clicked(gtx); ok && index != nil && i < len(ui.summary) {
-		ui.openTab(funcs[ui.summary[i]], false)
-		gtx.Execute(op.InvalidateCmd{})
-	}
 	sortBy := func(gtx layout.Context) layout.Dimensions {
-		return ui.SummarySelect.Layout(gtx, th, keys, ui.summaryKey)
+		ui.funcSort.Menu.MaxHeight = gtx.Constraints.Max.Y - gtx.Metric.Dp(60)
+		return ui.funcSort.Layout(gtx, th, keys, ui.funcSortKey)
 	}
-	return gui.PanelFrame{Theme: ui.Theme, Title: "SUMMARY", Action: sortBy}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		if index == nil {
-			return gui.PanelNote(th, "Scanning the functions...")(gtx)
-		}
-		return ui.SummaryList.Layout(gtx, th, len(ui.summary), -1, func(i int) (string, string) {
-			k := ui.summary[i]
-			s := index.Stats[k]
-			detail := fmt.Sprintf("%d B", s.Size)
-			for m, n := range s.Marks {
-				if n > 0 {
-					detail += fmt.Sprintf("  %d %s", n, disasm.Marks[m])
+	title := "SORT BY"
+	if gtx.Constraints.Max.X < gtx.Metric.Dp(150) {
+		title = "SORT"
+	}
+	return gui.PanelFrame{Theme: th, Title: title, Action: sortBy}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+				return ui.Funcs.Layout(th, gtx)
+			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				if ui.funcSortKey == sortName || ui.File == nil {
+					return layout.Dimensions{}
 				}
-			}
-			if profile != nil && profile[k] > 0 {
-				detail += "  " + percentOf(profile[k], ui.Profile.Total)
-			}
-			return funcs[k].Name(), detail
-		})
+				msg := ""
+				if ui.Index == nil && ui.funcSortKey != sortProfile {
+					msg = "Scanning functions..."
+				} else if i := ui.Funcs.SelectedIndex(); i >= 0 && ui.Index != nil {
+					msg = ui.Funcs.All[i].Name() + "\n" + ui.functionSummary(i)
+				}
+				if msg == "" {
+					return layout.Dimensions{}
+				}
+				label := th.Muted(msg, 0.9)
+				label.MaxLines = 4
+				gtx.Constraints.Max.Y /= 3
+				return layout.Inset{Top: 8, Bottom: 8, Left: 16, Right: 16}.Layout(gtx, label.Layout)
+			}),
+		)
 	})
-}
-
-// sameSlice reports whether a and b are the same slice, so a newly
-// loaded profile sorts the summary again.
-func sameSlice(a, b []int64) bool {
-	return len(a) == len(b) && (len(a) == 0 || &a[0] == &b[0])
 }
 
 // percentOf spells v as a share of total.

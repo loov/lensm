@@ -69,7 +69,7 @@ func (ui *FileUI) loadProfile() {
 	}
 	ui.Profile = prof
 	defer ui.loadBaseProfile()
-	// Sum the samples per function for the summary.
+	// Sum the samples per function for the function list.
 	ui.ProfileFlat = make([]int64, len(funcs))
 	for pc, v := range prof.Flat {
 		if k := spanAt(pc); k >= 0 {

@@ -28,7 +28,6 @@ var (
 	FlameGraphIcon     = mustIcon(icons.SocialWhatsHot)
 	GraphIcon          = mustIcon(icons.HardwareDeviceHub)
 	LoopsIcon          = mustIcon(icons.AVLoop)
-	SummaryIcon        = mustIcon(icons.EditorShowChart)
 	CallersIcon        = mustIcon(icons.CommunicationCallReceived)
 	BackIcon           = mustIcon(icons.NavigationArrowBack)
 	ForwardIcon        = mustIcon(icons.NavigationArrowForward)

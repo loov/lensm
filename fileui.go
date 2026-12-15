@@ -120,8 +120,9 @@ type FileUI struct {
 	clearCommentsArmed bool
 	HistoryList        gui.ClickList
 	CallersList        gui.ClickList
-	SummaryList        gui.ClickList
-	SummarySelect      gui.Select
+	funcSort           gui.Select
+	funcSortKey        int
+	funcOrder          functionOrder
 	Inspector          codeview.Inspector
 	Loops              loopPanel
 
@@ -183,20 +184,13 @@ type FileUI struct {
 	pickerResults chan pickerResult
 	codeResults   chan codeResult
 	indexResults  chan indexResult
-	// summary is the order of the summary panel, by summaryKey, for
-	// the index summaryFor.
-	summary         []int
-	summaryKey      int
-	summaryFor      *disasm.Index
-	summaryProfile  []int64
-	summarySortedBy int
-	exited          chan struct{}
-	flushTimer      *time.Timer
-	sessionDirty    bool
-	copyStatus      string
-	copyStatusAt    time.Time
-	saveError       string
-	pickerOpen      bool
+	exited        chan struct{}
+	flushTimer    *time.Timer
+	sessionDirty  bool
+	copyStatus    string
+	copyStatusAt  time.Time
+	saveError     string
+	pickerOpen    bool
 }
 
 // What a file pick is for.
@@ -456,6 +450,8 @@ func (ui *FileUI) SetFile(file disasm.File) {
 	ui.Compare.benchmarks.clearAfter()
 	ui.LoadError = nil
 	ui.Funcs.SetItems(file.Funcs())
+	ui.funcOrder = functionOrder{}
+	ui.Funcs.Value = nil
 	ui.QuickOpen.SetItems(file.Funcs())
 	ui.Navigation.restore(ui.File, session, reload, ui.Funcs.SelectedItem)
 	if previous != nil {
@@ -928,7 +924,7 @@ func (ui *FileUI) layoutMain(gtx layout.Context, colors gui.UIColors) layout.Dim
 		return content(gtx)
 	}
 	sidebar := unit.Dp(120)
-	if ui.Panel == panelInspector {
+	if ui.Panel == panelInspector || ui.Panel == panelFunctions && ui.funcSortKey != sortName {
 		sidebar = 216
 	}
 	width := gtx.Constraints.Max.X
