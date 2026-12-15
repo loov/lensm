@@ -8,9 +8,9 @@ import (
 	"loov.dev/lensm/internal/disasm"
 )
 
-// Analyze only a selected run in one block. The path uses operand-form
-// latency, which can overstate the latency of a particular input.
+// Analyze only a selected run in one block.
 type CriticalPath struct {
+	Upper, Fallback     bool
 	Incomplete          string // first instruction with missing or partial effects
 	Rows                []int
 	Cycles              int
@@ -71,17 +71,29 @@ func estimate(insts []disasm.Inst, inputs [][]Dependency, perf []Measurement, fi
 	prev := make([]int, path.Count)
 	end := first
 	for i := first; i <= last; i++ {
-		parent, best := -1, 0
+		parent, best := -1, 1
+		timed := path.Timed == path.Count
+		if timed {
+			best = perf[i].Latency
+			path.Upper = path.Upper || perf[i].Upper
+		}
+		// Inputs ready at entry can still dominate a shorter chain.
 		for _, in := range inputs[i] {
-			if in.From >= first && (parent < 0 || scores[in.From-first] > best) {
-				parent, best = in.From, scores[in.From-first]
+			if in.From < first {
+				continue
+			}
+			cost := 1
+			if timed {
+				cycles, upper, exact := perf[i].InputLatency(insts[i].Effects, in.Register)
+				cost = cycles
+				path.Upper = path.Upper || upper
+				path.Fallback = path.Fallback || !exact
+			}
+			if score := scores[in.From-first] + cost; score > best || score == best && parent < 0 {
+				parent, best = in.From, score
 			}
 		}
-		weight := 1
-		if path.Timed == path.Count {
-			weight = perf[i].Latency
-		}
-		prev[i-first], scores[i-first] = parent, best+weight
+		prev[i-first], scores[i-first] = parent, best
 		if scores[i-first] > scores[end-first] || parent >= 0 && scores[i-first] == scores[end-first] {
 			end = i
 		}

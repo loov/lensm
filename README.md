@@ -375,7 +375,10 @@ Turn on **Dependencies** to highlight a longest chain of register and
 flag dependencies in blue. If any instruction has missing or partial
 effects, Inspect identifies it and omits the path estimate.
 When every row has a measured latency, Lensm weights the chain by
-the selected CPU's worst measured operand latencies. Otherwise each
+the input that supplied each dependency on the selected CPU. The
+estimate includes the slowest input available at entry. Inspect labels
+upper bounds and fallback estimates that use the whole instruction
+when an individual input lacks a measurement. Otherwise each
 instruction has equal weight and Lensm reports a length without cycles.
 
 Port demand estimates the busiest measured Intel port group. For each

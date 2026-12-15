@@ -14,7 +14,14 @@ func chain(p analysis.CriticalPath) (title, value string) {
 		return "Critical path", "Select instructions in one basic block"
 	}
 	if p.Timed == p.Count {
-		return "Critical path", fmt.Sprintf("≈%d cycles · %d instructions", p.Cycles, len(p.Rows))
+		value = fmt.Sprintf("≈%d cycles · %d instructions", p.Cycles, len(p.Rows))
+		if p.Upper {
+			value += " · includes bounds"
+		}
+		if p.Fallback {
+			value += " · form estimates"
+		}
+		return "Critical path", value
 	}
 	return "Longest chain", fmt.Sprintf("%d of %d instructions · %d/%d latencies", len(p.Rows), p.Count, p.Timed, p.Count)
 }

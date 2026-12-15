@@ -14,6 +14,7 @@ import (
 // microarchitecture, matched to the instruction's actual operand form
 // (register vs memory forms of the same mnemonic differ several-fold).
 type Perf struct {
+	inputs                          *asmref.ArchPerf
 	Arch                            string // microarchitecture the numbers were measured on
 	Form                            string // matched operand form, e.g. "ADD (R64, I8)"
 	Uops                            int    // fused-domain micro-ops
@@ -125,3 +126,46 @@ var (
 	gpr8  = map[string]bool{"al": true, "bl": true, "cl": true, "dl": true, "ah": true, "bh": true, "ch": true, "dh": true, "sil": true, "dil": true, "spl": true, "bpl": true}
 	gpr16 = map[string]bool{"ax": true, "bx": true, "cx": true, "dx": true, "si": true, "di": true, "sp": true, "bp": true}
 )
+
+// InputLatency follows a particular data or address input. When the
+// measurement combines inputs, keep the conservative instruction cost.
+func (p Perf) InputLatency(e *disasm.Effects, reg disasm.Register) (int, bool, bool) {
+	m := p.inputs
+	if m == nil || e.X86.SameRegister && m.Same != nil {
+		return p.Latency, p.Upper, false
+	}
+	// A memory input has no register, just like an absent base or index.
+	if reg == disasm.NoRegister {
+		if e.Address == nil || m.Memory == nil {
+			return p.Latency, p.Upper, false
+		}
+		return m.Memory.Cycles, m.Memory.Upper, true
+	}
+	var timing *asmref.Timing
+	if a := e.Address; a != nil {
+		if a.Base == reg {
+			if m.Base == nil {
+				return p.Latency, p.Upper, false
+			}
+			timing = asmref.Worst(timing, m.Base)
+		}
+		if a.Index == reg {
+			if m.Index == nil {
+				return p.Latency, p.Upper, false
+			}
+			timing = asmref.Worst(timing, m.Index)
+		}
+	}
+	for i, op := range e.Operands {
+		if op.Read && op.Register == reg {
+			if len(m.Inputs) != len(e.Operands) || m.Inputs[i] == nil {
+				return p.Latency, p.Upper, false
+			}
+			timing = asmref.Worst(timing, m.Inputs[i])
+		}
+	}
+	if timing == nil {
+		return p.Latency, p.Upper, false
+	}
+	return timing.Cycles, timing.Upper, true
+}

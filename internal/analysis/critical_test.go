@@ -62,3 +62,21 @@ func TestZeroLatencyPath(t *testing.T) {
 		}
 	}
 }
+
+func TestCriticalPathInputTiming(t *testing.T) {
+	// The address can start before the accumulator is ready.
+	rows := decodedRows(t, "amd64", "480303", "480303")
+	for i := range rows {
+		rows[i].Mnemonic = "ADD"
+		rows[i].NativeText = "add (%rbx),%rax"
+	}
+	costs := New(&disasm.Code{Arch: "amd64", Insts: rows}).Costs("SKL")
+	p := estimate(rows, Dependencies(rows), costs, 0, 1)
+	if p.Cycles != 7 || p.Fallback || !slices.Equal(p.Rows, []int{0, 1}) {
+		t.Fatal(p, costs)
+	}
+	rows[0].Effects.Writes = disasm.Registers(disasm.RBX)
+	if p := estimate(rows, Dependencies(rows), costs, 0, 1); p.Cycles != 12 {
+		t.Fatal(p)
+	}
+}

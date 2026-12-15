@@ -92,10 +92,11 @@ func matchPerf(cpu, arch, canonical, mnemonic string, operands []operandClass, w
 			// Ties go to the slower variant, so ambiguity reads conservative.
 			if best.Arch == "" || perf.TP > best.TP {
 				best = Perf{
-					Arch: cpu,
-					Form: v.Form,
-					Uops: perf.Uops,
-					NoTP: perf.NoTP, NoUops: perf.NoUops,
+					inputs: &v.Perf[i],
+					Arch:   cpu,
+					Form:   v.Form,
+					Uops:   perf.Uops,
+					NoTP:   perf.NoTP, NoUops: perf.NoUops,
 					TP:    perf.TP,
 					Ports: perf.Ports,
 				}

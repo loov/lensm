@@ -135,3 +135,24 @@ func TestAddressLatency(t *testing.T) {
 		t.Fatal(m)
 	}
 }
+
+func TestInputTiming(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "inputs.xml")
+	const input = `<instruction asm="ADD" string="ADD (R64, R64)">
+    <operand idx="1"/><operand idx="2" suppressed="1"/><operand idx="3"/>
+    <architecture name="CPU"><measurement>
+    <latency start_op="1" cycles="2"/><latency start_op="3" cycles="4"/>
+    <latency start_op="3" cycles="1"/><latency start_op="2" cycles="5"/>
+    </measurement></architecture></instruction>`
+	if err := os.WriteFile(path, []byte(input), 0600); err != nil {
+		t.Fatal(err)
+	}
+	b := NewBuilder()
+	if err := ParseX86File(b, path); err != nil {
+		t.Fatal(err)
+	}
+	m := b.Table()["ADD"].PerfFor("CPU")[0]
+	if len(m.Inputs) != 2 || m.Inputs[0].Cycles != 2 || m.Inputs[1].Cycles != 4 || m.Latency.Cycles != 5 {
+		t.Fatal(m)
+	}
+}

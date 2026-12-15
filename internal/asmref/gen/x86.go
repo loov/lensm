@@ -58,6 +58,9 @@ func ParseX86File(b *Builder, path string) error {
 					cur.simd = attr(t, "iclass")
 				}
 			case "operand":
+				if cur != nil && attr(t, "suppressed") != "1" {
+					cur.visible = append(cur.visible, attr(t, "idx"))
+				}
 				if cur != nil && cur.simd != "" {
 					cur.addOperand(t)
 				}
@@ -80,6 +83,17 @@ func ParseX86File(b *Builder, path string) error {
 					normal := timing(t, "cycles")
 					previous := m.Metrics
 					m.Latency = asmref.Worst(m.Latency, normal)
+					if normal != nil {
+						start := attr(t, "start_op")
+						for i, idx := range cur.visible {
+							if idx != "" && idx == start {
+								if m.Inputs == nil {
+									m.Inputs = make([]*asmref.Timing, len(cur.visible))
+								}
+								m.Inputs[i] = asmref.Worst(m.Inputs[i], normal)
+							}
+						}
+					}
 					m.Base = asmref.Worst(m.Base, timing(t, "cycles_addr"))
 					m.Index = asmref.Worst(m.Index, timing(t, "cycles_addr_index"))
 					m.Memory = asmref.Worst(m.Memory, timing(t, "cycles_mem"))
@@ -123,6 +137,7 @@ type x86Inst struct {
 	summary string
 	form    string
 	perf    []asmref.ArchPerf
+	visible []string
 }
 
 func addX86(b *Builder, inst *x86Inst) {

@@ -42,9 +42,10 @@ type Variant struct {
 type ArchPerf struct {
 	Arch string `json:"arch"`
 	Metrics
-	Same                *Metrics `json:"same,omitempty"`
-	Indexed             *Metrics `json:"indexed,omitempty"`
-	Base, Index, Memory *Timing  `json:",omitempty"`
+	Same                *Metrics  `json:"same,omitempty"`
+	Indexed             *Metrics  `json:"indexed,omitempty"`
+	Inputs              []*Timing `json:"inputs,omitempty"` // visible operand order, destination first
+	Base, Index, Memory *Timing   `json:",omitempty"`
 }
 
 type Metrics struct {
