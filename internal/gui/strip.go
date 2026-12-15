@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 
+	"gioui.org/font"
 	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -87,6 +88,7 @@ type ToolButton struct {
 	Tip         *Tooltip
 	Icon        *widget.Icon
 	Description string
+	KeyHint     string
 	Selected    bool
 }
 
@@ -99,7 +101,7 @@ func (b ToolButton) Layout(gtx layout.Context) layout.Dimensions {
 
 func (b ToolButton) layout(gtx layout.Context) layout.Dimensions {
 	c := b.Theme.Colors
-	return b.Clickable.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+	dims := b.Clickable.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		semantic.Button.Add(gtx.Ops)
 		semantic.DescriptionOp(b.Description).Add(gtx.Ops)
 		size := image.Pt(gtx.Metric.Dp(30), gtx.Metric.Dp(30))
@@ -122,4 +124,22 @@ func (b ToolButton) layout(gtx layout.Context) layout.Dimensions {
 		trans.Pop()
 		return layout.Dimensions{Size: size}
 	})
+	if b.KeyHint != "" {
+		offset := op.Offset(image.Pt(dims.Size.X-gtx.Dp(10), -gtx.Dp(2))).Push(gtx.Ops)
+		keyBadge(gtx, b.Theme, b.KeyHint, gtx.Dp(14))
+		offset.Pop()
+	}
+	return dims
+}
+
+// keyBadge overlays a single key without changing the control's size.
+func keyBadge(gtx layout.Context, th *Theme, key string, side int) layout.Dimensions {
+	size := image.Pt(side, side)
+	paint.FillShape(gtx.Ops, th.Colors.Accent, clip.UniformRRect(image.Rectangle{Max: size}, gtx.Dp(4)).Op(gtx.Ops))
+	gtx.Constraints = layout.Exact(size)
+	label := th.Label(key, 1)
+	label.TextSize = 11
+	label.Font.Weight = font.SemiBold
+	label.Color = th.Colors.AccentText
+	return layout.Center.Layout(gtx, label.Layout)
 }

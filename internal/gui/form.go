@@ -186,6 +186,8 @@ type Select struct {
 	Menu Menu
 	// Width is the least width of the button; 0 is 170dp.
 	Width unit.Dp
+	// KeyHint replaces the disclosure arrow while showing shortcuts.
+	KeyHint string
 
 	numbered bool
 	cursor   int // one-based keyboard highlight, zero until the first arrow
@@ -282,9 +284,12 @@ func (s *Select) Layout(gtx layout.Context, th *Theme, options []string, current
 					return l.Layout(gtx)
 				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					s := gtx.Metric.Dp(16)
-					paint.FillShape(gtx.Ops, c.Accent, clip.UniformRRect(image.Rectangle{Max: image.Pt(s, s)}, gtx.Metric.Dp(4)).Op(gtx.Ops))
-					gtx.Constraints = layout.Exact(image.Pt(s, s))
+					side := gtx.Metric.Dp(16)
+					if s.KeyHint != "" {
+						return keyBadge(gtx, th, s.KeyHint, side)
+					}
+					paint.FillShape(gtx.Ops, c.Accent, clip.UniformRRect(image.Rectangle{Max: image.Pt(side, side)}, gtx.Metric.Dp(4)).Op(gtx.Ops))
+					gtx.Constraints = layout.Exact(image.Pt(side, side))
 					return ExpandMoreIcon.Layout(gtx, c.AccentText)
 				}),
 			)

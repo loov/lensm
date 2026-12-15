@@ -13,6 +13,7 @@ import (
 	"gioui.org/f32"
 	"gioui.org/gpu/headless"
 	"gioui.org/io/input"
+	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -61,6 +62,7 @@ var (
 	renderHover       = flag.String("render.hover", "", "pointer position in dp, as x,y")
 	renderFind        = flag.String("render.find", "", "open the find bar with this query")
 	renderQuick       = flag.String("render.quick", "", "open the go-to-function popup with this query")
+	renderHints       = flag.Bool("render.hints", false, "hold the shortcut modifier")
 	renderKeys        = flag.Bool("render.shortcuts", false, "open the keyboard shortcut sheet")
 	renderMenu        = flag.Bool("render.menu", false, "open the app menu, drawn in the window except on macOS")
 	renderCost        = flag.String("render.cost", "", "show latency, throughput, uops, size or memory next to assembly")
@@ -247,6 +249,9 @@ func TestRender(t *testing.T) {
 		}
 		ui.Layout(gtx)
 		router.Frame(gtx.Ops)
+		if i == 1 && *renderHints {
+			router.Queue(key.Event{Name: shortcutModifier(), State: key.Press})
+		}
 		if i == 1 && *renderHover != "" {
 			router.Queue(pointer.Event{Kind: pointer.Move, Source: pointer.Mouse, Position: hover.Mul(scale)})
 		}

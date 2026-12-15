@@ -12,6 +12,32 @@ import (
 	"loov.dev/lensm/internal/gui"
 )
 
+// The modifier's own event may have an empty Modifiers field, even
+// on press. Listen to both edges, including while a dialog has focus.
+func shortcutModifier() key.Name {
+	if key.ModShortcut == key.ModCommand {
+		return key.NameCommand
+	}
+	return key.NameCtrl
+}
+
+func (ui *FileUI) updateShortcutHints(gtx layout.Context) {
+	filter := key.Filter{Name: shortcutModifier(), Optional: key.ModCtrl | key.ModCommand | key.ModAlt | key.ModShift | key.ModSuper}
+	for {
+		ev, ok := gtx.Event(filter)
+		if !ok {
+			return
+		}
+		if k, ok := ev.(key.Event); ok {
+			ui.shortcutHeld = k.State == key.Press
+		}
+	}
+}
+
+func (ui *FileUI) showShortcutHints() bool {
+	return ui.shortcutHeld && !ui.QuickOpen.Open && !ui.SettingsDialog.open && !ui.Shortcuts.Open && !ui.examples.open
+}
+
 // shortcutSheet lists the keyboard shortcuts.
 type shortcutSheet struct {
 	Open  bool

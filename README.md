@@ -115,7 +115,8 @@ lists the newest visit first and marks the current one.
 
 ## Keys
 
-`Cmd` is `Ctrl` outside macOS. `?` in the app lists all of them.
+`Cmd` is `Ctrl` outside macOS. Hold the modifier to see the panel
+numbers and the Sort by shortcut. Press `?` to see all shortcuts.
 
 | Key | Action |
 |-----|--------|

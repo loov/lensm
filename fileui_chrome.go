@@ -430,11 +430,15 @@ func (ui *FileUI) layoutStrip(gtx layout.Context) layout.Dimensions {
 		if panel.divider {
 			top = append(top, th.StripDivider)
 		}
-		top = append(top, gui.ToolButton{
+		button := gui.ToolButton{
 			Theme: th, Clickable: &ui.PanelButtons[i], Tip: &ui.PanelTips[i], Icon: panel.icon,
 			Description: panel.name + "  " + panelShortcut(i),
 			Selected:    ui.Panel == i && !ui.Settings.HideSidebar && !(ui.GraphFull && ui.ShowGraph),
-		}.Layout)
+		}
+		if ui.showShortcutHints() {
+			button.KeyHint = strconv.Itoa(i + 1)
+		}
+		top = append(top, button.Layout)
 	}
 	watch := "Watch for changes"
 	if ui.Config.Watch {
@@ -514,6 +518,9 @@ func selectedPosition(code *codeview.UI) string {
 func (ui *FileUI) layoutStatus(gtx layout.Context) layout.Dimensions {
 	th := ui.Theme
 	var left, right []layout.Widget
+	if ui.showShortcutHints() && (ui.Panel != panelFunctions || ui.Settings.HideSidebar || ui.GraphFull) {
+		left = append(left, th.StatusText(shortcut("S")+"  Sort functions"))
+	}
 	if code := ui.activeCode(); code != nil && code.Code != nil {
 		instructions, jumps := 0, 0
 		for _, ix := range code.Code.Insts {

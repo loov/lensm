@@ -107,6 +107,7 @@ type FileUI struct {
 	SettingsButton widget.Clickable
 	// Panel is the sidebar panel picked in the icon strip.
 	Panel        int
+	shortcutHeld bool
 	panelStrip   widget.List
 	PanelButtons [panelCount]widget.Clickable
 	PanelTips    [panelCount]gui.Tooltip
@@ -405,6 +406,11 @@ func (ui *FileUI) Run(w *app.Window) error {
 			switch e := e.(type) {
 			case app.ConfigEvent:
 				ui.fullscreen = e.Config.Mode == app.Fullscreen
+				// The release can go to another window after a keyboard switch.
+				if !e.Config.Focused && ui.shortcutHeld {
+					ui.shortcutHeld = false
+					w.Invalidate()
+				}
 			case app.FrameEvent:
 				gtx := app.NewContext(&ops, e)
 				ui.Layout(gtx)
@@ -503,6 +509,7 @@ func (ui *FileUI) Layout(gtx layout.Context) {
 	paint.FillShape(gtx.Ops, colors.Background, clip.Rect{Max: gtx.Constraints.Max}.Op())
 
 	event.Op(gtx.Ops, ui)
+	ui.updateShortcutHints(gtx)
 	if ui.examples.open {
 		ui.handleMenuBar(gtx)
 	} else {

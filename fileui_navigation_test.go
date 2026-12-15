@@ -395,6 +395,34 @@ func TestPanelShortcuts(t *testing.T) {
 	}
 }
 
+func TestHeldShortcutHints(t *testing.T) {
+	ui, press := sidebarKeys(t)
+	mod := shortcutModifier()
+	press(key.Event{Name: mod, State: key.Press})
+	if !ui.showShortcutHints() || ui.funcSort.KeyHint != "S" {
+		t.Fatal("modifier press did not show shortcuts")
+	}
+	press(key.Event{Name: "4", Modifiers: key.ModShortcut, State: key.Press})
+	if !ui.showShortcutHints() || ui.Panel != panelLoops {
+		t.Fatal("using the shortcut hid the hints early")
+	}
+	press(key.Event{Name: mod, Modifiers: key.ModShift | key.ModShortcut, State: key.Release})
+	if ui.showShortcutHints() {
+		t.Fatal("release with another modifier held left the hints visible")
+	}
+
+	press(key.Event{Name: mod, Modifiers: key.ModShortcut, State: key.Press})
+	ui.Shortcuts.Open = true
+	if ui.showShortcutHints() {
+		t.Fatal("hints visible behind dialog")
+	}
+	press(key.Event{Name: mod, State: key.Release})
+	ui.Shortcuts.Open = false
+	if ui.showShortcutHints() {
+		t.Fatal("release while dialog was open left hints visible")
+	}
+}
+
 func TestSortShortcuts(t *testing.T) {
 	ui, press := sidebarKeys(t)
 	ui.Index = &disasm.Index{Stats: []disasm.FuncStats{{Size: 10}, {Size: 20}}}

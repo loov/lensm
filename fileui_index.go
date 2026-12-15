@@ -221,6 +221,10 @@ func (ui *FileUI) layoutFunctionsPanel(gtx layout.Context) layout.Dimensions {
 	}
 	ui.sortFunctions()
 	th := ui.Theme
+	ui.funcSort.KeyHint = ""
+	if ui.showShortcutHints() {
+		ui.funcSort.KeyHint = "S"
+	}
 	sortBy := func(gtx layout.Context) layout.Dimensions {
 		ui.funcSort.Menu.MaxHeight = max(1, gtx.Constraints.Max.Y-gtx.Dp(60))
 		return layout.Inset{Left: 8}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
