@@ -242,9 +242,9 @@ Decoded operands use the decoder's order and register names. Reads
 and writes include implicit registers and address inputs, with aliases
 grouped by the containing register. Register widths describe storage,
 even for instructions that use just one lane. Examples use illustrative
-values. The diagram shows which bytes an instruction reads or writes,
-with the low bits on the right. Choose **Next** to cycle through the
-registers. A write includes any upper bits the instruction clears.
+values. Each register has a row showing the bytes read and written,
+with the low bits on the right. A write includes any upper bits the
+instruction clears.
 X86 vector registers use the full ZMM width to show the parts a
 narrower instruction leaves untouched.
 

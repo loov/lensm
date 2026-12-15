@@ -20,7 +20,6 @@ import (
 // Inspector follows the pointer or keyboard, or holds a pinned instruction.
 type Inspector struct {
 	pin       widget.Bool
-	registers registerDiagram
 	list      widget.List
 	shown     inspected
 	cpu       string
@@ -44,6 +43,7 @@ type detail struct {
 	label, value string
 	mono         bool
 	flow         *analysis.LaneFlow
+	reg          disasm.Register
 }
 
 func (s *Inspector) follow(gtx layout.Context, ui Style, row int, view View, pin bool) {
@@ -98,11 +98,8 @@ func inspectedRow(ui Style, row int, view View) inspected {
 
 func (s *Inspector) show(item inspected, cpu string) {
 	if item != s.shown || s.cpu != cpu {
-		if item != s.shown {
-			s.registers = registerDiagram{}
-		}
 		s.shown, s.cpu = item, cpu
-		s.rows, s.registers.regs = item.details(cpu)
+		s.rows = item.details(cpu)
 		s.list.Position = layout.Position{}
 	}
 }
@@ -149,8 +146,11 @@ func (s *Inspector) Layout(gtx layout.Context, ui Style) layout.Dimensions {
 				if row.flow != nil {
 					return layoutLaneFlow(gtx, th, row.flow)
 				}
-				if row.label == registerLabel {
-					return s.registers.layout(gtx, th, s.shown.Arch, s.shown.Inst.Effects)
+				if row.reg != disasm.NoRegister {
+					return layoutRegister(gtx, th, s.shown.Arch, s.shown.Inst.Effects, row.reg)
+				}
+				if row.value == "" {
+					return th.Muted(row.label, 0.8).Layout(gtx)
 				}
 				label := th.Muted(row.label, 0.84)
 				label.Font.Weight = font.SemiBold
@@ -192,10 +192,10 @@ func (s selectionStats) details(function string) []detail {
 	return rows
 }
 
-func (sel inspected) details(cpu string) ([]detail, []disasm.Register) {
+func (sel inspected) details(cpu string) []detail {
 	ix := sel.Inst
 	if ix == nil {
-		return nil, nil
+		return nil
 	}
 	text := ix.Text
 	if sel.native {
@@ -222,13 +222,12 @@ func (sel inspected) details(cpu string) ([]detail, []disasm.Register) {
 	if sel.Arch == "wasm" {
 		add("Stack before · top first", strings.Join(ix.Stack, "\n"), true)
 		add("Statement", ix.NativeText, true)
-		return rows, nil
+		return rows
 	}
 	if h, ok := sel.Help(cpu, sel.native); ok && h.Note == "" {
 		add("Operation", h.Description, false)
 		add("Effect", h.Explanation, true)
 	}
-	var diagram []disasm.Register
 	if e := ix.Effects; e != nil {
 		add("Dependencies · partial", e.Partial, false)
 		flow := sel.LaneFlow()
@@ -252,26 +251,23 @@ func (sel inspected) details(cpu string) ([]detail, []disasm.Register) {
 		}
 		add("Operands · decoder order", strings.Join(operands, "\n"), true)
 		var flags []string
+		firstRegister := len(rows)
 		for i, each := range []iter.Seq[disasm.Register]{e.ReadRegisters, e.WriteRegisters} {
-			var registers, bits []string
+			var bits []string
 			for reg := range each {
 				if reg.IsFlag() {
 					bits = append(bits, reg.String())
-				} else {
-					registers = append(registers, reg.String())
-					if i == 0 || !e.Reads.Has(reg) {
-						diagram = append(diagram, reg)
-					}
+				} else if i == 0 || !e.Reads.Has(reg) {
+					rows = append(rows, detail{reg: reg})
 				}
 			}
-			action := []string{"Reads", "Writes"}[i]
-			add(action, strings.Join(registers, ", "), true)
 			if len(bits) > 0 {
+				action := []string{"Reads", "Writes"}[i]
 				flags = append(flags, action+" "+strings.Join(bits, ", "))
 			}
 		}
-		if len(diagram) > 0 {
-			rows = append(rows, detail{label: registerLabel})
+		if len(rows) > firstRegister {
+			rows = append(rows, detail{label: "One byte per cell · low bits on right"})
 		}
 		if !e.Undefined.Empty() {
 			label := "Undefined "
@@ -317,7 +313,7 @@ func (sel inspected) details(cpu string) ([]detail, []disasm.Register) {
 		add("Reading the cost", costExplanation(ix, p), false)
 		add("Execution ports", p.Ports, true)
 	}
-	return rows, diagram
+	return rows
 }
 
 // Examples illustrate the operation, independent of the program's values.

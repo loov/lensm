@@ -6,22 +6,14 @@ import (
 	"image/color"
 	"strings"
 
+	"gioui.org/font"
 	"gioui.org/layout"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
-	"gioui.org/widget"
 
 	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
 )
-
-const registerLabel = "Register bytes"
-
-type registerDiagram struct {
-	next  widget.Clickable
-	index int
-	regs  []disasm.Register
-}
 
 func registerBytes(arch string, reg disasm.Register) int {
 	switch {
@@ -52,57 +44,59 @@ func bitRanges(mask disasm.ByteMask, n int) string {
 	return strings.Join(parts, ", ")
 }
 
-func (d *registerDiagram) layout(gtx layout.Context, th *gui.Theme, arch string, e *disasm.Effects) layout.Dimensions {
-	if d.next.Clicked(gtx) {
-		d.index = (d.index + 1) % len(d.regs)
-	}
-	reg := d.regs[d.index]
+func layoutRegister(gtx layout.Context, th *gui.Theme, arch string, e *disasm.Effects, reg disasm.Register) layout.Dimensions {
 	n := registerBytes(arch, reg)
-	header := func(gtx layout.Context) layout.Dimensions {
-		label := reg.String()
-		if n == 64 {
-			label = "ZMM" + label[1:]
-		}
-		title := th.Label(fmt.Sprintf("%s · %d bits", label, 8*n), 0.94)
-		if len(d.regs) == 1 {
-			return title.Layout(gtx)
-		}
-		btn := gui.Button{Theme: th, Clickable: &d.next, Text: fmt.Sprintf("Next  %d/%d", d.index+1, len(d.regs))}
-		return layout.Flex{Alignment: layout.Middle}.Layout(gtx, layout.Flexed(1, title.Layout), layout.Rigid(btn.Layout))
+	name := reg.String()
+	if n == 64 {
+		name = "ZMM" + name[1:]
 	}
-	rows := []layout.FlexChild{layout.Rigid(header)}
-	add := func(label string, mask disasm.ByteMask, c color.NRGBA) {
-		rows = append(rows, layout.Rigid(layout.Spacer{Height: 5}.Layout),
-			layout.Rigid(th.Muted(label+" bits "+bitRanges(mask, n), 0.86).Layout),
-			layout.Rigid(layout.Spacer{Height: 3}.Layout),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				width, h := gtx.Constraints.Max.X, gtx.Dp(9)
-				for i := range n {
-					col := th.Colors.Divider
-					if mask&(1<<i) != 0 {
-						col = c
-					}
-					x := (n - i - 1) * width / n
-					end := (n - i) * width / n
-					if end-x > 2 {
-						end--
-					}
-					paint.FillShape(gtx.Ops, col, clip.Rect(image.Rect(x, 0, end, h)).Op())
+	title := th.Label(name, 0.95)
+	title.Font.Typeface = gui.Monospace
+	title.Font.Weight = font.SemiBold
+	return layout.Flex{}.Layout(gtx,
+		layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			w := min(gtx.Sp(th.TextSize*4.5), gtx.Constraints.Max.X/3)
+			gtx.Constraints.Min.X, gtx.Constraints.Max.X = w, w
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
+				layout.Rigid(title.Layout),
+				layout.Rigid(th.Muted(fmt.Sprintf("%d bits", 8*n), 0.8).Layout))
+		}),
+		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
+			var actions []layout.FlexChild
+			add := func(action string, mask disasm.ByteMask, col color.NRGBA) {
+				if mask == 0 {
+					return
 				}
-				return layout.Dimensions{Size: image.Pt(width, h)}
-			}))
+				if len(actions) > 0 {
+					actions = append(actions, layout.Rigid(layout.Spacer{Height: 5}.Layout))
+				}
+				actions = append(actions,
+					layout.Rigid(th.Label(action+" bits "+bitRanges(mask, n), 0.86).Layout),
+					layout.Rigid(layout.Spacer{Height: 3}.Layout),
+					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+						return byteBar(gtx, n, mask, col, th.Colors.Divider)
+					}))
+			}
+			add("Reads", e.ReadMask(reg), th.Colors.Dependencies[0])
+			add("Writes", e.WriteMask(reg), th.Colors.Dependencies[1])
+			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, actions...)
+		}))
+}
+
+func byteBar(gtx layout.Context, n int, mask disasm.ByteMask, active, inactive color.NRGBA) layout.Dimensions {
+	width, h := gtx.Constraints.Max.X, gtx.Dp(9)
+	gap := 0
+	if width >= 2*n {
+		gap = 1
 	}
-	if e.Reads.Has(reg) {
-		add("Reads", e.ReadMask(reg), th.Colors.Dependencies[0])
+	for i := range n {
+		col := inactive
+		if mask&(1<<i) != 0 {
+			col = active
+		}
+		x := (n - i - 1) * width / n
+		end := (n - i) * width / n
+		paint.FillShape(gtx.Ops, col, clip.Rect(image.Rect(x, 0, end-gap, h)).Op())
 	}
-	if e.Writes.Has(reg) {
-		add("Writes", e.WriteMask(reg), th.Colors.Dependencies[1])
-	}
-	rows = append(rows, layout.Rigid(layout.Spacer{Height: 3}.Layout), layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{Spacing: layout.SpaceBetween}.Layout(gtx,
-			layout.Rigid(th.Muted(fmt.Sprint(8*n-1), 0.8).Layout),
-			layout.Rigid(th.Muted("one byte per cell", 0.8).Layout),
-			layout.Rigid(th.Muted("0", 0.8).Layout))
-	}))
-	return layout.Flex{Axis: layout.Vertical}.Layout(gtx, rows...)
+	return layout.Dimensions{Size: image.Pt(width, h)}
 }

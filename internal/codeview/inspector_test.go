@@ -2,6 +2,7 @@ package codeview
 
 import (
 	"image"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -32,10 +33,10 @@ func TestInspectEffects(t *testing.T) {
 		instruction, mnemonic string
 		want                  []string
 	}{
-		{"amd64", []byte{0x48, 0x8d, 0x04, 0xcb}, "LEAQ 0(BX)(CX*8), AX", "LEA", []string{"AX := BX + CX * 8", "RBX, RCX", "RAX", "64 bits", "No data access"}},
+		{"amd64", []byte{0x48, 0x8d, 0x04, 0xcb}, "LEAQ 0(BX)(CX*8), AX", "LEA", []string{"AX := BX + CX * 8", "RBX", "RCX", "RAX", "64 bits", "No data access"}},
 		{"amd64", []byte{0xe8, 0, 0, 0, 0}, "CALL f", "CALL", []string{"RSP", "Write", "call"}},
 		{"amd64", []byte{0x31, 0xc0}, "XORL AX, AX", "XOR", []string{"RAX", "Writes ZF", "Undefined AF", "0000"}},
-		{"arm64", []byte{0x3f, 0, 2, 0xeb}, "CMP R2, R1", "CMP", []string{"X1, X2", "Writes NZCV", "compare(R1, R2)"}},
+		{"arm64", []byte{0x3f, 0, 2, 0xeb}, "CMP R2, R1", "CMP", []string{"X1", "X2", "Writes NZCV", "compare(R1, R2)"}},
 		{"amd64", []byte{0x48, 0xd3, 0xea}, "SHRQ CL, DX", "SHR", []string{"shift count is unknown", "Unknown CF"}},
 		{"arm64", nil, "UNKNOWN", "", []string{"unavailable", "Dependency tracking stops here"}},
 	} {
@@ -44,9 +45,8 @@ func TestInspectEffects(t *testing.T) {
 		// Exercise the standalone example even when a sequence also matches.
 		sel.Idiom = nil
 		var lines []string
-		rows, _ := sel.details("")
-		for _, row := range rows {
-			lines = append(lines, row.value)
+		for _, row := range sel.details("") {
+			lines = append(lines, row.value, row.reg.String())
 		}
 		for _, want := range tc.want {
 			if !strings.Contains(strings.Join(lines, "\n"), want) {
@@ -298,16 +298,24 @@ func TestRegisterDiagram(t *testing.T) {
 		s.Layout(layout.Context{Ops: new(op.Ops), Constraints: layout.Exact(image.Pt(270, 1100)), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}, ui)
 	}
 	draw()
-	s.registers.next.Click()
-	draw()
-	if s.registers.index != 1 {
-		t.Fatal("did not advance register")
+	if got := registerRows(s.rows); !slices.Equal(got, []disasm.Register{disasm.RBX, disasm.RAX}) {
+		t.Fatalf("ADDQ register rows %v", got)
 	}
 	ui.SelectedAsm = 1
 	draw()
-	if s.registers.index != 0 {
-		t.Fatal("kept previous register")
+	if got := registerRows(s.rows); !slices.Equal(got, []disasm.Register{disasm.RAX}) {
+		t.Fatalf("MOVB register rows %v", got)
 	}
+}
+
+func registerRows(rows []detail) []disasm.Register {
+	var regs []disasm.Register
+	for _, row := range rows {
+		if row.reg != disasm.NoRegister {
+			regs = append(regs, row.reg)
+		}
+	}
+	return regs
 }
 
 func TestCostExplanation(t *testing.T) {
@@ -346,8 +354,9 @@ func TestInspectLaneFlow(t *testing.T) {
 			flow = row.flow
 		}
 	}
-	if flow == nil || len(flow.Outputs) != 3 || len(inspector.registers.regs) != 4 {
-		t.Fatalf("flow %+v, registers %v", flow, inspector.registers.regs)
+	want := []disasm.Register{disasm.X0 + 27, disasm.V0 + 11, disasm.V0 + 12, disasm.V0 + 13}
+	if regs := registerRows(inspector.rows); flow == nil || len(flow.Outputs) != 3 || !slices.Equal(regs, want) {
+		t.Fatalf("flow %+v, registers %v", flow, regs)
 	}
 	base := material.NewTheme()
 	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
