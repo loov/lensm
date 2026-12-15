@@ -11,7 +11,9 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 
+	"loov.dev/lensm/internal/analysis"
 	"loov.dev/lensm/internal/disasm"
+	"loov.dev/lensm/internal/gui"
 )
 
 // A trace points from the hovered instruction to its sources above
@@ -20,6 +22,7 @@ type dependencyTrace struct {
 	view        View
 	row         int
 	edges       []dependencyEdge
+	back        int // number of leading edges crossing the loop boundary
 	pointer     image.Point
 	focus       image.Rectangle
 	read, write bool
@@ -33,8 +36,23 @@ type dependencyEdge struct {
 	writer, reader image.Rectangle
 }
 
+func (t *dependencyTrace) carry(header int, v analysis.LoopValue) {
+	for _, r := range v.Reads {
+		t.edges = append(t.edges, dependencyEdge{from: header + v.Writer, to: header + r.Row, reg: v.Register, mask: r.Mask})
+	}
+	t.back = len(t.edges)
+}
+
 func (ui Style) dependencies(c codeColumns, hover codeHover, first, last int) dependencyTrace {
 	var trace dependencyTrace
+	if l := ui.LoopTrace; l != nil && (ui.ShowGo || ui.ShowNative) {
+		trace.view, trace.row = ViewGoAsm, -1
+		if !ui.ShowGo {
+			trace.view = ViewNativeAsm
+		}
+		trace.carry(l.Header, l.Value)
+		return trace
+	}
 	row := hover.asmIndex
 	if !ui.ShowDependencies || ui.selecting || row < first || row >= last || row >= len(ui.Insts) {
 		return trace
@@ -51,6 +69,19 @@ func (ui Style) dependencies(c codeColumns, hover codeHover, first, last int) de
 	if !ui.keyboardRow {
 		trace.pointer = hover.position.Round()
 		trace.effects = ui.Insts[row].Effects
+		if ui.LoopInfo != nil {
+			for _, span := range slices.Backward(ui.Analysis().Loops()) {
+				if row < span.From || row >= span.To {
+					continue
+				}
+				for _, v := range ui.LoopInfo(span.From, span.To-1, true).Carried {
+					if v.Writer == row-span.From || slices.ContainsFunc(v.Reads, func(r analysis.LoopRead) bool { return r.Row == row-span.From }) {
+						trace.carry(span.From, v)
+					}
+				}
+				break
+			}
+		}
 	}
 	// Collect possible ancestors and descendants before shaping the operands.
 	for i := first; i < last; i++ {
@@ -126,6 +157,7 @@ func (t *dependencyTrace) capture(arch string, view View, row int) func(string, 
 // Edges are in reader order. Walk backwards for producers and forwards
 // for consumers without joining unrelated inputs of a later instruction.
 func (t dependencyTrace) links() []dependencyEdge {
+	t.edges = t.edges[t.back:]
 	if t.focus.Empty() {
 		return slices.DeleteFunc(t.edges, func(e dependencyEdge) bool { return e.to != t.row && e.from != t.row })
 	}
@@ -158,8 +190,13 @@ func (t dependencyTrace) links() []dependencyEdge {
 	})
 }
 
-func (t dependencyTrace) draw(gtx layout.Context, c codeColumns, colors [2]color.NRGBA) {
-	t.edges = t.links()
+func (t dependencyTrace) draw(gtx layout.Context, c codeColumns, palette *gui.UIColors) {
+	colors := palette.Dependencies
+	back := t.edges[:t.back]
+	if t.row >= 0 {
+		back = slices.DeleteFunc(back, func(e dependencyEdge) bool { return t.focus.Empty() || e.reader != t.focus && e.writer != t.focus })
+	}
+	t.edges = append(back, t.links()...)
 	if len(t.edges) == 0 {
 		return
 	}
@@ -177,16 +214,21 @@ func (t dependencyTrace) draw(gtx layout.Context, c codeColumns, colors [2]color
 		if t.write {
 			shade = colors[1]
 		}
+		if len(back) > 0 {
+			shade = palette.LoopCarry
+		}
 		shade.A = 70
 		paint.FillShape(gtx.Ops, shade, clip.UniformRRect(t.focus, gtx.Dp(3)).Op(gtx.Ops))
 		shaded[t.focus] = true
 	}
-	for _, e := range t.edges {
+	for i, e := range t.edges {
 		a, b, col := e.reader, e.writer, colors[0]
 		if e.from >= t.row {
 			a, b, col = b, a, colors[1]
 		}
-		if e.from != t.row && e.to != t.row {
+		if i < len(back) {
+			a, b, col = e.writer, e.reader, palette.LoopCarry
+		} else if e.from != t.row && e.to != t.row {
 			col.A = 170
 		}
 		pair := [2]image.Rectangle{a, b}
@@ -217,14 +259,25 @@ func dependencyArrow(gtx layout.Context, a, b image.Rectangle, h, rail float32, 
 	end, tip := center(b), float32(b.Min.Y)+h*(0.5-dir*0.36)
 	var p clip.Path
 	p.Begin(gtx.Ops)
-	p.MoveTo(f32.Pt(x, y))
 	dx := float32(0)
-	if b.Min.Y-a.Min.Y == int(dir*h) {
+	if a == b {
+		// A two-operand add reads and writes the very same token.
+		x, end = float32(a.Max.X), float32(a.Max.X)
+		y, tip = float32(a.Min.Y)+0.21*h, float32(a.Min.Y)+0.79*h
+		p.MoveTo(f32.Pt(x, y))
+		p.CubeTo(f32.Pt(x+h*0.85, y), f32.Pt(x+h*0.85, tip), f32.Pt(end, tip))
+	} else if a.Min.Y == b.Min.Y {
+		y, tip = float32(a.Min.Y)+h*0.12, float32(b.Min.Y)+h*0.12
+		p.MoveTo(f32.Pt(x, y))
+		p.CubeTo(f32.Pt(x, y-h*0.23), f32.Pt(end, y-h*0.23), f32.Pt(end, tip))
+	} else if b.Min.Y-a.Min.Y == int(dir*h) {
+		p.MoveTo(f32.Pt(x, y))
 		// Adjacent operands share the space between the lines.
 		mid := (y + tip) / 2
 		dx = max(-1, min(1, (end-x)/h))
 		p.CubeTo(f32.Pt(x, mid), f32.Pt(end-dx*h*0.32, mid), f32.Pt(end, tip))
 	} else {
+		p.MoveTo(f32.Pt(x, y))
 		// Route longer links around the intervening instructions.
 		r := h * 0.24
 		y1, y2 := y+dir*h*0.14, tip-dir*h*0.14
@@ -241,6 +294,9 @@ func dependencyArrow(gtx layout.Context, a, b image.Rectangle, h, rail float32, 
 	head.Begin(gtx.Ops)
 	// Tilt the head along a short diagonal link.
 	v := f32.Pt(dx*0.8, dir*(1-0.4*dx*dx))
+	if a == b {
+		v = f32.Pt(-1, 0)
+	}
 	wing := f32.Pt(-v.Y, v.X).Mul(h * 0.19)
 	point := f32.Pt(end, tip)
 	base := point.Sub(v.Mul(h * 0.2))

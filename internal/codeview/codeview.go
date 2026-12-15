@@ -343,6 +343,7 @@ type Style struct {
 	HoverLinksOnly bool
 	TextHeight     unit.Sp
 	Profile        *pprof.Profile
+	LoopTrace      *LoopTrace
 	// LoopInfo looks up a backward jump. Request details on hover or selection.
 	LoopInfo func(header, branch int, details bool) LoopInfo
 	// SidebarWidth is the space in pixels to the left of the code view

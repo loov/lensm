@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"loov.dev/lensm/internal/analysis"
+	"loov.dev/lensm/internal/codeview"
 	"loov.dev/lensm/internal/disasm"
 )
 
@@ -40,10 +41,31 @@ func TestInspectLoop(t *testing.T) {
 
 func TestThroughputText(t *testing.T) {
 	stats := analysis.LoopStats{Linear: true, Throughput: analysis.LoopThroughput{CPU: "SKL", Pressure: 1.5, Group: "01", Recurrence: 3, Register: disasm.RAX, Incomplete: true}}
-	text := throughputText(stats)
+	text := throughputText(stats, nil)
 	for _, want := range []string{"3 cycles/iteration", "SKL", "partial", "Ports 01", "RAX"} {
 		if !strings.Contains(text, want) {
 			t.Fatal(text)
+		}
+	}
+}
+
+func TestCarriedLabelsFollowSyntax(t *testing.T) {
+	reg := disasm.X0 + 3
+	effect := &disasm.Effects{Reads: disasm.Registers(reg), Writes: disasm.Registers(reg)}
+	listing := &disasm.Code{Arch: "arm64", Insts: []disasm.Inst{
+		{Text: "ADD R4, R3, R3", NativeText: "add x3, x3, x4", Mnemonic: "ADD", Effects: effect},
+		{Text: "B", Effects: &disasm.Effects{Flow: disasm.FlowBranch}, RefOffset: -1},
+	}}
+	style := LoopStyle{Loops: new(Loops), Listing: Listing{Code: &codeview.UI{Code: listing}}}
+	for _, native := range []bool{false, true, false} {
+		style.Native = native
+		name := "R3"
+		if native {
+			name = "X3"
+		}
+		info := style.Info(0, 1, true)
+		if len(info.Carried) != 1 || !strings.Contains(info.Tip, name+"  ADD → ADD") {
+			t.Fatal(info)
 		}
 	}
 }

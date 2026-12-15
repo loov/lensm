@@ -430,6 +430,7 @@ func (ui *FileUI) graphBelow() bool {
 func (ui *FileUI) layoutMain(gtx layout.Context, colors gui.UIColors) layout.Dimensions {
 	var inspector *codeview.Inspector
 	var sidebarWidth int
+	ui.side.Loops.Trace = nil
 	if ui.side.Panel == panelInspector && !ui.Settings.HideSidebar {
 		inspector = &ui.side.Inspector
 	}
@@ -517,6 +518,7 @@ func (ui *FileUI) layoutMain(gtx layout.Context, colors gui.UIColors) layout.Dim
 							TextHeight:       ui.Theme.TextSize,
 							Profile:          ui.Profile,
 							LoopInfo:         ui.loopStyle().Info,
+							LoopTrace:        ui.side.Loops.Trace,
 							SidebarWidth:     sidebarWidth,
 						}.Layout(gtx)
 					}),

@@ -297,9 +297,19 @@ assembly from the backward branch's target through its last nested
 loop or the branch itself, whichever comes later. Try
 `lensm ./testdata/testprog` and open `main.dot`. The sidebar counts
 instructions, bytes, decoded memory accesses, branches and cost marks.
-For single-path loops it lists register dependencies from each write
-to the reads it supplies on the next pass, by instruction address. Calls, internal
-branches and missing effects prevent that inference.
+For a single path around the loop, each register row shows its writer
+and the first instruction that reads the value on the next pass. A
+`+N` counts additional reads. Hover over the row to trace all of them
+in pink. A small return arrow marks a register read and written by
+the same operand. With **Dependencies** on, hovering over a register
+in the listing also shows links across the branch.
+
+The labels suggest what each value does. In `main.dot` the loaded
+value feeds the next multiply, while the accumulator feeds the next
+addition. A cycle count appears when the value feeds back into its
+own writer in one pass and latency data is available. Amber marks
+every such chain tied for the estimated limit. Calls, internal
+branches and missing effects prevent this analysis.
 
 The throughput estimate combines register dependencies across iterations,
 pressure on measured port groups and the busiest instruction form. These

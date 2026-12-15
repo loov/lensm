@@ -180,7 +180,7 @@ func (ui *FileUI) listing() sidebar.Listing {
 
 func (ui *FileUI) loopStyle() sidebar.LoopStyle {
 	listing := ui.listing()
-	return sidebar.LoopStyle{CPU: ui.Settings.cpuFor(listing.Code), Loops: &ui.side.Loops, Listing: listing}
+	return sidebar.LoopStyle{CPU: ui.Settings.cpuFor(listing.Code), Loops: &ui.side.Loops, Listing: listing, Native: ui.assemblyView() == comments.ViewNativeAsm}
 }
 
 func (ui *FileUI) inspectorStyle() codeview.Style {
@@ -253,7 +253,7 @@ func (s *sidebarState) resetDocument() {
 
 func (s *sidebarState) minWidth() unit.Dp {
 	switch s.Panel {
-	case panelInspector, panelPerformance, panelCalls:
+	case panelInspector, panelPerformance, panelCalls, panelLoops:
 		return 216
 	case panelFunctions:
 		if s.Functions.SortKey != sidebar.SortName {

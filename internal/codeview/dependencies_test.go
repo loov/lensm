@@ -14,6 +14,7 @@ import (
 	"gioui.org/widget/material"
 	x86 "golang.org/x/arch/x86/x86asm"
 
+	"loov.dev/lensm/internal/analysis"
 	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
 	"loov.dev/lensm/internal/syntax"
@@ -213,6 +214,45 @@ func TestRegisterHoverAliases(t *testing.T) {
 		capture(tc.second, image.Rect(100, 0, 150, 16))
 		if got := tr.links(); len(got) != 1 || got[0].from != 0 {
 			t.Errorf("%s matched %+v", tc.first, got)
+		}
+	}
+}
+
+func TestLoopTraceAnchors(t *testing.T) {
+	for _, tc := range []struct {
+		arch   string
+		reg    disasm.Register
+		native bool
+		token  string
+	}{
+		{"amd64", disasm.RDX, false, "DX"},
+		{"arm64", disasm.X0 + 3, false, "R3"},
+		{"arm64", disasm.X0 + 3, true, "X3"},
+	} {
+		value := analysis.LoopValue{Register: tc.reg, Writer: 2, Reads: []analysis.LoopRead{{Row: 0, Mask: disasm.AllBytes}, {Row: 2, Mask: disasm.AllBytes}}}
+		ui := Style{ShowGo: !tc.native, ShowNative: tc.native, LoopTrace: &LoopTrace{Header: 5, Value: value}}
+		trace := ui.dependencies(codeColumns{}, codeHover{asmIndex: -1}, 4, 10)
+		if trace.back != 2 || len(trace.links()) != 0 {
+			t.Fatal(trace)
+		}
+		use := image.Rect(50, 0, 70, 16)
+		a, b := image.Rect(40, 32, 60, 48), image.Rect(100, 32, 120, 48)
+		capture := trace.capture(tc.arch, trace.view, 5)
+		capture("MOV", image.Rect(0, 0, 30, 16))
+		capture(tc.token, use)
+		capture = trace.capture(tc.arch, trace.view, 7)
+		capture("ADD", image.Rect(0, 32, 30, 48))
+		capture(tc.token, a)
+		if tc.arch == "amd64" {
+			b = a
+		} else {
+			capture(tc.token, b)
+		}
+		if tc.native {
+			a, b = b, a
+		}
+		if x, y := trace.edges[0], trace.edges[1]; x.writer != b || x.reader != use || y.writer != b || y.reader != a {
+			t.Fatal(trace.edges)
 		}
 	}
 }
