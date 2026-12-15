@@ -213,8 +213,8 @@ func (ui *FileUI) runMenuItem(gtx layout.Context, item int) {
 			ui.pick(pickBaseProfile)
 		}
 	case menuCloseBaseProfile:
-		ui.Config.BaseProfilePath = ""
-		ui.loadBaseProfile()
+		ui.setBaseProfile("")
+		ui.saveSessionState()
 	case menuCloseProfile:
 		ui.Config.ProfilePath, ui.Config.BaseProfilePath, ui.Config.ProfileSample = "", "", ""
 		ui.loadProfile()

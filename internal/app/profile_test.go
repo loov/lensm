@@ -47,6 +47,21 @@ func TestWatchProfileRecovery(t *testing.T) {
 	if old == nil || ui.BaseProfile == nil {
 		t.Fatal(ui.profileError, ui.baseError)
 	}
+	missing := filepath.Join(dir, "missing")
+	ui.finishPick(pickerResult{kind: pickProfile, ok: true, path: missing})
+	if ui.Profile != old || ui.profileError == nil || ui.Config.ProfilePath != path {
+		t.Fatal("replacement changed active profile")
+	}
+	write(base, "f")
+	if !ui.profileChanged() {
+		t.Fatal("missed base after failed replacement")
+	}
+	ui.loadProfile()
+	old = ui.Profile
+	ui.finishPick(pickerResult{kind: pickBaseProfile, ok: true, path: missing})
+	if ui.Config.BaseProfilePath != base || ui.baseError == nil || ui.profileChanged() {
+		t.Fatal("replacement changed active base")
+	}
 	if err := os.WriteFile(path, []byte("partial"), 0600); err != nil {
 		t.Fatal(err)
 	}
