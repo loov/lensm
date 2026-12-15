@@ -164,7 +164,7 @@ func (i Instruction) LaneFlow() LaneFlow {
 		}
 		return pairFlow(a, zip, bits, 128)
 	}
-	if dst.LaneBits != 0 || i.Arch != "arm64" && (dst.Bits >= 128 || a[1].Bits >= 128) {
+	if dst.LaneBits != 0 || a[1].LaneBits != 0 || i.Arch != "arm64" && (dst.Bits >= 128 || a[1].Bits >= 128) {
 		return calculationFlow(op, e)
 	}
 	return LaneFlow{}

@@ -175,3 +175,30 @@ func TestClearVector(t *testing.T) {
 		t.Fatal(f)
 	}
 }
+
+func TestCombinedLanes(t *testing.T) {
+	for _, tc := range []struct {
+		arch, hex, op string
+		index         int
+		label         string
+		sources       []Lane
+	}{
+		{"amd64", "660fd7c1", "PMOVMSKB", 3, "bit 3", []Lane{{0, 3}}},
+		{"amd64", "660f2ec1", "UCOMISD", 0, "compare(A0, B0)", []Lane{{0, 0}, {1, 0}}},
+		{"amd64", "f2480f2ac1", "CVTSI2SD", 0, "float64(A0)", []Lane{{0, 0}}},
+		{"amd64", "66450f38dcdb", "AESENC", 0, "round(A0,B0)", []Lane{{0, 0}, {1, 0}}},
+		{"amd64", "66450f3a44db07", "PCLMULQDQ", 0, "clmul(A1, B0)", []Lane{{0, 1}, {1, 0}}},
+		{"arm64", "fd4b284e", "AESE", 0, "round(A0,B0)", []Lane{{0, 0}, {1, 0}}},
+		{"arm64", "dc69284e", "AESMC", 3, "mix(A3)", []Lane{{0, 3}}},
+		{"arm64", "31bf674e", "ADDP", 2, "B0+B1", []Lane{{1, 0}, {1, 1}}},
+		{"arm64", "eb3bb06e", "UADDLV", 0, "sum of all 4 lanes", []Lane{{0, 0}, {0, 1}, {0, 2}, {0, 3}}},
+		{"arm64", "22440e6f", "SRI", 1, "join(A1,B1)", []Lane{{0, 1}, {1, 1}}},
+	} {
+		ix := decodedRows(t, tc.arch, tc.hex)[0]
+		ix.Mnemonic = tc.op
+		f := (Instruction{Arch: tc.arch, Inst: &ix}).LaneFlow()
+		if len(f.Results) <= tc.index || f.Results[tc.index].Label != tc.label || !slices.Equal(f.Results[tc.index].Sources, tc.sources) {
+			t.Errorf("%s: %+v", tc.op, f)
+		}
+	}
+}
