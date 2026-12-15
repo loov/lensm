@@ -14,9 +14,9 @@ import (
 	"gioui.org/op/paint"
 	"gioui.org/widget/material"
 
+	"loov.dev/lensm/internal/analysis"
 	"loov.dev/lensm/internal/asmhelp"
 	"loov.dev/lensm/internal/cpucost"
-	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
 )
 
@@ -26,9 +26,10 @@ type instructionHelp struct {
 }
 
 func (ui Style) helpForRow(row int, native bool) (instructionHelp, bool) {
-	inst := ui.Insts[row]
-	h, ok := asmhelp.ForDecoded(ui.CPU, ui.Arch, inst, native)
-	m, sequence := ui.idiomAt(row)
+	info := ui.Analysis().Instruction(row)
+	inst := info.Inst
+	h, ok := info.Help(ui.CPU, native)
+	m, sequence := info.Idiom, info.Sequence
 	if m == nil {
 		return instructionHelp{Help: h}, ok
 	}
@@ -60,7 +61,7 @@ func (ui Style) layoutHelp(gtx layout.Context, c codeColumns, hover codeHover) {
 		if len(inst.Stack) > 0 {
 			op, _, _ := strings.Cut(inst.Text, " ")
 			help := asmhelp.Help{Mnemonic: op, Description: "the stack before it, top first", Explanation: strings.Join(inst.Stack, "\n")}
-			ui.layoutAssemblyHelp(gtx, instructionHelp{Help: help}, instPerf{}, hover.position, bounds{})
+			ui.layoutAssemblyHelp(gtx, instructionHelp{Help: help}, analysis.Measurement{}, hover.position, bounds{})
 		}
 		return
 	}
@@ -74,11 +75,11 @@ func (ui Style) layoutHelp(gtx layout.Context, c codeColumns, hover codeHover) {
 				avoid = c.native
 			}
 		}
-		ui.layoutAssemblyHelp(gtx, help, ui.UI.hl.perf[hover.asmIndex], hover.position, avoid)
+		ui.layoutAssemblyHelp(gtx, help, ui.Analysis().Costs(ui.CPU)[hover.asmIndex], hover.position, avoid)
 	}
 }
 
-func (ui Style) layoutAssemblyHelp(gtx layout.Context, help instructionHelp, perf instPerf, position f32.Point, avoid bounds) {
+func (ui Style) layoutAssemblyHelp(gtx layout.Context, help instructionHelp, perf analysis.Measurement, position f32.Point, avoid bounds) {
 	maxWidth := gtx.Metric.Dp(460)
 	if maxWidth > gtx.Constraints.Max.X-16 {
 		maxWidth = max(0, gtx.Constraints.Max.X-16)
@@ -134,7 +135,7 @@ func (ui Style) layoutAssemblyHelp(gtx layout.Context, help instructionHelp, per
 			}), effect(help.statement))
 		}
 		ports := strings.Join(help.Ports, ", ")
-		if perf.ok {
+		if perf.Known {
 			ports = perf.Ports
 			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				label := material.Body1(ui.Theme.Theme, perfLine(perf.Perf))
@@ -222,32 +223,8 @@ func uopsLabel(n int) string {
 
 // Adding instruction timings cannot predict a block's runtime. Report
 // the encoded size, measured micro-ops and coverage instead.
-func (ui Style) selectionPerf() string {
-	if ui.Selection.View != ViewGoAsm && ui.Selection.View != ViewNativeAsm {
-		return ""
-	}
-	from, to, ok := ui.Selection.Range()
-	if !ok {
-		return ""
-	}
-	var instructions, measured, uops, size, sized int
-	var cpu string
-	for i := max(from, 0); i <= min(to, len(ui.Code.Insts)-1); i++ {
-		ix := &ui.Code.Insts[i]
-		if ix.Text == "" {
-			continue
-		}
-		instructions++
-		if ix.Size > 0 {
-			size += ix.Size
-			sized++
-		}
-		if p := ui.hl.perf[i]; p.ok {
-			cpu = p.Arch
-			uops += p.Uops
-			measured++
-		}
-	}
+func selectionSummary(stats analysis.Selection) string {
+	instructions, measured, uops, size, sized, cpu := stats.Instructions, stats.Measured, stats.Uops, stats.Bytes, stats.Sized, stats.CPU
 	if instructions == 0 || measured == 0 && sized != instructions {
 		return ""
 	}
@@ -274,7 +251,7 @@ type selectionStats struct {
 	selection TextSelection
 	cpu       string
 	summary   string
-	path      *criticalPath
+	path      *analysis.CriticalPath
 	rows      []detail
 }
 
@@ -289,13 +266,14 @@ func (ui Style) updateSelectionStats() bool {
 		return false
 	}
 	wasMultiple := s.multiple()
-	*s = selectionStats{selection: ui.Selection, cpu: ui.CPU, summary: ui.selectionPerf()}
-	if s.multiple() {
-		if disasm.SupportsEffects(ui.Arch) {
-			a, b, _ := ui.Selection.Range()
-			path := estimate(ui.Insts, ui.dependencyInputs(), ui.hl.perf, a, b)
-			s.path = &path
+	*s = selectionStats{selection: ui.Selection, cpu: ui.CPU}
+	if ui.Selection.View == ViewGoAsm || ui.Selection.View == ViewNativeAsm {
+		if a, b, ok := ui.Selection.Range(); ok {
+			stats := ui.Analysis().Selection(ui.CPU, a, b)
+			s.summary, s.path = selectionSummary(stats), stats.Path
 		}
+	}
+	if s.multiple() {
 		s.rows = s.details(ui.Code.Name)
 	}
 	return wasMultiple || s.multiple()
@@ -305,7 +283,7 @@ func (ui Style) layoutSelectionPerf(gtx layout.Context, c codeColumns) {
 	text := ui.stats.summary
 	var path string
 	if ui.stats.path != nil {
-		path = ui.stats.path.label()
+		path = pathLabel(*ui.stats.path)
 	}
 	if text == "" && path == "" {
 		return

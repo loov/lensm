@@ -157,7 +157,7 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 			}.Op())
 		}
 		if ui.ShowDependencies && ui.stats.path != nil {
-			if _, onPath := slices.BinarySearch(ui.stats.path.rows, i); onPath {
+			if _, onPath := slices.BinarySearch(ui.stats.path.Rows, i); onPath {
 				top, x := i*lineHeight+int(ui.asm.Offset), int(c.asm.Min)
 				paint.FillShape(gtx.Ops, ui.Theme.Colors.Accent, clip.Rect(image.Rect(x-gtx.Dp(4), top, x, top+lineHeight)).Op())
 				tint := ui.Theme.Colors.Accent

@@ -28,14 +28,6 @@ type dependencyEdge struct {
 	writer, reader image.Rectangle
 }
 
-// Hover arrows and selection analysis share the graph for this listing.
-func (ui *UI) dependencyInputs() [][]disasm.Dependency {
-	if ui.inputs == nil {
-		ui.inputs = disasm.Dependencies(ui.Insts)
-	}
-	return ui.inputs
-}
-
 func (ui Style) dependencies(c codeColumns, hover codeHover, first, last int) dependencyTrace {
 	var trace dependencyTrace
 	row := hover.asmIndex
@@ -50,7 +42,7 @@ func (ui Style) dependencies(c codeColumns, hover codeHover, first, last int) de
 		return trace
 	}
 	trace.view, trace.row = view, row
-	inputs := ui.dependencyInputs()
+	inputs := ui.Analysis().Dependencies()
 	for i := row; i < last; i++ {
 		for _, in := range inputs[i] {
 			if in.From >= first && (i == row || in.From == row) {

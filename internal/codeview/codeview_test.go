@@ -407,7 +407,7 @@ func TestNativeSymbolCase(t *testing.T) {
 		"CALLQ 0X475CA0 <runtime.morestack_noctxt>",
 	}
 	var hl highlightCache
-	hl.update(code, syntax.Palette{}, "")
+	hl.update(code, syntax.Palette{})
 	for i, line := range want {
 		if got := hl.nativeText[i]; got != line {
 			t.Errorf("displayed %q, want %q", got, line)
@@ -421,10 +421,9 @@ func TestNativeSymbolCase(t *testing.T) {
 
 func TestChangeCPUInOpenTab(t *testing.T) {
 	code := &disasm.Code{Arch: "amd64", Insts: []disasm.Inst{{Mnemonic: "ADD", NativeText: "add %rax,%rbx"}}}
-	var hl highlightCache
+	ui := UI{Code: code}
 	for _, cpu := range []string{"ADL-P", "SKL", "ZEN4", "ADL-P"} {
-		hl.update(code, syntax.Palette{}, cpu)
-		if p := hl.perf[0]; !p.ok || p.Arch != cpu {
+		if p := ui.Analysis().Costs(cpu)[0]; !p.Known || p.Arch != cpu {
 			t.Errorf("selected %s, got %+v", cpu, p)
 		}
 	}

@@ -1,14 +1,10 @@
 package codeview
 
 import (
-	"loov.dev/lensm/internal/analysis"
-
-	"time"
-
 	"image"
 	"slices"
-	"sort"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"gioui.org/f32"
@@ -19,8 +15,8 @@ import (
 	"gioui.org/op/paint"
 	"gioui.org/unit"
 
+	"loov.dev/lensm/internal/analysis"
 	"loov.dev/lensm/internal/comments"
-	"loov.dev/lensm/internal/cpucost"
 	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
 	"loov.dev/lensm/internal/pprof"
@@ -35,13 +31,9 @@ type UI struct {
 	asm   scrollRegion
 	src   scrollRegion
 
-	hl     highlightCache
-	inputs [][]disasm.Dependency
+	hl highlightCache
 
 	stats selectionStats
-
-	idiomCode *disasm.Code
-	idioms    []disasm.Idiom
 
 	mousePosition f32.Point
 	SelectedAsm   int
@@ -75,27 +67,6 @@ type UI struct {
 	noteKey    notePlaceKey
 }
 
-// The inspector and hover tooltip can run in either order. Scan once on
-// demand and match either row of a comparison and branch.
-func (ui *UI) idiomAt(row int) (*disasm.Idiom, string) {
-	if ui.Insts[row].Effects == nil {
-		return nil, ""
-	}
-	if ui.idiomCode != ui.Code {
-		ui.idiomCode = ui.Code
-		ui.idioms = disasm.Idioms(ui.Insts)
-	}
-	i := sort.Search(len(ui.idioms), func(i int) bool { return ui.idioms[i].Last >= row })
-	if i == len(ui.idioms) || ui.idioms[i].First > row {
-		return nil, ""
-	}
-	m := &ui.idioms[i]
-	if m.First == m.Last {
-		return m, ""
-	}
-	return m, ui.Insts[m.First].Mnemonic + " + " + ui.Insts[m.Last].Mnemonic
-}
-
 func (ui *UI) noteRows() noteLayout {
 	return noteLayout{kinds: ui.Notes, places: ui.notePlaces}
 }
@@ -112,14 +83,10 @@ func (ui *UI) SelectedText() string {
 type highlightCache struct {
 	code   *disasm.Code
 	syntax syntax.Palette
-	cpu    string
 
 	asm        [][]syntax.Span
 	nativeText []string
 	native     [][]syntax.Span
-	// perf is the per-instruction uops.info measurement; ok is false when
-	// there is no data for the instruction (always on non-x86).
-	perf []instPerf
 	// source is indexed by source file, block, and line within the block.
 	source [][][][]syntax.Span
 	// lineMarks counts the marks of the instructions of each source line.
@@ -160,11 +127,6 @@ type sourcePos struct {
 	line int
 }
 
-type instPerf struct {
-	cpucost.Perf
-	ok bool
-}
-
 // The disassembler appends resolved symbols as " <name+offset>".
 // Uppercase the instruction but preserve the spelling of those symbols.
 func formatNativeAsm(line string) string {
@@ -174,18 +136,7 @@ func formatNativeAsm(line string) string {
 	return strings.ToUpper(line)
 }
 
-func (hl *highlightCache) update(code *disasm.Code, palette syntax.Palette, cpu string) {
-	if hl.code != code || hl.cpu != cpu {
-		hl.cpu = cpu
-		hl.perf = make([]instPerf, len(code.Insts))
-		for i := range code.Insts {
-			ix := &code.Insts[i]
-			if !code.Statements && ix.NativeText != "" {
-				p, ok := cpucost.Measure(cpu, code.Arch, *ix)
-				hl.perf[i] = instPerf{p, ok}
-			}
-		}
-	}
+func (hl *highlightCache) update(code *disasm.Code, palette syntax.Palette) {
 	if hl.code == code && hl.syntax == palette {
 		return
 	}
@@ -417,10 +368,10 @@ func (ui Style) Layout(gtx layout.Context) layout.Dimensions {
 		ui.SelectedFile = ui.includeSourceLine(ui.SelectedFile, ui.SelectedLine)
 	}
 	if ui.hl.code != ui.Code {
-		ui.inputs = nil
+
 		ui.stats = selectionStats{}
 	}
-	ui.UI.hl.update(ui.Code, ui.Syntax, ui.CPU)
+	ui.UI.hl.update(ui.Code, ui.Syntax)
 	ui.ShowDependencies = ui.ShowDependencies && (ui.ShowGo || ui.ShowNative) && disasm.SupportsEffects(ui.Arch)
 
 	paint.FillShape(gtx.Ops, ui.Theme.Colors.Background, clip.Rect{Max: gtx.Constraints.Max}.Op())

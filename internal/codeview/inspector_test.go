@@ -36,7 +36,10 @@ func TestInspectEffects(t *testing.T) {
 		{"arm64", []byte{0x3f, 0, 2, 0xeb}, "CMP R2, R1", "CMP", []string{"X1, X2", "Writes NZCV", "compare(R1, R2)"}},
 		{"arm64", nil, "UNKNOWN", "", []string{"unavailable"}},
 	} {
-		sel := inspected{arch: tc.arch, inst: &disasm.Inst{Text: tc.instruction, Mnemonic: tc.mnemonic, Effects: disasm.DecodeEffects(tc.arch, tc.bytes)}}
+		code := &disasm.Code{Arch: tc.arch, Insts: []disasm.Inst{{Text: tc.instruction, Mnemonic: tc.mnemonic, Effects: disasm.DecodeEffects(tc.arch, tc.bytes)}}}
+		sel := new(Inspector).inspected(Style{UI: &UI{Code: code}, ShowGo: true})
+		// Exercise the standalone example even when a sequence also matches.
+		sel.Idiom = nil
 		var lines []string
 		for _, row := range sel.details("") {
 			lines = append(lines, row.value)
@@ -75,7 +78,7 @@ func TestInspectorFollowsKeyboard(t *testing.T) {
 	router.Queue(key.Event{Name: key.NameDownArrow})
 	draw()
 	draw()
-	if view.SelectedAsm != 2 || s.shown.inst != &view.Code.Insts[0] || s.cpu != "SKL" {
+	if view.SelectedAsm != 2 || s.shown.Inst != &view.Code.Insts[0] || s.cpu != "SKL" {
 		t.Fatal("pin failed to keep the instruction while changing rows and CPU")
 	}
 	s.pin.Value = false
@@ -131,13 +134,13 @@ func TestInspectorHoverAndDoubleClick(t *testing.T) {
 	}
 	jump, ret := point(c.native.Min, 0), point(c.asm.Min, 2)
 	move(ret)
-	if s.shown.inst != &code.Insts[2] || s.shown.native || ui.SelectedAsm != -1 || ui.Selection.Active {
+	if s.shown.Inst != &code.Insts[2] || s.shown.native || ui.SelectedAsm != -1 || ui.Selection.Active {
 		t.Fatal("hover must inspect the Go row without selecting it")
 	}
 	move(jump)
 	move(point(c.asm.Min, 1))
 	move(f32.Pt(-1, -1))
-	if s.shown.inst != &code.Insts[0] || !s.shown.native {
+	if s.shown.Inst != &code.Insts[0] || !s.shown.native {
 		t.Fatal("the native instruction should stay visible across spacers and pointer leave")
 	}
 	click(jump)
@@ -146,7 +149,7 @@ func TestInspectorHoverAndDoubleClick(t *testing.T) {
 	}
 	click(jump)
 	move(ret)
-	if !s.pin.Value || s.shown.inst != &code.Insts[0] || gtx.Focused(&ui.CommentEditor.Editor) || ui.asm.Anim.active {
+	if !s.pin.Value || s.shown.Inst != &code.Insts[0] || gtx.Focused(&ui.CommentEditor.Editor) || ui.asm.Anim.active {
 		t.Fatal("double click should pin without editing or following the jump")
 	}
 	router.Queue(pointer.Event{Source: pointer.Mouse, Kind: pointer.Press, Buttons: pointer.ButtonPrimary, Position: ret},
@@ -154,7 +157,7 @@ func TestInspectorHoverAndDoubleClick(t *testing.T) {
 		pointer.Event{Source: pointer.Mouse, Kind: pointer.Release, Position: jump})
 	draw()
 	draw()
-	if !s.pin.Value || s.shown.inst != &code.Insts[0] || len(s.selection) != 2 || s.selection[0].label != "Selection · "+code.Name {
+	if !s.pin.Value || s.shown.Inst != &code.Insts[0] || len(s.selection) != 2 || s.selection[0].label != "Selection · "+code.Name {
 		t.Fatalf("selection should appear above the pinned jump: %+v", s.selection)
 	}
 	if !strings.Contains(s.selection[1].value, "one basic block") {
@@ -162,17 +165,17 @@ func TestInspectorHoverAndDoubleClick(t *testing.T) {
 	}
 	click(ret)
 	draw()
-	if len(s.selection) != 0 || !s.pin.Value || s.shown.inst != &code.Insts[0] {
+	if len(s.selection) != 0 || !s.pin.Value || s.shown.Inst != &code.Insts[0] {
 		t.Fatal("a single click should clear the range and keep the pin")
 	}
 	click(ret)
 	move(jump)
-	if !s.pin.Value || s.shown.inst != &code.Insts[2] || s.shown.native {
+	if !s.pin.Value || s.shown.Inst != &code.Insts[2] || s.shown.native {
 		t.Fatal("double click did not move the pin")
 	}
 	s.pin.Value = false
 	draw()
-	if s.shown.inst != &code.Insts[0] || !s.shown.native {
+	if s.shown.Inst != &code.Insts[0] || !s.shown.native {
 		t.Fatal("unpin did not resume hover")
 	}
 	router.Queue(key.Event{Name: key.NameReturn, State: key.Press})
@@ -211,7 +214,7 @@ func TestInspectorIdioms(t *testing.T) {
 	for _, row := range []int{0, 1} {
 		ui.SelectedAsm = row
 		draw()
-		if s.shown.idiom == nil || s.rows[1].value != "if RAX == 0 goto 0x10" {
+		if s.shown.Idiom == nil || s.rows[1].value != "if RAX == 0 goto 0x10" {
 			t.Fatal(s.rows)
 		}
 	}

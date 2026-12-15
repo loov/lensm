@@ -1,12 +1,14 @@
-package disasm
+package analysis
 
 import (
 	"reflect"
 	"testing"
+
+	"loov.dev/lensm/internal/disasm"
 )
 
 func TestDependencies(t *testing.T) {
-	var insts []Inst
+	var insts []disasm.Inst
 	for _, b := range []string{
 		"\x31\xc0",     // XOR EAX,EAX
 		"\x48\x8b\x08", // MOV RCX,[RAX]
@@ -21,7 +23,7 @@ func TestDependencies(t *testing.T) {
 		"\xe8\x00\x00\x00\x00",
 		"\x48\x01\xc1",
 	} {
-		insts = append(insts, Inst{Effects: DecodeEffects("amd64", []byte(b))})
+		insts = append(insts, disasm.Inst{Effects: disasm.DecodeEffects("amd64", []byte(b))})
 	}
 	insts[4].RefOffset = 3
 	want := [][]Dependency{nil, {{0, "RAX"}}, {{1, "RCX"}, {0, "RAX"}}, {{0, "RAX"}}, {{2, "CF"}}, nil, nil, nil, nil, nil, nil, nil}

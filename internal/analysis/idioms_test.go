@@ -1,20 +1,22 @@
-package disasm
+package analysis
 
 import (
 	"encoding/hex"
 	"testing"
+
+	"loov.dev/lensm/internal/disasm"
 )
 
-func idiomInst(t *testing.T, arch, op, bytes string) Inst {
+func idiomInst(t *testing.T, arch, op, bytes string) disasm.Inst {
 	b, err := hex.DecodeString(bytes)
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := DecodeEffects(arch, b)
+	e := disasm.DecodeEffects(arch, b)
 	if e == nil {
 		t.Fatalf("no effects for %s", op)
 	}
-	return Inst{Mnemonic: op, Effects: e, TargetPC: 0x100}
+	return disasm.Inst{Mnemonic: op, Effects: e, TargetPC: 0x100}
 }
 
 func TestIdioms(t *testing.T) {
@@ -35,7 +37,7 @@ func TestIdioms(t *testing.T) {
 		{"arm64", "CBZ", "400000b4", "", "", "if X0 == 0 goto 0x100"},
 		{"arm64", "EOR", "200001ca", "", "", "X0 = 0"},
 	} {
-		insts := []Inst{idiomInst(t, tc.arch, tc.op, tc.bytes)}
+		insts := []disasm.Inst{idiomInst(t, tc.arch, tc.op, tc.bytes)}
 		if tc.branch != "" {
 			insts = append(insts, idiomInst(t, tc.arch, tc.branch, tc.jump))
 		}
@@ -52,12 +54,12 @@ func TestIdioms(t *testing.T) {
 func TestBoundsIdiom(t *testing.T) {
 	cmp := idiomInst(t, "amd64", "CMP", "4839d8")
 	jump := idiomInst(t, "amd64", "JAE", "7302")
-	jump.Marks = MarkBoundsCheck
-	matches := Idioms([]Inst{cmp, jump})
+	jump.Marks = disasm.MarkBoundsCheck
+	matches := Idioms([]disasm.Inst{cmp, jump})
 	if len(matches) != 1 || matches[0].Statement != "if RAX >= RBX panic(bounds)" {
 		t.Fatal(matches)
 	}
-	for _, insts := range [][]Inst{{cmp, {}, jump}, {{RefOffset: 2}, cmp, jump}} {
+	for _, insts := range [][]disasm.Inst{{cmp, {}, jump}, {{RefOffset: 2}, cmp, jump}} {
 		if got := Idioms(insts); len(got) > 0 {
 			t.Errorf("matched across a control flow boundary: %v", got)
 		}

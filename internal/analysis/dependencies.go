@@ -1,4 +1,8 @@
-package disasm
+package analysis
+
+import (
+	"loov.dev/lensm/internal/disasm"
+)
 
 // Dependency connects a register or flag read to the row that supplied it.
 type Dependency struct {
@@ -9,7 +13,7 @@ type Dependency struct {
 // Dependencies returns the known inputs of each row within its basic
 // block. Stop at joins, calls and unknown instructions. The registers
 // used for addresses are tracked, but memory aliasing is not modeled.
-func Dependencies(insts []Inst) [][]Dependency {
+func Dependencies(insts []disasm.Inst) [][]Dependency {
 	inputs := make([][]Dependency, len(insts))
 	targets := make([]bool, len(insts))
 	for i, ix := range insts {

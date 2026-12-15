@@ -10,6 +10,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 
+	"loov.dev/lensm/internal/analysis"
 	"loov.dev/lensm/internal/codeview"
 	"loov.dev/lensm/internal/comments"
 	"loov.dev/lensm/internal/disasm"
@@ -42,7 +43,7 @@ func (p *loopPanel) update(code *disasm.Code, profile *pprof.Profile) {
 		keep = p.rows[p.current].LineRange
 	}
 	*p = loopPanel{code: code, profile: profile}
-	ranges := disasm.Loops(code.Insts)
+	ranges := analysis.Loops(code.Insts)
 	if len(ranges) == 0 {
 		return
 	}

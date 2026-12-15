@@ -11,8 +11,7 @@ import (
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
-	"loov.dev/lensm/internal/asmhelp"
-	"loov.dev/lensm/internal/cpucost"
+	"loov.dev/lensm/internal/analysis"
 	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
 )
@@ -33,11 +32,10 @@ type Inspector struct {
 }
 
 type inspected struct {
-	inst           *disasm.Inst
-	arch, function string
-	native         bool
-	idiom          *disasm.Idiom
-	sequence       string
+	analysis.Instruction
+	native bool
+	fn     *analysis.Function
+	row    int
 }
 
 type detail struct {
@@ -77,8 +75,8 @@ func (s *Inspector) inspected(ui Style) inspected {
 		return inspected{}
 	}
 	native := ui.ShowNative && (!ui.ShowGo || view == ViewNativeAsm) && ix.NativeText != "" && !ui.Code.Statements
-	m, sequence := ui.idiomAt(row)
-	return inspected{inst: ix, arch: ui.Code.Arch, function: ui.Code.Name, native: native, idiom: m, sequence: sequence}
+	fn := ui.Analysis()
+	return inspected{Instruction: fn.Instruction(row), native: native, fn: fn, row: row}
 }
 
 func (s *Inspector) show(item inspected, cpu string) {
@@ -101,7 +99,7 @@ func (s *Inspector) Layout(gtx layout.Context, ui Style) layout.Dimensions {
 		s.show(s.inspected(ui), ui.CPU)
 	}
 	panel := gui.PanelFrame{Theme: th, Title: "INSPECT"}
-	if s.shown.inst != nil {
+	if s.shown.Inst != nil {
 		panel.Action = gui.Checkbox{Theme: th, Value: &s.pin, Label: "Pin"}.Layout
 	}
 	var selection []detail
@@ -113,7 +111,7 @@ func (s *Inspector) Layout(gtx layout.Context, ui Style) layout.Dimensions {
 		s.list.Position = layout.Position{}
 	}
 	return panel.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		if s.shown.inst == nil && len(selection) == 0 {
+		if s.shown.Inst == nil && len(selection) == 0 {
 			return gui.PanelNote(th, "Hover over an instruction to inspect it. Double-click to pin it. Use ↑ and ↓ to step through the assembly.")(gtx)
 		}
 		s.list.Axis = layout.Vertical
@@ -159,9 +157,9 @@ func (s selectionStats) details(function string) []detail {
 	}
 	rows := []detail{{"Selection · " + function, s.summary, false}}
 	if s.path != nil {
-		title, value := s.path.chain()
+		title, value := chain(*s.path)
 		rows = append(rows, detail{title, value, false})
-		if ports := s.path.portDemand(); ports != "" {
+		if ports := portDemand(*s.path); ports != "" {
 			rows = append(rows, detail{"Port demand", ports, false})
 		}
 	}
@@ -169,7 +167,7 @@ func (s selectionStats) details(function string) []detail {
 }
 
 func (sel inspected) details(cpu string) []detail {
-	ix := sel.inst
+	ix := sel.Inst
 	if ix == nil {
 		return nil
 	}
@@ -177,7 +175,7 @@ func (sel inspected) details(cpu string) []detail {
 	if sel.native {
 		text = ix.NativeText
 	}
-	where := fmt.Sprintf("%s · %#x", sel.function, ix.PC)
+	where := fmt.Sprintf("%s · %#x", sel.Function, ix.PC)
 	if ix.Size > 0 {
 		where += fmt.Sprintf(" · %d B", ix.Size)
 	}
@@ -187,20 +185,20 @@ func (sel inspected) details(cpu string) []detail {
 			rows = append(rows, detail{label, value, mono})
 		}
 	}
-	if m := sel.idiom; m != nil {
+	if m := sel.Idiom; m != nil {
 		add(m.Title, m.Statement, true)
-		label := sel.sequence
+		label := sel.Sequence
 		if label == "" {
 			label = "How it works"
 		}
 		add(label, m.Explanation, false)
 	}
-	if sel.arch == "wasm" {
+	if sel.Arch == "wasm" {
 		add("Stack before · top first", strings.Join(ix.Stack, "\n"), true)
 		add("Statement", ix.NativeText, true)
 		return rows
 	}
-	if h, ok := asmhelp.ForDecoded(cpu, sel.arch, *ix, sel.native); ok && h.Note == "" {
+	if h, ok := sel.Help(cpu, sel.native); ok && h.Note == "" {
 		add("Operation", h.Description, false)
 		add("Effect", h.Explanation, true)
 	}
@@ -248,13 +246,13 @@ func (sel inspected) details(cpu string) []detail {
 		if e.Flow != "" {
 			add("Control flow", strings.TrimSpace(string(e.Flow)+" "+ix.Call), false)
 		}
-		if sel.idiom == nil {
+		if sel.Idiom == nil {
 			add("Example", instructionExample(ix), false)
 		}
 	} else {
 		add("Effects", "Register and memory effects are unavailable for this instruction.", false)
 	}
-	if p, ok := cpucost.Measure(cpu, sel.arch, *ix); ok {
+	if p := sel.fn.Costs(cpu)[sel.row]; p.Known {
 		lines := []string{p.Form, uopsLabel(p.Uops)}
 		if p.Latency > 0 {
 			lines = append(lines, fmt.Sprintf("Latency %d cycles", p.Latency))

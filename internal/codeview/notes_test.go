@@ -102,7 +102,7 @@ func TestPlaceNotes(t *testing.T) {
 		}},
 	}}}
 	ui := Style{UI: &UI{Code: code, Notes: disasm.NoteEscape}, Theme: &gui.Theme{Theme: th}, ShowSource: true, TextHeight: 12}
-	ui.hl.update(code, syntax.Palette{}, "")
+	ui.hl.update(code, syntax.Palette{})
 	c := ui.columns(gtx)
 	ui.placeNotes(gtx, c)
 

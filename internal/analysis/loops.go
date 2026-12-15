@@ -1,17 +1,19 @@
-package disasm
+package analysis
 
 import (
 	"slices"
 	"strings"
+
+	"loov.dev/lensm/internal/disasm"
 )
 
 // Loops returns half-open listing spans for backward branches on a
 // cycle. Several branches to one target share the longest span. Spans
 // can nest or include cold code, so these are approximate loop bodies.
-func Loops(insts []Inst) []LineRange {
+func Loops(insts []disasm.Inst) []disasm.LineRange {
 	target := func(i int) int {
 		ix := &insts[i]
-		if ix.Effects == nil || ix.Effects.Flow != FlowBranch && ix.Effects.Flow != FlowJump {
+		if ix.Effects == nil || ix.Effects.Flow != disasm.FlowBranch && ix.Effects.Flow != disasm.FlowJump {
 			return -1
 		}
 		if ix.RefOffset == 0 && (ix.RefPC == 0 || ix.RefPC != ix.PC) {
@@ -41,7 +43,7 @@ func Loops(insts []Inst) []LineRange {
 				stack = append(stack, j)
 			}
 			// The Go stack growth path restarts the function.
-			if strings.HasPrefix(ix.Call, "runtime.morestack") || ix.Effects != nil && (ix.Effects.Flow == FlowReturn || ix.Effects.Flow == FlowJump) {
+			if strings.HasPrefix(ix.Call, "runtime.morestack") || ix.Effects != nil && (ix.Effects.Flow == disasm.FlowReturn || ix.Effects.Flow == disasm.FlowJump) {
 				continue
 			}
 			stack = append(stack, i+1)
@@ -56,8 +58,8 @@ func Loops(insts []Inst) []LineRange {
 	}
 	// Work from right to left so a compiler can lay out an inner
 	// loop after the outer branch. Include each nested loop in full.
-	var spans []LineRange
-	var nested []LineRange
+	var spans []disasm.LineRange
+	var nested []disasm.LineRange
 	for i := len(insts) - 1; i >= 0; i-- {
 		candidates := ends[i]
 		if len(candidates) == 0 {
@@ -74,7 +76,7 @@ func Loops(insts []Inst) []LineRange {
 			if seen[last] != generation {
 				continue
 			}
-			span := LineRange{i, end}
+			span := disasm.LineRange{i, end}
 			spans = append(spans, span)
 			nested = append(nested[:n], span)
 			break
