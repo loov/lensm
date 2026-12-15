@@ -3,18 +3,13 @@ package main
 import (
 	"flag"
 	"fmt"
-	"image"
 	"log"
 	"os"
 	"runtime/pprof"
-	"strconv"
 
 	"gioui.org/app"
-	"gioui.org/text"
-	"gioui.org/unit"
-	"gioui.org/widget/material"
 
-	"loov.dev/lensm/internal/gui"
+	lensm "loov.dev/lensm/internal/app"
 	"loov.dev/lensm/internal/mcp"
 )
 
@@ -24,7 +19,7 @@ func main() {
 	}
 
 	cpuprofile := flag.String("cpuprofile", "", "enable cpu profiling")
-	defaults := DefaultAppSettings()
+	defaults := lensm.DefaultAppSettings()
 	textSize := flag.Int("text-size", defaults.TextSize, "default font size")
 	filter := flag.String("filter", "", "filter the functions by regexp")
 	watch := flag.Bool("watch", false, "auto reload executable, or rebuild a package on change")
@@ -49,33 +44,9 @@ func main() {
 		os.Exit(2)
 	}
 
-	windows := &gui.Windows{}
-
-	theme := material.NewTheme()
-	theme.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts(*font)))
-	theme.TextSize = unit.Sp(*textSize)
-
-	ui := NewFileUI(windows, theme)
-	if explicitTextSize {
-		ui.SettingsDialog.TextSize.SetText(strconv.Itoa(*textSize))
-	} else {
-		theme.TextSize = unit.Sp(ui.Settings.TextSize)
-	}
-	if exePath == "" {
-		exePath = ui.Settings.LastPath
-	}
-	ui.Config = FileUIConfig{
-		Path:         exePath,
-		Watch:        *watch,
-		Context:      *context,
-		CommentsPath: *comments,
-		ProfilePath:  *profilePath,
-	}
-	ui.Funcs.SetFilter(*filter)
-
-	// With its own title bar the window is not decorated, which on
-	// macOS puts the content under a transparent title bar.
-	windows.Open("lensm", image.Pt(1400, 900), ui.Run, app.Decorated(!customTitleBar))
+	windows := lensm.Open(lensm.FileUIConfig{
+		Path: exePath, Watch: *watch, Context: *context, CommentsPath: *comments, ProfilePath: *profilePath,
+	}, *font, *filter, *textSize, explicitTextSize)
 
 	go func() {
 		profile(*cpuprofile, windows.Wait)

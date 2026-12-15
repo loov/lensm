@@ -1,0 +1,29 @@
+package app
+
+import (
+	"gioui.org/widget"
+	"golang.org/x/exp/shiny/materialdesign/icons"
+)
+
+func mustIcon(data []byte) *widget.Icon {
+	icon, err := widget.NewIcon(data)
+	if err != nil {
+		panic(err)
+	}
+	return icon
+}
+
+var (
+	PerformanceIcon  = mustIcon(icons.ActionLightbulbOutline)
+	SettingsIcon     = mustIcon(icons.ImageTune)
+	InspectorIcon    = mustIcon(icons.ActionInfoOutline)
+	FunctionsIcon    = mustIcon(icons.EditorFormatListBulleted)
+	CommentsIcon     = mustIcon(icons.CommunicationComment)
+	WatchIcon        = mustIcon(icons.ActionVisibility)
+	ProfileGraphIcon = mustIcon(icons.EditorBubbleChart)
+	FlameGraphIcon   = mustIcon(icons.SocialWhatsHot)
+	GraphIcon        = mustIcon(icons.HardwareDeviceHub)
+	LoopsIcon        = mustIcon(icons.AVLoop)
+	BackIcon         = mustIcon(icons.NavigationArrowBack)
+	ForwardIcon      = mustIcon(icons.NavigationArrowForward)
+)
