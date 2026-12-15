@@ -1,4 +1,4 @@
-package main
+package sidebar
 
 import (
 	"strconv"
@@ -14,27 +14,29 @@ import (
 )
 
 // layoutPerformanceFilters shares the visibility settings with the code view.
-func (ui *FileUI) layoutPerformanceFilters(gtx layout.Context) layout.Dimensions {
-	if !ui.showFilters {
+func (ui PerformanceStyle) layoutPerformanceFilters(gtx layout.Context) layout.Dimensions {
+	if !ui.ShowFilters {
 		return layout.Dimensions{}
 	}
-	ui.markedOnly.Update(gtx)
+	ui.MarkedOnly.Update(gtx)
 	th := ui.Theme
-	code := ui.activeCode()
-	shown := disasm.AllMarks &^ ui.Settings.HiddenMarks
+	code := ui.Code
+	shown := disasm.AllMarks &^ ui.HiddenMarks
 
 	for i, m := range disasm.Marks {
 		ui.MarkToggles[i].Value = shown&m != 0
 		if ui.MarkToggles[i].Update(gtx) {
-			ui.applySetting(func(s *AppSettings) { s.HiddenMarks ^= m })
+			ui.HiddenMarks ^= m
+			ui.Change(ui.HiddenMarks, ui.HiddenNotes)
 		}
 	}
 
-	shownNotes := disasm.AllNotes &^ ui.Settings.HiddenNotes
+	shownNotes := disasm.AllNotes &^ ui.HiddenNotes
 	for i, k := range disasm.NoteKinds {
 		ui.NoteToggles[i].Value = shownNotes&k != 0
 		if ui.NoteToggles[i].Update(gtx) {
-			ui.applySetting(func(s *AppSettings) { s.HiddenNotes ^= k })
+			ui.HiddenNotes ^= k
+			ui.Change(ui.HiddenMarks, ui.HiddenNotes)
 		}
 	}
 	var noteCounts [len(codeview.NoteTitles)]int
@@ -62,7 +64,7 @@ func (ui *FileUI) layoutPerformanceFilters(gtx layout.Context) layout.Dimensions
 	}
 
 	children := []layout.Widget{func(gtx layout.Context) layout.Dimensions {
-		return layout.Inset{Left: 16, Right: 16, Bottom: 4}.Layout(gtx, gui.Checkbox{Theme: th, Value: &ui.markedOnly, Label: "Marked instructions only"}.Layout)
+		return layout.Inset{Left: 16, Right: 16, Bottom: 4}.Layout(gtx, gui.Checkbox{Theme: th, Value: &ui.MarkedOnly, Label: "Marked instructions only"}.Layout)
 	}}
 	for i, m := range disasm.Marks {
 		children = append(children, func(gtx layout.Context) layout.Dimensions {

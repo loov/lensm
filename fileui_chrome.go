@@ -5,70 +5,23 @@ import (
 	"image"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
+	"gioui.org/font"
 	"gioui.org/io/event"
-	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/io/semantic"
-	"gioui.org/unit"
-
-	"gioui.org/font"
 	"gioui.org/io/system"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
-	"gioui.org/widget"
+	"gioui.org/unit"
 
 	"loov.dev/lensm/internal/codeview"
 	"loov.dev/lensm/internal/gui"
 )
-
-// Panels of the sidebar, picked in the icon strip.
-const (
-	panelFunctions = iota
-	panelComments
-	panelInspector
-	panelLoops
-	panelPerformance
-	panelCalls
-	panelCount
-)
-
-// The strip, tooltips and shortcut sheet use the same numbering.
-var sidebarPanels = [panelCount]struct {
-	name    string
-	icon    *widget.Icon
-	divider bool // start a new group
-}{
-	panelFunctions:   {"Functions", FunctionsIcon, false},
-	panelComments:    {"Comments", CommentsIcon, false},
-	panelInspector:   {"Instruction inspector", InspectorIcon, true},
-	panelLoops:       {"Loops", LoopsIcon, false},
-	panelPerformance: {"Performance", PerformanceIcon, false},
-	panelCalls:       {"Calls", GraphIcon, true},
-}
-
-func panelShortcut(panel int) string { return shortcut(strconv.Itoa(panel + 1)) }
-
-// showPanel reveals the chosen panel even in a short window or when
-// the profile graph fills the window. Only clicking the icon toggles it.
-func (ui *FileUI) showPanel(panel int) {
-	ui.Panel, ui.Graphs.Full = panel, false
-	ui.showSidebar(true)
-	ui.AppMenu.Open, ui.HistoryMenu.Open, ui.ProfileMenu.Open = false, false, false
-	ui.funcSort.Menu.Open = false
-	row := panel
-	for _, p := range sidebarPanels[:panel+1] {
-		if p.divider {
-			row++
-		}
-	}
-	ui.panelStrip.ScrollTo(row)
-}
 
 // quit closes the window, which saves the settings and comments on the
 // way out.
@@ -76,25 +29,6 @@ func (ui *FileUI) quit() {
 	if ui.window != nil {
 		ui.window.Perform(system.ActionClose)
 	}
-}
-
-// showSidebar shows or hides the panel left of the code.
-func (ui *FileUI) showSidebar(show bool) {
-	if !show {
-		ui.funcSort.Menu.Open = false
-	}
-	if ui.Settings.HideSidebar == !show {
-		return
-	}
-	ui.saveSetting(func(s *AppSettings) { s.HideSidebar = !show })
-}
-
-// focusFilter puts the caret at the end of the function filter, showing
-// the function list first.
-func (ui *FileUI) focusFilter(gtx layout.Context) {
-	ui.showPanel(panelFunctions)
-	gtx.Execute(key.FocusCmd{Tag: &ui.Funcs.Filter})
-	ui.Funcs.Filter.SetCaret(ui.Funcs.Filter.Len(), 0)
 }
 
 func (ui *FileUI) reload() {
@@ -412,67 +346,6 @@ func (ui *FileUI) layoutRightStrip(gtx layout.Context) layout.Dimensions {
 	}.Layout(gtx)
 }
 
-func (ui *FileUI) layoutStrip(gtx layout.Context) layout.Dimensions {
-	th := ui.Theme
-	for i := range ui.PanelButtons {
-		for ui.PanelButtons[i].Clicked(gtx) {
-			// The open panel's button hides the sidebar, for room. With
-			// the graph filling the window, any shows the panel again.
-			ui.showSidebar(ui.Panel != i || ui.Settings.HideSidebar || ui.Graphs.Full)
-			ui.Panel, ui.Graphs.Full = i, false
-		}
-	}
-	for ui.WatchButton.Clicked(gtx) {
-		ui.setWatch(!ui.Config.Watch)
-	}
-	top := make([]layout.Widget, 0, panelCount+2)
-	for i, panel := range sidebarPanels {
-		if panel.divider {
-			top = append(top, th.StripDivider)
-		}
-		button := gui.ToolButton{
-			Theme: th, Clickable: &ui.PanelButtons[i], Tip: &ui.PanelTips[i], Icon: panel.icon,
-			Description: panel.name + "  " + panelShortcut(i),
-			Selected:    ui.Panel == i && !ui.Settings.HideSidebar && !(ui.Graphs.Full && ui.ShowGraph),
-		}
-		if ui.showShortcutHints() {
-			button.KeyHint = strconv.Itoa(i + 1)
-		}
-		top = append(top, button.Layout)
-	}
-	watch := "Watch for changes"
-	if ui.Config.Watch {
-		watch = "Stop watching for changes"
-	}
-	return gui.IconStrip{
-		Theme:  th,
-		Scroll: &ui.panelStrip,
-		Top:    top,
-		Bottom: []layout.Widget{
-			gui.ToolButton{Theme: th, Clickable: &ui.WatchButton, Tip: &ui.WatchTip, Icon: WatchIcon, Description: watch, Selected: ui.Config.Watch}.Layout,
-		},
-	}.Layout(gtx)
-}
-
-func (ui *FileUI) layoutPanel(gtx layout.Context) layout.Dimensions {
-	gtx.Constraints = layout.Exact(gtx.Constraints.Max)
-	switch ui.Panel {
-	case panelInspector:
-		return ui.Inspector.Layout(gtx, codeview.Style{
-			UI: ui.activeCode(), Theme: ui.Theme, CPU: ui.Settings.CPU, ShowGo: ui.ShowGoAsm.Value, ShowNative: ui.ShowNativeAsm.Value,
-		})
-	case panelComments:
-		return ui.layoutCommentsPanel(gtx)
-	case panelPerformance:
-		return ui.layoutPerformancePanel(gtx)
-	case panelLoops:
-		return ui.layoutLoopsPanel(gtx)
-	case panelCalls:
-		return ui.layoutCallsPanel(gtx)
-	}
-	return ui.layoutFunctionsPanel(gtx)
-}
-
 // layoutCrumbs shows where the active function lives: its source file,
 // dimmed directory first, and its name.
 func (ui *FileUI) layoutCrumbs(gtx layout.Context) layout.Dimensions {
@@ -518,7 +391,7 @@ func selectedPosition(code *codeview.UI) string {
 func (ui *FileUI) layoutStatus(gtx layout.Context) layout.Dimensions {
 	th := ui.Theme
 	var left, right []layout.Widget
-	if ui.showShortcutHints() && (ui.Panel != panelFunctions || ui.Settings.HideSidebar || ui.Graphs.Full) {
+	if ui.showShortcutHints() && (ui.side.Panel != panelFunctions || ui.Settings.HideSidebar || ui.Graphs.Full) {
 		left = append(left, th.StatusText(commandShortcut(menuSort)+"  Sort functions"))
 	}
 	if code := ui.activeCode(); code != nil && code.Code != nil {
@@ -535,7 +408,7 @@ func (ui *FileUI) layoutStatus(gtx layout.Context) layout.Dimensions {
 		if code.Code.Arch != "" {
 			left = append(left, th.StatusText(code.Code.Arch))
 		}
-		left = append(left, th.StatusText(plural(instructions, "instruction")+" · "+plural(jumps, "jump")))
+		left = append(left, th.StatusText(gui.Plural(instructions, "instruction")+" · "+gui.Plural(jumps, "jump")))
 		if pos := selectedPosition(code); pos != "" {
 			right = append(right, th.StatusText(pos))
 		}
@@ -567,9 +440,3 @@ func (ui *FileUI) layoutStatus(gtx layout.Context) layout.Dimensions {
 }
 
 // plural spells n of thing: 1 jump, 2 jumps.
-func plural(n int, thing string) string {
-	if n == 1 {
-		return "1 " + thing
-	}
-	return fmt.Sprintf("%d %ss", n, thing)
-}

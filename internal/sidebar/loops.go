@@ -1,4 +1,4 @@
-package main
+package sidebar
 
 import (
 	"cmp"
@@ -12,11 +12,15 @@ import (
 
 	"loov.dev/lensm/internal/analysis"
 	"loov.dev/lensm/internal/codeview"
-	"loov.dev/lensm/internal/comments"
 	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
 	"loov.dev/lensm/internal/pprof"
 )
+
+type LoopStyle struct {
+	*Loops
+	Listing
+}
 
 type loopRow struct {
 	disasm.LineRange
@@ -24,26 +28,26 @@ type loopRow struct {
 	tip  string
 }
 
-type loopPanel struct {
+type Loops struct {
 	code     *disasm.Code
 	profile  *pprof.Profile
 	rows     []loopRow
 	byHeader map[int]int
 	list     gui.ClickList
-	current  int
+	Current  int
 	stats    analysis.LoopStats
 }
 
-func (p *loopPanel) update(fn *analysis.Function, profile *pprof.Profile) {
+func (p *Loops) update(fn *analysis.Function, profile *pprof.Profile) {
 	code := fn.Code()
 	if code == p.code && profile == p.profile {
 		return
 	}
 	var keep disasm.LineRange
 	if p.code == code && len(p.rows) > 0 {
-		keep = p.rows[p.current].LineRange
+		keep = p.rows[p.Current].LineRange
 	}
-	*p = loopPanel{code: code, profile: profile}
+	*p = Loops{code: code, profile: profile}
 	ranges := fn.Loops()
 	if len(ranges) == 0 {
 		return
@@ -68,19 +72,19 @@ func (p *loopPanel) update(fn *analysis.Function, profile *pprof.Profile) {
 	for i, row := range p.rows {
 		p.byHeader[row.From] = i
 		if row.LineRange == keep {
-			p.current = i
+			p.Current = i
 		}
 	}
-	p.inspect(p.current)
+	p.inspect(p.Current)
 }
 
-func (p *loopPanel) inspect(i int) {
-	p.current = i
+func (p *Loops) inspect(i int) {
+	p.Current = i
 	p.stats = analysis.LoopStatsFor(p.code.Insts, p.rows[i].LineRange)
 }
 
 func loopSummary(s analysis.LoopStats) string {
-	lines := []string{plural(s.Instructions, "instruction") + fmt.Sprintf("  ·  %d B", s.Bytes)}
+	lines := []string{gui.Plural(s.Instructions, "instruction") + fmt.Sprintf("  ·  %d B", s.Bytes)}
 	if s.Known < s.Instructions {
 		lines = append(lines, fmt.Sprintf("Known effects  %d/%d", s.Known, s.Instructions))
 	}
@@ -106,18 +110,18 @@ func carriedText(s analysis.LoopStats) string {
 	return "None found"
 }
 
-func (p *loopPanel) share(row loopRow) string {
+func (p *Loops) share(row loopRow) string {
 	if p.profile == nil || p.profile.Total <= 0 {
 		return ""
 	}
 	return codeview.ProfilePercent(row.flat, p.profile.Total) + " flat samples\n"
 }
 
-// loopInfo looks up the backward jump without changing the sidebar selection.
+// Info looks up the backward jump without changing the sidebar selection.
 // The header identifies the loop even when a nested loop extends its span.
-func (ui *FileUI) loopInfo(header, branch int, hovered bool) (int64, string) {
-	p := &ui.Loops
-	p.update(ui.activeCode().Analysis(), ui.Profile)
+func (ui LoopStyle) Info(header, branch int, hovered bool) (int64, string) {
+	p := ui.Loops
+	p.update(ui.Code.Analysis(), ui.Profile)
 	i, ok := p.byHeader[header]
 	if !ok || branch >= p.rows[i].To {
 		return 0, ""
@@ -134,51 +138,44 @@ func (ui *FileUI) loopInfo(header, branch int, hovered bool) (int64, string) {
 	return row.flat, row.tip
 }
 
-func (ui *FileUI) selectLoop(i int) {
-	p := &ui.Loops
-	span := p.rows[i]
-	p.inspect(i)
-	if !ui.ShowGoAsm.Value && !ui.ShowNativeAsm.Value {
-		ui.toggleColumn(&ui.ShowGoAsm)
-	}
-	view := codeview.ViewGoAsm
-	if !ui.ShowGoAsm.Value {
-		view = codeview.ViewNativeAsm
-	}
-	code := ui.activeCode()
-	code.Selection.Begin(view, span.From, false)
-	code.Selection.Extend(view, span.To-1)
-	code.Reveal(comments.Coord{View: view, PC: p.code.Insts[span.From].PC})
-	ui.keepActiveTab()
+func (ui LoopStyle) Count() int {
+	ui.update(ui.Code.Analysis(), ui.Profile)
+	return len(ui.rows)
 }
 
-func (ui *FileUI) layoutLoopsPanel(gtx layout.Context) layout.Dimensions {
+func (ui LoopStyle) Select(i int) {
+	ui.inspect(i)
+	span := ui.rows[i]
+	ui.Reveal(span.From, span.To-1)
+}
+
+func (ui LoopStyle) Layout(gtx layout.Context) layout.Dimensions {
 	th := ui.Theme
 	return gui.PanelFrame{Theme: th, Title: "LOOPS"}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		code := ui.activeCode()
+		code := ui.Code
 		if code == nil || code.Code == nil {
 			return gui.PanelNote(th, "Open a function to see its loops.")(gtx)
 		}
-		if ui.Compare.File != nil {
+		if ui.Comparing {
 			return gui.PanelNote(th, "Stop comparing to select loops.")(gtx)
 		}
 		if !disasm.SupportsEffects(code.Code.Arch) {
 			return gui.PanelNote(th, "Loop analysis is available for x86 and ARM64.")(gtx)
 		}
-		p := &ui.Loops
+		p := ui.Loops
 		p.update(code.Analysis(), ui.Profile)
 		if len(p.rows) == 0 {
 			return gui.PanelNote(th, "No loops found among decoded branches.")(gtx)
 		}
 		if i, ok := p.list.Clicked(gtx); ok && i < len(p.rows) {
-			ui.selectLoop(i)
+			ui.Select(i)
 			gtx.Execute(op.InvalidateCmd{})
 		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(gui.PanelNote(th, "Choose a loop to select its assembly.")),
 			layout.Rigid(layout.Spacer{Height: 8}.Layout),
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
-				return p.list.Layout(gtx, th, len(p.rows), p.current, func(i int) (string, string) {
+				return p.list.Layout(gtx, th, len(p.rows), p.Current, func(i int) (string, string) {
 					row := p.rows[i]
 					start, end := p.code.Insts[row.From], p.code.Insts[row.To-1]
 					title := fmt.Sprintf("Loop at %#x", start.PC)

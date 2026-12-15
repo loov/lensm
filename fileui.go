@@ -1,6 +1,8 @@
 package main
 
 import (
+	"loov.dev/lensm/internal/sidebar"
+
 	"loov.dev/lensm/internal/comparison"
 
 	"loov.dev/lensm/internal/graphs"
@@ -109,33 +111,8 @@ type FileUI struct {
 	EmptyExamples  widget.Clickable
 	examples       exampleSheet
 	SettingsButton widget.Clickable
-	// Panel is the sidebar panel picked in the icon strip.
-	Panel        int
-	shortcutHeld bool
-	panelStrip   widget.List
-	PanelButtons [panelCount]widget.Clickable
-	PanelTips    [panelCount]gui.Tooltip
-	WatchButton  widget.Clickable
-	WatchTip     gui.Tooltip
-	CommentsList gui.ClickList
-	MarkToggles  [len(codeview.MarkTitles)]widget.Bool
-	NoteToggles  [len(codeview.NoteTitles)]widget.Bool
-	filterButton widget.Clickable
-	showFilters  bool
-	markedOnly   widget.Bool
-	filterList   widget.List
-	observations observationPanel
-	// ClearComments deletes every comment on its second click in a row.
-	ClearComments          widget.Clickable
-	clearCommentsArmed     bool
-	CallersList            gui.ClickList
-	callersView, graphView widget.Bool
-	funcSort               gui.Select
-	funcSortTip            gui.Tooltip
-	funcSortKey            int
-	funcOrder              functionOrder
-	Inspector              codeview.Inspector
-	Loops                  loopPanel
+	side           sidebarState
+	shortcutHeld   bool
 
 	// Column toggles and settings.
 	ShowGoAsm     widget.Bool
@@ -449,7 +426,7 @@ func (ui *FileUI) SetFile(file disasm.File) {
 
 	previous := ui.File
 	ui.loadCommentsForPath(path)
-	ui.Inspector = codeview.Inspector{}
+	ui.side.Inspector = codeview.Inspector{}
 	ui.Document = Document{loadedPath: path, File: disasm.Share(file), Comments: ui.Comments}
 	if disk, ok := file.(diskFile); ok {
 		ui.loadedInfo = disk.info
@@ -457,7 +434,7 @@ func (ui *FileUI) SetFile(file disasm.File) {
 	ui.Compare.Benchmarks.ClearAfter()
 	ui.LoadError = nil
 	ui.Funcs.SetItems(file.Funcs())
-	ui.funcOrder = functionOrder{}
+	ui.side.Functions = sidebar.Functions{SortKey: ui.side.Functions.SortKey}
 	ui.QuickOpen.SetItems(file.Funcs())
 	ui.Navigation.restore(ui.File, session, reload, ui.Funcs.SelectedItem)
 	if previous != nil {
@@ -702,8 +679,8 @@ func (ui *FileUI) graphBelow() bool {
 func (ui *FileUI) layoutMain(gtx layout.Context, colors gui.UIColors) layout.Dimensions {
 	var inspector *codeview.Inspector
 	var sidebarWidth int
-	if ui.Panel == panelInspector && !ui.Settings.HideSidebar {
-		inspector = &ui.Inspector
+	if ui.side.Panel == panelInspector && !ui.Settings.HideSidebar {
+		inspector = &ui.side.Inspector
 	}
 	content := ui.withGraph(func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
@@ -787,7 +764,7 @@ func (ui *FileUI) layoutMain(gtx layout.Context, colors gui.UIColors) layout.Dim
 							Marks:            marks,
 							TextHeight:       ui.Theme.TextSize,
 							Profile:          ui.Profile,
-							LoopInfo:         ui.loopInfo,
+							LoopInfo:         ui.loopStyle().Info,
 							SidebarWidth:     sidebarWidth,
 						}.Layout(gtx)
 					}),
@@ -798,12 +775,12 @@ func (ui *FileUI) layoutMain(gtx layout.Context, colors gui.UIColors) layout.Dim
 	if ui.Settings.HideSidebar {
 		return content(gtx)
 	}
-	sidebar := unit.Dp(120)
-	if ui.Panel == panelInspector || ui.Panel == panelPerformance || ui.Panel == panelCalls || ui.Panel == panelFunctions && ui.funcSortKey != sortName {
-		sidebar = 216
+	minWidth := unit.Dp(120)
+	if ui.side.Panel == panelInspector || ui.side.Panel == panelPerformance || ui.side.Panel == panelCalls || ui.side.Panel == panelFunctions && ui.side.Functions.SortKey != sidebar.SortName {
+		minWidth = 216
 	}
 	width := gtx.Constraints.Max.X
-	dims, moved := ui.split.Layout(gtx, ui.Theme, sidebar, 240, ui.layoutPanel, func(gtx layout.Context) layout.Dimensions {
+	dims, moved := ui.split.Layout(gtx, ui.Theme, minWidth, 240, ui.layoutPanel, func(gtx layout.Context) layout.Dimensions {
 		sidebarWidth = width - gtx.Constraints.Max.X
 		return content(gtx)
 	})

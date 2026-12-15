@@ -1,4 +1,4 @@
-package main
+package sidebar
 
 import (
 	"fmt"
@@ -7,13 +7,33 @@ import (
 
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/widget"
 
 	"loov.dev/lensm/internal/analysis"
+	"loov.dev/lensm/internal/codeview"
 	"loov.dev/lensm/internal/comments"
 	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
 	"loov.dev/lensm/internal/pprof"
 )
+
+type Performance struct {
+	MarkToggles  [len(codeview.MarkTitles)]widget.Bool
+	NoteToggles  [len(codeview.NoteTitles)]widget.Bool
+	filterButton widget.Clickable
+	ShowFilters  bool
+	MarkedOnly   widget.Bool
+	filterList   widget.List
+	observations observationPanel
+}
+type PerformanceStyle struct {
+	*Performance
+	Listing
+	CPU         string
+	HiddenMarks disasm.Mark
+	HiddenNotes disasm.NoteKind
+	Change      func(disasm.Mark, disasm.NoteKind)
+}
 
 type observationPanel struct {
 	filter  analysis.PerformanceFilter
@@ -53,20 +73,20 @@ func (p *observationPanel) label(i int) (string, string) {
 	return o.Title, ix.Text + "\n" + where
 }
 
-func (ui *FileUI) layoutPerformancePanel(gtx layout.Context) layout.Dimensions {
+func (ui PerformanceStyle) Layout(gtx layout.Context) layout.Dimensions {
 	if ui.filterButton.Clicked(gtx) {
-		ui.showFilters = !ui.showFilters
+		ui.ShowFilters = !ui.ShowFilters
 	}
 	label := "Filters"
-	if ui.Settings.HiddenMarks != 0 || ui.markedOnly.Value {
+	if ui.HiddenMarks != 0 || ui.MarkedOnly.Value {
 		label = "Filtered"
 	}
-	button := gui.Button{Theme: ui.Theme, Clickable: &ui.filterButton, Text: label, Primary: ui.showFilters}
+	button := gui.Button{Theme: ui.Theme, Clickable: &ui.filterButton, Text: label, Primary: ui.ShowFilters}
 	return gui.PanelFrame{Theme: ui.Theme, Title: "PERFORMANCE", Action: button.Layout}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(ui.layoutPerformanceFilters),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				if !ui.showFilters {
+				if !ui.ShowFilters {
 					return layout.Dimensions{}
 				}
 				return layout.Inset{Top: 8, Bottom: 8}.Layout(gtx, gui.HorizontalLine{Height: 1, Color: ui.Theme.Colors.Divider}.Layout)
@@ -76,18 +96,18 @@ func (ui *FileUI) layoutPerformancePanel(gtx layout.Context) layout.Dimensions {
 	})
 }
 
-func (ui *FileUI) layoutObservations(gtx layout.Context) layout.Dimensions {
+func (ui PerformanceStyle) layoutObservations(gtx layout.Context) layout.Dimensions {
 	th := ui.Theme
-	code := ui.activeCode()
+	code := ui.Code
 	if code == nil || !code.Loaded() {
 		return gui.PanelNote(th, "Open a function to inspect its instructions.")(gtx)
 	}
-	if ui.Compare.File != nil {
+	if ui.Comparing {
 		return gui.PanelNote(th, "Stop comparing builds to inspect individual instructions.")(gtx)
 	}
 	p := &ui.observations
-	filter := analysis.PerformanceFilter{Hidden: ui.Settings.HiddenMarks, MarkedOnly: ui.markedOnly.Value}
-	p.update(code.Analysis(), ui.Profile, ui.Settings.CPU, filter)
+	filter := analysis.PerformanceFilter{Hidden: ui.HiddenMarks, MarkedOnly: ui.MarkedOnly.Value}
+	p.update(code.Analysis(), ui.Profile, ui.CPU, filter)
 	if len(p.rows) == 0 {
 		if filter != (analysis.PerformanceFilter{}) {
 			return gui.PanelNote(th, "No matching instructions. Check the filters.")(gtx)
@@ -95,18 +115,7 @@ func (ui *FileUI) layoutObservations(gtx layout.Context) layout.Dimensions {
 		return gui.PanelNote(th, "No candidates in this function. Try a profile from a representative run.")(gtx)
 	}
 	if i, ok := p.list.Clicked(gtx); ok && i < len(p.rows) {
-		ix := code.Insts[p.rows[i].Row]
-		view := comments.ViewGoAsm
-		if !ui.ShowGoAsm.Value {
-			if ui.ShowNativeAsm.Value {
-				view = comments.ViewNativeAsm
-			} else {
-				ui.toggleColumn(&ui.ShowGoAsm)
-			}
-		}
-		code.Selection.Clear()
-		code.Reveal(comments.Coord{View: view, PC: ix.PC, File: ix.File, Line: ix.Line})
-		ui.keepActiveTab()
+		ui.Reveal(p.rows[i].Row, -1)
 		gtx.Execute(op.InvalidateCmd{})
 	}
 	note := "Open a profile to rank by samples."

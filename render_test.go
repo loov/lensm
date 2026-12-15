@@ -24,6 +24,7 @@ import (
 	"loov.dev/lensm/internal/codeview"
 	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
+	"loov.dev/lensm/internal/sidebar"
 )
 
 // The render flags draw the window offscreen into a PNG, for checking a
@@ -105,19 +106,19 @@ func TestRender(t *testing.T) {
 	switch *renderPanel {
 	case "functions":
 	case "inspector":
-		ui.Panel = panelInspector
+		ui.side.Panel = panelInspector
 	case "loops":
-		ui.Panel = panelLoops
+		ui.side.Panel = panelLoops
 	case "comments":
-		ui.Panel = panelComments
+		ui.side.Panel = panelComments
 	case "calls", "callers", "graph":
-		ui.Panel = panelCalls
-		ui.graphView.Value = *renderPanel == "graph"
+		ui.side.Panel = panelCalls
+		ui.side.Calls.Graph.Value = *renderPanel == "graph"
 	case "performance", "observations", "diagnostics":
-		ui.Panel = panelPerformance
-		ui.showFilters = *renderPanel == "diagnostics"
+		ui.side.Panel = panelPerformance
+		ui.side.Performance.ShowFilters = *renderPanel == "diagnostics"
 	case "summary":
-		ui.funcSortKey = sortSize
+		ui.side.Functions.SortKey = sidebar.SortSize
 	case "history":
 		ui.HistoryMenu.Open = true
 	default:
@@ -137,7 +138,7 @@ func TestRender(t *testing.T) {
 	ui.Graphs.Full = *renderGraphFull
 	ui.ProfileMenu.Open = *renderProfileMenu
 	if *renderSortMenu {
-		ui.funcSort.OpenNumbered()
+		ui.side.Functions.Sort.OpenNumbered()
 	}
 	ui.Graphs.Tools.Find.SetText(*renderGraphFind)
 	ui.Graphs.Tools.HideRuntime.Value = *renderHideRuntime
@@ -183,11 +184,11 @@ func TestRender(t *testing.T) {
 		if code == nil || code.Code == nil {
 			t.Fatal("-render.loop needs a function")
 		}
-		ui.Loops.update(code.Analysis(), ui.Profile)
-		if *renderLoop > len(ui.Loops.rows) {
-			t.Fatalf("found %d loops", len(ui.Loops.rows))
+		loops := ui.loopStyle()
+		if n := loops.Count(); *renderLoop > n {
+			t.Fatalf("found %d loops", n)
 		}
-		ui.selectLoop(*renderLoop - 1)
+		loops.Select(*renderLoop - 1)
 	}
 	if *renderSettings >= 0 {
 		ui.openSettings()

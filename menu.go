@@ -255,7 +255,7 @@ func (ui *FileUI) runMenuItem(gtx layout.Context, item int) {
 	case menuSort:
 		if !ui.QuickOpen.Open && !ui.Shortcuts.Open {
 			ui.showPanel(panelFunctions)
-			ui.funcSort.OpenNumbered()
+			ui.side.Functions.Sort.OpenNumbered()
 			gtx.Execute(key.FocusCmd{Tag: &ui.Funcs.List})
 		}
 	case menuFindNext:

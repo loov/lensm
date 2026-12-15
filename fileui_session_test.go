@@ -15,6 +15,7 @@ import (
 	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
 	"loov.dev/lensm/internal/pprof"
+	"loov.dev/lensm/internal/sidebar"
 )
 
 // TestSessionPerBinary checks that each binary gets its own tabs back,
@@ -87,7 +88,8 @@ func TestReloadAfterFailedOpenUsesVisibleFile(t *testing.T) {
 }
 
 func TestFunctionSortBeforeFirstLoad(t *testing.T) {
-	ui := FileUI{Theme: gui.NewTheme(material.NewTheme(), false), Funcs: gui.NewFilterList[disasm.Func](), funcSortKey: sortSize}
+	ui := FileUI{Theme: gui.NewTheme(material.NewTheme(), false), Funcs: gui.NewFilterList[disasm.Func]()}
+	ui.side.Functions.SortKey = sidebar.SortSize
 	gtx := layout.Context{Ops: new(op.Ops), Constraints: layout.Exact(image.Pt(240, 600))}
 	ui.layoutPanel(gtx)
 }
