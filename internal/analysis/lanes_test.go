@@ -130,3 +130,48 @@ func TestLaneAddresses(t *testing.T) {
 		}
 	}
 }
+
+func TestLaneCalculations(t *testing.T) {
+	for _, tc := range []struct {
+		arch, hex, op string
+		inputs        []string
+		dst, first    string
+		n             int
+	}{
+		{"amd64", "660ffec1", "PADDD", []string{"X0", "X1"}, "X0", "A0+B0", 4},
+		{"amd64", "c5f5fec2", "VPADDD", []string{"Y1", "Y2"}, "Y0", "A0+B0", 4},
+		{"amd64", "f20f5904c8", "MULSD", []string{"X0", "[RAX + 8 * RCX]"}, "X0", "A0×B0", 1},
+		{"amd64", "660f72f007", "PSLLD", []string{"X0"}, "X0", "A0<<7", 3},
+		{"amd64", "660f74c1", "PCMPEQB", []string{"X0", "X1"}, "X0", "A0=B0", 4},
+		{"arm64", "4986654e", "ADD", []string{"V18", "V5"}, "V9", "A0+B0", 4},
+		{"arm64", "471e242e", "EOR", []string{"V18", "V4"}, "V7", "A0^B0", 4},
+		{"arm64", "ab59200e", "CNT", []string{"V13"}, "V11", "pop(A0)", 3},
+	} {
+		ix := decodedRows(t, tc.arch, tc.hex)[0]
+		ix.Mnemonic = tc.op
+		f := (Instruction{Arch: tc.arch, Inst: &ix}).LaneFlow()
+		if len(f.Inputs) != len(tc.inputs) || len(f.Outputs) != 1 || f.Outputs[0].Name != tc.dst || len(f.Results) != tc.n || f.Results[0].Label != tc.first {
+			t.Errorf("%s: %+v", tc.op, f)
+			continue
+		}
+		for j, r := range f.Results {
+			if len(r.Sources) != len(f.Inputs) {
+				t.Fatal(f)
+			}
+			for s, lane := range r.Sources {
+				if f.Inputs[s].Name != tc.inputs[s] || lane != (Lane{s, j}) || lane != f.Inputs[s].Lanes[j] {
+					t.Fatal(f)
+				}
+			}
+		}
+	}
+}
+
+func TestClearVector(t *testing.T) {
+	ix := decodedRows(t, "amd64", "0f57c0")[0]
+	ix.Mnemonic = "XORPS"
+	f := (Instruction{Arch: "amd64", Inst: &ix}).LaneFlow()
+	if len(f.Inputs) != 1 || f.Inputs[0].Name != "Constant zero" || len(f.Outputs) != 1 || !slices.Equal(f.Outputs[0].Lanes, make([]Lane, 4)) {
+		t.Fatal(f)
+	}
+}

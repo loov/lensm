@@ -18,12 +18,19 @@ type LaneGroup struct {
 	Lanes []Lane
 }
 
+// A LaneResult combines inputs to produce a new value in the output row.
+type LaneResult struct {
+	Label   string
+	Sources []Lane
+}
+
 // LaneFlow describes the lanes shown in Inspect, in increasing lane order.
 type LaneFlow struct {
 	Title, Caption  string
 	Inputs, Outputs []LaneGroup
-	BlockBytes      int  // consecutive register transfers, labeled by byte offset
-	RGB             bool // three interleaved streams
+	Results         []LaneResult // empty for transfers of unchanged lanes
+	BlockBytes      int          // consecutive register transfers, labeled by byte offset
+	RGB             bool         // three interleaved streams
 }
 
 func laneGroup(name string, stream, n int) LaneGroup {
@@ -54,8 +61,7 @@ func laneName(a disasm.Operand) string {
 	return a.Text
 }
 
-// LaneFlow only draws transfers determined by the encoding. In particular,
-// a runtime shuffle mask or a predicated write cannot supply a fixed map.
+// LaneFlow draws only relationships determined by the encoding.
 func (i Instruction) LaneFlow() LaneFlow {
 	e := i.Inst.Effects
 	if e == nil || e.Partial != "" || len(e.Operands) < 2 {
@@ -157,6 +163,9 @@ func (i Instruction) LaneFlow() LaneFlow {
 			zip = "ZIP2"
 		}
 		return pairFlow(a, zip, bits, 128)
+	}
+	if dst.LaneBits != 0 || i.Arch != "arm64" && (dst.Bits >= 128 || a[1].Bits >= 128) {
+		return calculationFlow(op, e)
 	}
 	return LaneFlow{}
 }

@@ -93,7 +93,7 @@ func drawLanes(gtx layout.Context, th *gui.Theme, flow *analysis.LaneFlow) layou
 				if flow.BlockBytes > 0 {
 					start := lane.Stream * flow.BlockBytes
 					name = strconv.Itoa(start) + "–" + strconv.Itoa(start+flow.BlockBytes-1)
-				} else if streams > 1 {
+				} else if streams > 1 || len(flow.Results) > 0 {
 					name = letters[id:id+1] + name
 				} else {
 					id = lane.Index % len(palette)
@@ -102,6 +102,13 @@ func drawLanes(gtx layout.Context, th *gui.Theme, flow *analysis.LaneFlow) layou
 				center := (x + end) / 2
 				if source {
 					origins[lane] = center
+				} else if len(flow.Results) > 0 {
+					result := flow.Results[i]
+					name, col = result.Label, cs.Accent
+					for j, src := range result.Sources {
+						dx := (2*j + 1 - len(result.Sources)) * min(gtx.Dp(5), (end-x)/(2*len(result.Sources)))
+						laneArrow(gtx, image.Pt(origins[src], top-gap), image.Pt(center+dx, top), palette[src.Stream], cs.Sidebar)
+					}
 				} else {
 					laneArrow(gtx, image.Pt(origins[lane], top-gap), image.Pt(center, top), col, cs.Sidebar)
 				}
