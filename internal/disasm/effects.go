@@ -221,6 +221,27 @@ func x86Effects(in x86.Inst) *Effects {
 		flags = true
 	case "KTESTB", "KTESTW", "KTESTD", "KTESTQ", "KORTESTB", "KORTESTW", "KORTESTD", "KORTESTQ":
 		flags = true
+	case "BT", "BTS", "BTR", "BTC":
+		write = op != "BT"
+		e.Writes = []string{"CF"}
+		e.Undefined = []string{"OF", "SF", "AF", "PF"}
+	case "POPCNT":
+		read, write, flags = false, true, true
+	case "BSF", "BSR":
+		read, write = false, true
+		e.Writes = []string{"ZF"}
+		e.Undefined = []string{"CF", "OF", "SF", "AF", "PF"}
+		e.Partial = "The destination is undefined for a zero source."
+	case "CMPXCHG":
+		write, flags = true, true
+		src, _ := in.Args[1].(x86.Reg)
+		_, bits := x86Reg(src, in.Mode)
+		dest := lowBytes(bits)
+		if bits >= 32 {
+			dest = allBytes
+		}
+		e.touch(acc, lowBytes(bits), dest)
+		e.Partial = "The comparison decides which destination changes."
 	case "NOT", "BSWAP":
 		write = true
 	case "IMUL", "MUL", "IDIV", "DIV":
@@ -364,6 +385,12 @@ func x86Effects(in x86.Inst) *Effects {
 			}
 			a.Kind, a.Bits = OperandRegister, bits
 			readMask, writeMask := x86Masks(in, op, v, bits, i, vectorPrefix)
+			if readMask == 0 {
+				a.Read = false
+			}
+			if width := laneBits[op]; width != 0 && bits <= 64 && width < bits && strings.Contains(op, "INSR") {
+				readMask = lowBytes(width)
+			}
 			e.touch(name, when(a.Read, readMask), when(a.Write, writeMask))
 		case x86.Mem:
 			// A SIB byte can encode a scale without an index.

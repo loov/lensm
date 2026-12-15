@@ -83,6 +83,10 @@ func TestRegisterOverlap(t *testing.T) {
 		{"read address and byte", []string{"4889d8", "b001", "8800"}, []int{0, 1}},
 		{"merge legacy XMM", []string{"c5fc1000", "0f1002", "c5fc1101"}, []int{0, 1}},
 		{"zero above VEX XMM", []string{"c5fc1000", "c5f81002", "c5fc1101"}, []int{1}},
+		{"extract preserved lane", []string{"0f1000", "f30f10c1", "660f3a16c201"}, []int{0}},
+		{"extract untouched byte", []string{"0f1000", "660f3a20c107", "660f3a14c202"}, []int{0}},
+		{"extract inserted byte", []string{"0f1000", "660f3a20c107", "660f3a14c207"}, []int{1}},
+		{"extract wrapped byte", []string{"0f1000", "660f3a20c107", "660f3a14c217"}, []int{1}},
 		{"read scalar after merge", []string{"0f1000", "f30f10c1", "f30f1100"}, []int{1}},
 		{"read packed after merge", []string{"0f1000", "f30f10c1", "0f1100"}, []int{0, 1}},
 	} {
@@ -136,5 +140,23 @@ func TestNEONDependencies(t *testing.T) {
 	want = [][]Dependency{nil, nil, {{0, "V0", 0xff}}, {{1, "V0", 0xff00}}}
 	if got := Dependencies(rows); !reflect.DeepEqual(got, want) {
 		t.Fatalf("lanes %v, want %v", got, want)
+	}
+}
+
+func TestCommonChains(t *testing.T) {
+	rows := decodedRows(t, "amd64", "660fd7c1", "f30fb8c8", "0fbae101", "0f92c2", "0fbcd9", "0fb11f")
+	links := Dependencies(rows)
+	for i, want := range map[int]string{1: "RAX", 2: "RCX", 3: "CF", 4: "RCX", 5: "RBX"} {
+		if !slices.ContainsFunc(links[i], func(d Dependency) bool { return d.Name == want }) {
+			t.Fatalf("missing %s at %d: %v", want, i, links)
+		}
+	}
+	if e := rows[5].Effects; !e.Load || !e.Store || !slices.Contains(e.Writes, "RAX") || !slices.Contains(e.Reads, "RAX") {
+		t.Fatal(e)
+	}
+	rows = decodedRows(t, "arm64", "20fc5fc8", "20fc02c8", "42000035")
+	links = Dependencies(rows)
+	if !rows[0].Effects.Load || !rows[1].Effects.Store || rows[1].Effects.Operands[2].Bits != 64 || len(links[1]) != 1 || links[1][0].Name != "X0" || len(links[2]) != 1 || links[2][0].Name != "X2" {
+		t.Fatal(rows[1].Effects, links)
 	}
 }

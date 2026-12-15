@@ -2,6 +2,7 @@ package disasm
 
 import (
 	"slices"
+	"strings"
 
 	x86 "golang.org/x/arch/x86/x86asm"
 )
@@ -100,6 +101,24 @@ func x86Masks(in x86.Inst, op string, reg x86.Reg, bits, i int, vectorPrefix boo
 	if bits < 128 {
 		return read, write
 	}
+	// An immediate lane number wraps at the vector width.
+	if width := laneBits[op]; width != 0 {
+		lane := 0
+		for _, arg := range in.Args {
+			if imm, ok := arg.(x86.Imm); ok {
+				lane = int(imm) & (bits/width - 1)
+			}
+		}
+		mask := lowBytes(width) << (lane * width / 8)
+		switch {
+		case strings.Contains(op, "EXTR") && i > 0:
+			return mask, write
+		case !vectorPrefix && i == 0:
+			return 0, mask
+		case vectorPrefix && i == 1:
+			return read &^ mask, write
+		}
+	}
 	scalar := 0
 	switch op {
 	case "CVTSD2SS":
@@ -124,4 +143,12 @@ func x86Masks(in x86.Inst, op string, reg x86.Reg, bits, i int, vectorPrefix boo
 		}
 	}
 	return read, write
+}
+
+var laneBits = map[string]int{
+	"PEXTRB": 8, "VPEXTRB": 8, "PINSRB": 8, "VPINSRB": 8,
+	"PEXTRW": 16, "PEXTRW_SSE4": 16, "VPEXTRW": 16, "VPEXTRW_C5": 16, "PINSRW": 16, "VPINSRW": 16,
+	"PEXTRD": 32, "VPEXTRD": 32, "EXTRACTPS": 32, "VEXTRACTPS": 32, "PINSRD": 32, "VPINSRD": 32,
+	"PEXTRQ": 64, "VPEXTRQ": 64, "PINSRQ": 64, "VPINSRQ": 64,
+	"VEXTRACTF128": 128, "VEXTRACTI128": 128, "VINSERTF128": 128, "VINSERTI128": 128,
 }

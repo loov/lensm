@@ -64,14 +64,17 @@ func armEffects(in arm.Inst) *Effects {
 		e.access("NZCV", false, true)
 	case "CSEL", "CSET", "CSETM", "CSINC", "CSINV", "CSNEG", "FCSEL", "ADC", "SBC":
 		e.access("NZCV", true, false)
-	case "LDR", "LDUR", "LDRB", "LDRH", "LDRSB", "LDRSH", "LDRSW", "LDURB", "LDURH", "LDURSW", "LDAR":
+	case "LDR", "LDUR", "LDRB", "LDRH", "LDRSB", "LDRSH", "LDRSW", "LDURB", "LDURH", "LDURSW", "LDAR", "LDARB", "LDARH", "LDXR", "LDXRB", "LDXRH", "LDAXR", "LDAXRB", "LDAXRH":
 		e.Load = true
-	case "LDP", "LDPSW":
+	case "LDP", "LDPSW", "LDXP", "LDAXP":
 		e.Load = true
 		destinations = 2
-	case "STR", "STUR", "STRB", "STRH", "STURB", "STURH", "STP", "STLR":
+	case "STR", "STUR", "STRB", "STRH", "STURB", "STURH", "STP", "STLR", "STLRB", "STLRH":
 		e.Store = true
 		destinations = 0
+	case "STXR", "STXRB", "STXRH", "STLXR", "STLXRB", "STLXRH", "STXP", "STLXP":
+		e.Store = true
+		e.Partial = "The store succeeds only if the exclusive reservation is still valid."
 	case "BL", "BLR":
 		e.Flow = FlowCall
 		destinations = 0
@@ -155,13 +158,17 @@ func armEffects(in arm.Inst) *Effects {
 				a.Bits = vectorMemoryBits
 			}
 			switch op {
-			case "LDRB", "LDRSB", "LDURB", "STRB", "STURB":
+			case "LDRB", "LDRSB", "LDURB", "STRB", "STURB", "LDARB", "STLRB", "LDXRB", "LDAXRB", "STXRB", "STLXRB":
 				a.Bits = 8
-			case "LDRH", "LDRSH", "LDURH", "STRH", "STURH":
+			case "LDRH", "LDRSH", "LDURH", "STRH", "STURH", "LDARH", "STLRH", "LDXRH", "LDAXRH", "STXRH", "STLXRH":
 				a.Bits = 16
 			case "LDRSW", "LDURSW":
 				a.Bits = 32
-			case "LDP", "STP":
+			case "STXR", "STLXR":
+				a.Bits = e.Operands[1].Bits
+			case "STXP", "STLXP":
+				a.Bits = e.Operands[1].Bits * 2
+			case "LDP", "STP", "LDXP", "LDAXP":
 				a.Bits *= 2
 			case "LDPSW":
 				a.Bits = 64
