@@ -47,6 +47,9 @@ func (d *IndexDecoder) Decode(bin *objfile.Binary, fn *objfile.Func) ([]objfile.
 			in, err := arm.Decode(code[off:])
 			off += 4
 			if err != nil || in.Op == 0 {
+				if a, ok := decodeAtomic(code[off-4:]); ok {
+					d.rows = append(d.rows, a.listing(pc))
+				}
 				continue
 			}
 			if !armStack.keep(in) {

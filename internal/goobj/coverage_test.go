@@ -186,7 +186,7 @@ func TestInstructionCoverage(t *testing.T) {
 			min, ok := map[string]floors{
 				"amd64":   {99.8, 99, 40, 99, 62},
 				"386":     {99.8, 99, 55, 99, 72},
-				"arm64":   {99, 98.5, 39, 65, 36},
+				"arm64":   {99.8, 99, 40, 94, 41},
 				"arm":     {help: 95},
 				"riscv64": {help: 99.9},
 			}[arch]

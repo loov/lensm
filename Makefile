@@ -46,8 +46,8 @@ bench: | tmp
 	go build -o tmp/lensm-bench .
 	LENSM_BENCH_BINARY="$(abspath tmp/lensm-bench)" go test -run '^$$' -bench 'BenchmarkListing/$(BENCH)' -benchmem -benchtime=$(BENCHTIME) ./internal/codeview
 
-instruction_tests := ^(TestInstructionCoverage|TestDecodedHelpInBothSyntaxes|TestUnarySource|TestLaneSemantics|TestStackDependencies|TestRegisterOverlap)$$
-instruction_check := go test -count=1 -v -run '$(instruction_tests)' ./internal/goobj ./internal/asmhelp ./internal/analysis
+instruction_tests := ^(TestInstructionCoverage|TestDecodedHelpInBothSyntaxes|TestUnarySource|TestARMAtomics|TestLaneSemantics|TestStackDependencies|TestRegisterOverlap)$$
+instruction_check := go test -count=1 -v -run '$(instruction_tests)' ./internal/goobj ./internal/asmhelp ./internal/analysis ./internal/disasm
 
 .PHONY: audit
 audit: $(addprefix build/,$(arches))

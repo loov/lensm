@@ -11,6 +11,9 @@ import (
 // ForDecoded keeps the display mnemonic but uses the decoder's operand
 // order for effects that the printed syntax alone cannot describe.
 func ForDecoded(cpu, arch string, ix disasm.Inst, native bool) (Help, bool) {
+	if arch == "arm64" && ix.Mnemonic == "MSR" && strings.HasPrefix(ix.NativeText, "msr dit, #") {
+		return Help{Mnemonic: "MSR", Description: "Set the data-independent timing flag.", Explanation: "DIT := " + strings.TrimPrefix(ix.NativeText, "msr dit, #")}, true
+	}
 	var h Help
 	var ok bool
 	if native || ix.Text == ix.NativeText {
@@ -28,6 +31,16 @@ func ForDecoded(cpu, arch string, ix disasm.Inst, native bool) (Help, bool) {
 		return h, ok
 	}
 	a := ix.Effects.Operands
+	if arch == "arm64" && ix.Effects.Load && ix.Effects.Store && len(a) == 3 && a[2].Kind == disasm.OperandMemory {
+		if explanation := atomicEffect(ix.Mnemonic, a); explanation != "" {
+			if h.Mnemonic == "" {
+				h.Mnemonic = ix.Mnemonic
+			}
+			h.Description = "Atomic read-modify-write of " + strconv.Itoa(a[2].Bits) + " bits."
+			h.Explanation, h.Note = explanation, ""
+			return h, true
+		}
+	}
 	if len(a) == 2 && asmref.IsX86(arch) {
 		dst, src := a[0].Text, a[1].Text
 		switch ix.Mnemonic {
@@ -121,4 +134,46 @@ var vectorBrief = map[string]string{
 	"FMUL":  "Multiply corresponding floating-point lanes.",
 	"FMLA":  "Multiply corresponding lanes and add to the accumulator.",
 	"FMLS":  "Subtract the product of corresponding lanes from the accumulator.",
+}
+
+func atomicEffect(op string, a []disasm.Operand) string {
+	mem := "memory" + a[2].Text
+	input := func(reg string) string {
+		if a[2].Bits < 32 {
+			return "low" + strconv.Itoa(a[2].Bits) + "(" + reg + ")"
+		}
+		return reg
+	}
+	src, dst := input(a[0].Text), a[1].Text
+	result := "old := " + mem + "; "
+	switch {
+	case strings.HasPrefix(op, "CAS"):
+		result += "if old == " + src + " then " + mem + " := " + input(dst)
+		dst = a[0].Text
+	case strings.HasPrefix(op, "SWP"):
+		result += mem + " := " + src
+	default:
+		symbol := ""
+		switch {
+		case strings.HasPrefix(op, "LDADD"):
+			symbol = "+"
+		case strings.HasPrefix(op, "LDCLR"):
+			symbol = "&^"
+		case strings.HasPrefix(op, "LDEOR"):
+			symbol = "^"
+		case strings.HasPrefix(op, "LDSET"):
+			symbol = "|"
+		default:
+			return ""
+		}
+		result += mem + " := old " + symbol + " " + src
+	}
+	if !strings.HasSuffix(dst, "ZR") {
+		if a[2].Bits < 32 {
+			result += "; " + dst + " := zeroExtend(old)"
+		} else {
+			result += "; " + dst + " := old"
+		}
+	}
+	return result
 }

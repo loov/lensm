@@ -1,6 +1,8 @@
 package disasm
 
 import (
+	"encoding/binary"
+	"fmt"
 	"strings"
 	"sync"
 
@@ -108,7 +110,25 @@ func DecodeFunction(bin *objfile.Binary, fn *objfile.Func) ([]objfile.Inst, erro
 		armDecodeMu.Lock()
 		defer armDecodeMu.Unlock()
 	}
-	return bin.Disassemble(fn)
+	rows, err := bin.Disassemble(fn)
+	if err == nil && bin.Arch == "arm64" {
+		data := fn.Code()
+		for i, row := range rows {
+			if row.Op != "" || row.Len != 4 || row.Addr-fn.Addr >= uint64(len(data)) {
+				continue
+			}
+			raw := data[row.Addr-fn.Addr:]
+			if a, ok := decodeAtomic(raw); ok {
+				rows[i] = a.listing(row.Addr)
+			} else if len(raw) >= 4 && binary.LittleEndian.Uint32(raw)&^0x100 == 0xd503405f {
+				bit := raw[1] & 1
+				rows[i].Op = "MSR"
+				rows[i].Text = fmt.Sprintf("MSR $%d, DIT", bit)
+				rows[i].GNU = fmt.Sprintf("msr dit, #%d", bit)
+			}
+		}
+	}
+	return rows, err
 }
 
 // DecodeEffects uses the original bytes because objfile only exports
@@ -133,6 +153,9 @@ func DecodeEffects(arch string, data []byte) *Effects {
 		inst, err := arm.Decode(data)
 		if err == nil {
 			return armEffects(inst)
+		}
+		if a, ok := decodeAtomic(data); ok {
+			return a.effects()
 		}
 	}
 	return nil
