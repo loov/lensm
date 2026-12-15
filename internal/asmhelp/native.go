@@ -351,3 +351,23 @@ func explainNativeDestinationFirst(destination string, sources []string, operato
 	}
 	return destination + " := " + value(sources[0]) + " " + operator + " " + value(sources[1])
 }
+
+// Go puts the update displacement before the base register in both modes.
+func writeback(args []string, pre bool) string {
+	if len(args) != 2 {
+		return ""
+	}
+	for i, arg := range args {
+		m := plan9Address.FindStringSubmatch(arg)
+		if len(m) == 0 || m[1] == "" || m[2] == "" || m[3] != "" {
+			continue
+		}
+		addr := []string{"[" + m[2] + "]", m[1]}
+		if pre {
+			addr = []string{"[" + m[2] + ", " + m[1] + "]!"}
+		}
+		regs := args[1-i]
+		return explainNativeAccess(strings.Trim(regs, "()"), i == 1, strings.Contains(regs, ","), addr)
+	}
+	return ""
+}

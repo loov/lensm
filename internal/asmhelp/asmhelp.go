@@ -113,6 +113,11 @@ func ForNative(arch, canonical, text string) (Help, bool) {
 // ForNativeCPU uses the selected CPU for x86 port usage.
 func ForNativeCPU(cpu, arch, canonical, text string) (Help, bool) {
 	mnemonic, operands := asmref.SplitInstruction(text)
+	if arch == "riscv64" {
+		if h, ok := riscvHelp(mnemonic, operands, true); ok {
+			return h, true
+		}
+	}
 	lookup := canonicalNativeMnemonic(mnemonic)
 	// Arch is irrelevant here: only the description is kept, the
 	// explanation is replaced with a native-syntax rewrite below.
@@ -141,6 +146,11 @@ func ForInstruction(arch, canonical, text string) (Help, bool) {
 // ForInstructionCPU uses the selected CPU for x86 port usage.
 func ForInstructionCPU(cpu, arch, canonical, text string) (Help, bool) {
 	display, operands := asmref.SplitInstruction(text)
+	if arch == "riscv64" {
+		if h, ok := riscvHelp(display, operands, false); ok {
+			return h, true
+		}
+	}
 	if display == "" {
 		return Help{}, false
 	}
@@ -172,6 +182,9 @@ func ForInstructionCPU(cpu, arch, canonical, text string) (Help, bool) {
 	// one mnemonic key, so gate by arch to avoid showing x86 ports for arm64.
 	if hasRef && asmref.IsX86(arch) {
 		help.Ports = referencePorts(cpu, ref)
+	}
+	if arch == "arm64" && (strings.HasSuffix(display, ".P") || strings.HasSuffix(display, ".W")) {
+		help.Explanation = writeback(operands, strings.HasSuffix(display, ".W"))
 	}
 	help.Mnemonic = display
 	return help, true

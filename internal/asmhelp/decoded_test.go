@@ -33,3 +33,28 @@ func TestDecodedHelpInBothSyntaxes(t *testing.T) {
 		})
 	}
 }
+
+func TestAddressAndBranchHelp(t *testing.T) {
+	for _, tc := range []struct {
+		arch, text, want string
+		native           bool
+	}{
+		{"arm64", "MOVD.P 48(RSP), R30", "R30 := memory[RSP]; RSP := RSP + 48", false},
+		{"arm64", "MOVD.W R30, -48(RSP)", "RSP := RSP - 48; memory[RSP] := R30", false},
+		{"arm64", "MOVD 48(RSP), R30", "R30 := memory[RSP + 48]", false},
+		{"riscv64", "blt x12,x13,20 <f>", "if x12 < x13, PC := 20 <f>", true},
+		{"riscv64", "jal x5,28328 <f>", "PC := 28328 <f>, x5 := return address", true},
+		{"riscv64", "beqz x5,28", "if x5 == 0, PC := 28", true},
+		{"riscv64", "addi x2,x2,-32", "x2 := x2 + -32", true},
+		{"riscv64", "ADDI $-32, X2, X2", "X2 := X2 + -32", false},
+	} {
+		fn := ForInstruction
+		if tc.native {
+			fn = ForNative
+		}
+		h, ok := fn(tc.arch, "", tc.text)
+		if !ok || h.Explanation != tc.want {
+			t.Errorf("%s: %+v", tc.text, h)
+		}
+	}
+}
