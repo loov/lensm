@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -86,4 +88,32 @@ func archNames(perf []asmref.ArchPerf) []string {
 		out = append(out, p.Arch)
 	}
 	return out
+}
+
+func TestSIMDRoles(t *testing.T) {
+	const input = `<root>
+ <instruction iclass="ADDPS" string="ADDPS (XMM, XMM)">
+ <operand idx="1" r="1" w="1"/><operand idx="2" r="1"/>
+ </instruction>
+ <instruction iclass="VADDPS" string="VADDPS (YMM, YMM, YMM)">
+ <operand idx="1" w="1"/><operand idx="2" r="1"/><operand idx="3" r="1"/>
+ </instruction>
+ <instruction iclass="VADDPS" string="VADDPS (ZMM, K, ZMM, ZMM)" mask="1">
+ <operand idx="1" w="1" r="1"/>
+ </instruction>
+ <instruction iclass="SPECIAL" string="SPECIAL (XMM)">
+ <operand idx="1" w="1"/><operand idx="2" suppressed="1" w="1"/>
+ </instruction>
+ </root>`
+	path := filepath.Join(t.TempDir(), "simd.xml")
+	if err := os.WriteFile(path, []byte(input), 0600); err != nil {
+		t.Fatal(err)
+	}
+	b := NewBuilder()
+	if err := ParseX86File(b, path); err != nil {
+		t.Fatal(err)
+	}
+	if b.simd["ADDPS"] != readWrite || b.simd["VADDPS"] != writeOnly || b.simd["SPECIAL"] != unsupported {
+		t.Fatal(b.simd)
+	}
 }

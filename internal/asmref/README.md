@@ -13,6 +13,11 @@ from here; `asmref` only fills in reference text `asmhelp` doesn't already cover
 The full table (all mnemonics, all measured microarchitectures) is ~15MB of JSON
 that gzips to ~0.6MB, hence the compressed embed.
 
+The same generator writes SIMD destination roles to
+../disasm/simd_generated.go. It uses unmasked operand access flags
+from the x86 XML and skips ambiguous forms and implicit operands.
+The decoder handles masking, register overlap and zeroing separately.
+
 ## Regenerating
 
 The checked-in table is the full one. Download the sources first

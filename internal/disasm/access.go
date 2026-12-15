@@ -102,9 +102,13 @@ func x86Masks(in x86.Inst, op string, reg x86.Reg, bits, i int, vectorPrefix boo
 	}
 	scalar := 0
 	switch op {
-	case "MOVSS", "ADDSS", "SUBSS", "MULSS", "DIVSS", "UCOMISS", "COMISS", "VADDSS", "VSUBSS", "VMULSS", "MOVD":
+	case "CVTSD2SS":
+		return lowBytes(64), lowBytes(32)
+	case "CVTSS2SD":
+		return lowBytes(32), lowBytes(64)
+	case "VMOVSS", "VMOVD", "VDIVSS", "VMINSS", "VMAXSS", "VCOMISS", "VUCOMISS", "MINSS", "MAXSS", "SQRTSS", "RCPSS", "RSQRTSS", "CVTTSS2SI", "CVTSS2SI", "CVTSI2SS", "MOVSS", "ADDSS", "SUBSS", "MULSS", "DIVSS", "UCOMISS", "COMISS", "VADDSS", "VSUBSS", "VMULSS", "MOVD":
 		scalar = 32
-	case "MOVSD_XMM", "ADDSD", "SUBSD", "MULSD", "DIVSD", "UCOMISD", "COMISD", "VADDSD", "VSUBSD", "VMULSD", "MOVQ":
+	case "VMOVSD", "VMOVQ", "VDIVSD", "VMINSD", "VMAXSD", "VCOMISD", "VUCOMISD", "MINSD", "MAXSD", "SQRTSD", "CVTTSD2SI", "CVTSD2SI", "CVTSI2SD", "MOVSD_XMM", "ADDSD", "SUBSD", "MULSD", "DIVSD", "UCOMISD", "COMISD", "VADDSD", "VSUBSD", "VMULSD", "MOVQ":
 		scalar = 64
 	}
 	if scalar != 0 {

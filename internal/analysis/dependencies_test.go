@@ -93,3 +93,26 @@ func TestRegisterOverlap(t *testing.T) {
 		})
 	}
 }
+
+func TestSIMDInputs(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		ops  []string
+		want [][]Dependency
+	}{
+		{"byte comparison", []string{"f30f6f06", "f30f6f0f", "660f74c8", "660fd7c1"}, [][]Dependency{nil, nil, {{1, "X1"}, {0, "X0"}}, {{2, "X1"}}}},
+		{"packed add", []string{"0f1000", "0f58c1", "0f1101"}, [][]Dependency{nil, {{0, "X0"}}, {{1, "X0"}}}},
+		{"AVX2", []string{"c5fd6f00", "c5fdfec1", "c5fe7f01"}, [][]Dependency{nil, {{0, "X0"}}, {{1, "X0"}}}},
+		{"AVX512", []string{"62f1fe486f00", "62f17c4858c1", "62f1fe487f01"}, [][]Dependency{nil, {{0, "X0"}}, {{1, "X0"}}}},
+		{"unrelated integer", []string{"4889d8", "0f58c1", "0fb6c8"}, [][]Dependency{nil, nil, {{0, "RAX"}}}},
+		{"zero idiom", []string{"0f1000", "660fefc0", "660fd7c0"}, [][]Dependency{nil, nil, {{1, "X0"}}}},
+		{"zero upper", []string{"c5fc1000", "c5f877", "0f1101", "c5fc1101"}, [][]Dependency{nil, nil, {{0, "X0"}}, {{0, "X0"}, {1, "X0"}}}},
+		{"unknown shift count", []string{"4889d8", "48d3ea", "0fb6c8", "0f92c0"}, [][]Dependency{nil, nil, {{0, "RAX"}}, nil}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := Dependencies(decodedRows(t, "amd64", tc.ops...)); !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("inputs %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

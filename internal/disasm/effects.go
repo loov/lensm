@@ -40,6 +40,8 @@ func SupportsEffects(arch string) bool {
 // implicit registers, address inputs and flags. Aliases use their full
 // register name. Operands keep the decoder's spelling and order.
 type Effects struct {
+	// Partial explains which inputs or outputs depend on runtime values.
+	Partial       string
 	Condition     string // flag test for conditional x86 instructions
 	X86           X86Encoding
 	Operands      []Operand
@@ -130,6 +132,8 @@ func x86Reg(r x86.Reg, mode int) (string, int) {
 		return (base + (r - x86.EAX)).String(), 32
 	case r >= x86.RAX && r <= x86.R15:
 		return r.String(), 64
+	case r >= x86.K0 && r <= x86.K7:
+		return r.String(), 64
 	case r >= x86.X0 && r <= x86.X31:
 		return r.String(), 128
 	case r >= x86.Y0 && r <= x86.Y31:
@@ -189,21 +193,33 @@ func x86Effects(in x86.Inst) *Effects {
 	switch op {
 	case "NOP":
 		return e
-	case "MOV", "MOVZX", "MOVSX", "MOVSXD", "LEA", "MOVUPS", "MOVAPS", "MOVDQU", "MOVDQA", "MOVQ", "MOVD", "MOVAPD", "MOVUPD", "VMOVUPS", "VMOVAPS", "VMOVDQU", "VMOVDQA", "VMOVAPD", "VMOVUPD":
+	case "MOV", "MOVZX", "MOVSX", "MOVSXD", "LEA", "MOVSS", "MOVSD_XMM", "CVTSI2SD", "CVTSI2SS", "CVTSS2SD", "CVTSD2SS", "SQRTSD", "SQRTSS", "RSQRTSS", "RCPSS":
 		read, write = false, true
-	case "MOVSS", "MOVSD_XMM":
-		read, write = false, true
+	case "XCHG", "XADD":
+		write = true
+		flags = op == "XADD"
+	case "VZEROUPPER", "VZEROALL":
+		mask := allBytes
+		if op == "VZEROUPPER" {
+			mask &^= lowBytes(128)
+		}
+		last := x86.X15
+		if in.Mode == 32 {
+			last = x86.X7
+		}
+		for r := x86.X0; r <= last; r++ {
+			e.touch(r.String(), 0, mask)
+		}
+		return e
 	case "ADD", "SUB", "AND", "OR", "XOR", "ADC", "SBB", "INC", "DEC", "NEG", "SHL", "SHR", "SAR":
 		write, flags = true, true
 		if op == "ADC" || op == "SBB" {
 			e.access("CF", true, false)
 		}
-	case "CMP", "TEST", "UCOMISD", "UCOMISS", "COMISD", "COMISS":
+	case "CMP", "TEST", "UCOMISD", "UCOMISS", "COMISD", "COMISS", "VUCOMISD", "VUCOMISS", "VCOMISD", "VCOMISS", "PTEST", "VPTEST", "VTESTPS", "VTESTPD":
 		flags = true
-	case "NOT", "BSWAP", "ADDSS", "ADDSD", "SUBSS", "SUBSD", "MULSS", "MULSD", "DIVSS", "DIVSD", "XORPS", "XORPD", "PXOR", "ANDPS", "ANDPD", "ORPS", "ORPD":
+	case "NOT", "BSWAP":
 		write = true
-	case "VADDPS", "VADDPD", "VADDSS", "VADDSD", "VSUBPS", "VSUBPD", "VSUBSS", "VSUBSD", "VMULPS", "VMULPD", "VMULSS", "VMULSD", "VXORPS", "VXORPD", "VPXOR":
-		read, write = false, true
 	case "IMUL", "MUL", "IDIV", "DIV":
 		e.Undefined = []string{"ZF", "SF", "PF", "AF"}
 		div := op == "DIV" || op == "IDIV"
@@ -254,6 +270,10 @@ func x86Effects(in x86.Inst) *Effects {
 	case "JMP":
 		e.Flow = FlowJump
 	default:
+		if merge, ok := simdDestination(op); ok {
+			read, write = merge, true
+			break
+		}
 		cond := ""
 		switch {
 		case strings.HasPrefix(op, "J"):
@@ -284,7 +304,13 @@ func x86Effects(in x86.Inst) *Effects {
 			// count we cannot tell which instruction supplied them.
 			n, ok := in.Args[1].(x86.Imm)
 			if !ok {
-				return nil
+				// CL can be zero. The result still depends on the destination
+				// and count, but no flag has a definite producer.
+				e.Partial = "The shift count is unknown. Flag dependencies stop here."
+				e.Writes = nil
+				e.Undefined = []string{"CF", "OF", "ZF", "SF", "PF", "AF"}
+				flags = false
+				break
 			}
 			mask := x86.Imm(31)
 			if in.DataSize == 64 {
@@ -309,15 +335,24 @@ func x86Effects(in x86.Inst) *Effects {
 			e.Writes = append(e.Writes, "CF")
 		}
 	}
+	// Masked EVEX writes may merge lanes from the old destination.
+	mask, hasMask := in.Args[1].(x86.Reg)
+	masked := hasMask && mask >= x86.K1 && mask <= x86.K7 && in.Args[2] != nil && vectorPrefix
+	if masked {
+		e.Partial = "The active lanes depend on the mask. Arrows show possible inputs."
+		if r, ok := in.Args[0].(x86.Reg); ok && r >= x86.X0 && r <= x86.Z31 && !in.Zeroing {
+			read = true
+		}
+	}
 	zero := (op == "XOR" || op == "SUB" || op == "PXOR" || op == "XORPS" || op == "XORPD") && in.Args[0] == in.Args[1]
-	if op == "VXORPS" || op == "VXORPD" || op == "VPXOR" {
+	if !masked && (op == "VXORPS" || op == "VXORPD" || op == "VPXOR" || op == "VPXORD" || op == "VPXORQ") {
 		zero = in.Args[1] == in.Args[2]
 	}
 	for i, arg := range in.Args {
 		if arg == nil {
 			break
 		}
-		a := Operand{Text: arg.String(), Read: (i > 0 || read) && !zero, Write: i == 0 && write}
+		a := Operand{Text: arg.String(), Read: (i > 0 || read) && !zero, Write: i == 0 && write || i == 1 && (op == "XCHG" || op == "XADD")}
 		switch v := arg.(type) {
 		case x86.Reg:
 			name, bits := x86Reg(v, in.Mode)
@@ -373,6 +408,9 @@ func x86Effects(in x86.Inst) *Effects {
 		case x86.Imm:
 			a.Kind = OperandImmediate
 			a.Bits = immediateBits(in)
+			if _, ok := simdDestination(op); ok {
+				a.Bits = 8
+			}
 			a.Immediate = int64(v)
 		case x86.Rel:
 			a.Kind = OperandRelative

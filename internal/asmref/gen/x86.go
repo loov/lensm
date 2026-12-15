@@ -18,8 +18,7 @@ import (
 // uops.info is a benchmark dataset, not an ISA manual: there are no <syntax> or
 // <description> elements. The usable "API" lives in attributes — summary (a
 // human title, the brief) and string (the operand-form). The <operand> children
-// are not emitted (their derived descriptions just restate the token already in
-// the form).
+// supply read/write roles for SIMD decoding.
 //
 // Performance data is captured per operand form across every measured
 // microarchitecture: for each <architecture> the first <measurement> yields
@@ -54,6 +53,13 @@ func ParseX86File(b *Builder, path string) error {
 			switch t.Name.Local {
 			case "instruction":
 				cur = &x86Inst{asm: attr(t, "asm"), summary: attr(t, "summary"), form: attr(t, "string")}
+				if attr(t, "mask") != "1" && (strings.Contains(cur.form, "XMM") || strings.Contains(cur.form, "YMM") || strings.Contains(cur.form, "ZMM")) {
+					cur.simd = attr(t, "iclass")
+				}
+			case "operand":
+				if cur != nil && cur.simd != "" {
+					cur.addOperand(t)
+				}
 			case "architecture":
 				curArch, took = attr(t, "name"), false
 			case "IACA":
@@ -87,6 +93,9 @@ func ParseX86File(b *Builder, path string) error {
 			case "instruction":
 				if cur != nil {
 					addX86(b, cur)
+					if cur.simd != "" {
+						b.simd[cur.simd] |= cur.role
+					}
 					cur = nil
 				}
 			}
@@ -96,6 +105,8 @@ func ParseX86File(b *Builder, path string) error {
 }
 
 type x86Inst struct {
+	simd    string
+	role    destRole
 	asm     string
 	summary string
 	form    string

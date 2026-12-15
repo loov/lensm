@@ -13,10 +13,11 @@ import (
 // builder so, e.g., an ADD documented in several files collapses to one key.
 type Builder struct {
 	entries map[string]*asmref.Entry
+	simd    map[string]destRole
 }
 
 func NewBuilder() *Builder {
-	return &Builder{entries: map[string]*asmref.Entry{}}
+	return &Builder{simd: make(map[string]destRole), entries: map[string]*asmref.Entry{}}
 }
 
 // Add merges one parsed fragment. Merge rules are first-non-empty for the prose

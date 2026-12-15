@@ -69,3 +69,16 @@ func TestShiftCount(t *testing.T) {
 		}
 	}
 }
+
+func TestMaskedSIMD(t *testing.T) {
+	for _, tc := range []struct {
+		code  string
+		merge bool
+	}{{"62f17c4958ca", true}, {"62f17cc958ca", false}} {
+		b, _ := hex.DecodeString(tc.code)
+		e := DecodeEffects("amd64", b)
+		if e == nil || e.Partial == "" || !slices.Contains(e.Reads, "K1") || slices.Contains(e.Reads, "X1") != tc.merge {
+			t.Fatalf("%s: %+v", tc.code, e)
+		}
+	}
+}

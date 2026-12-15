@@ -71,7 +71,9 @@ func Measure(cpu, arch string, ix disasm.Inst) (Perf, bool) {
 		switch a.Kind {
 		case disasm.OperandRegister:
 			op.kind, op.name = 'R', strings.ToLower(a.Text)
-			if a.Bits >= 128 {
+			if strings.HasPrefix(a.Text, "K") {
+				op.kind = 'K'
+			} else if a.Bits >= 128 {
 				op.kind = 'V'
 				op.name = map[int]string{128: "xmm", 256: "ymm", 512: "zmm"}[a.Bits]
 			}

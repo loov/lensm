@@ -47,7 +47,10 @@ func singleIdiom(ix disasm.Inst) Idiom {
 	e := ix.Effects
 	a := e.Operands
 	switch ix.Mnemonic {
-	case "XOR", "SUB", "PXOR", "XORPS", "XORPD", "EOR", "VXORPS", "VXORPD", "VPXOR":
+	case "XOR", "SUB", "PXOR", "XORPS", "XORPD", "EOR", "VXORPS", "VXORPD", "VPXOR", "VPXORD", "VPXORQ":
+		if e.Partial != "" {
+			break
+		}
 		if len(a) < 2 || a[0].Kind != disasm.OperandRegister || !a[0].Write || a[0].Text == "XZR" || a[0].Text == "WZR" {
 			break
 		}

@@ -21,6 +21,7 @@ func main() {
 	armDir := flag.String("arm", "gen/testdata/arm", "directory of ARM AArch64 ISA XML files")
 	x86File := flag.String("x86", "gen/testdata/x86/instructions.xml", "uops.info instructions.xml path")
 	out := flag.String("out", "table.json.gz", "output path (gzip-compressed JSON)")
+	simd := flag.String("simd", "", "output Go file for SIMD operand roles")
 	flag.Parse()
 
 	b := NewBuilder()
@@ -35,6 +36,11 @@ func main() {
 		}
 	}
 
+	if *simd != "" {
+		if err := b.writeSIMD(*simd); err != nil {
+			log.Fatal(err)
+		}
+	}
 	table := b.Table()
 
 	if missing := missingCoverage(table); len(missing) > 0 {
