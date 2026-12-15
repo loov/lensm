@@ -89,6 +89,16 @@ func (i Instruction) laneFlow() LaneFlow {
 		return LaneFlow{}
 	}
 	dst := a[0]
+	bits := disasm.BroadcastBits(op)
+	if op == "DUP" {
+		bits = int(dst.LaneBits)
+	}
+	if bits > 0 && dst.Bits >= bits {
+		n := min(dst.Bits/bits, 8)
+		return LaneFlow{Title: "Broadcast", Caption: laneCaption(bits, n, dst.Bits/bits),
+			Inputs:  []LaneGroup{laneGroup(laneName(a[1]), 0, 1)},
+			Outputs: []LaneGroup{{laneName(dst), make([]Lane, n)}}}
+	}
 	switch op {
 	case "LD1", "LD2", "LD3", "LD4", "ST1", "ST2", "ST3", "ST4", "LD1R", "LD2R", "LD3R", "LD4R":
 		if dst.RegisterCount > 0 && dst.RegisterCount <= 4 && dst.Bits > 0 {
@@ -115,26 +125,6 @@ func (i Instruction) laneFlow() LaneFlow {
 			}
 			return LaneFlow{Title: "Reverse within blocks", Caption: laneCaption(bits, n, dst.Bits/bits), Inputs: []LaneGroup{src}, Outputs: []LaneGroup{out}}
 		}
-	case "DUP", "VBROADCASTSS", "VBROADCASTSD", "VBROADCASTI128", "VBROADCASTF128", "VPBROADCASTB", "VPBROADCASTW", "VPBROADCASTD", "VPBROADCASTQ":
-		bits := int(dst.LaneBits)
-		switch op {
-		case "VPBROADCASTB":
-			bits = 8
-		case "VPBROADCASTW":
-			bits = 16
-		case "VPBROADCASTD", "VBROADCASTSS":
-			bits = 32
-		case "VPBROADCASTQ", "VBROADCASTSD":
-			bits = 64
-		case "VBROADCASTI128", "VBROADCASTF128":
-			bits = 128
-		}
-		if bits > 0 && dst.Bits >= bits {
-			n := min(dst.Bits/bits, 8)
-			return LaneFlow{Title: "Broadcast", Caption: laneCaption(bits, n, dst.Bits/bits),
-				Inputs:  []LaneGroup{laneGroup(laneName(a[1]), 0, 1)},
-				Outputs: []LaneGroup{{laneName(dst), make([]Lane, n)}}}
-		}
 	case "MOV", "FMOV", "UMOV", "SMOV", "INS", "LDR", "LDUR", "STR", "STUR", "MOVSS", "MOVSD_XMM", "VMOVSS", "VMOVSD", "MOVD", "VMOVD", "MOVQ", "VMOVQ",
 		"MOVUPS", "MOVAPS", "MOVDQU", "MOVDQA", "MOVUPD", "MOVAPD", "MOVNTDQ", "MOVNTDQA", "MOVNTPS", "MOVNTPD",
 		"VMOVUPS", "VMOVAPS", "VMOVDQU", "VMOVDQA", "VMOVUPD", "VMOVAPD", "VMOVNTDQ", "VMOVNTDQA", "VMOVNTPS", "VMOVNTPD",
@@ -143,10 +133,7 @@ func (i Instruction) laneFlow() LaneFlow {
 			return i.copyFlow(dst, a[1])
 		}
 		if (op == "VMOVSS" || op == "VMOVSD") && len(a) == 3 {
-			bits := 32
-			if op == "VMOVSD" {
-				bits = 64
-			}
+			bits := disasm.ScalarMoveBits(op)
 			return insertFlow(a, bits, 0)
 		}
 	}
@@ -208,15 +195,10 @@ func (i Instruction) copyFlow(dst, src disasm.Operand) LaneFlow {
 		return LaneFlow{}
 	}
 	width := min(dst.Bits, src.Bits)
-	switch i.Inst.Mnemonic {
-	case "MOVSS", "VMOVSS", "MOVD", "VMOVD":
-		width = 32
-	case "MOVSD_XMM", "VMOVSD", "MOVQ", "VMOVQ":
-		width = 64
-	default:
-		if src.Bits != dst.Bits && dst.RegisterCount == 0 && src.RegisterCount == 0 {
-			return LaneFlow{}
-		}
+	if scalar := disasm.ScalarMoveBits(i.Inst.Mnemonic); scalar != 0 {
+		width = scalar
+	} else if src.Bits != dst.Bits && dst.RegisterCount == 0 && src.RegisterCount == 0 {
+		return LaneFlow{}
 	}
 	if width <= 0 || width > 512 {
 		return LaneFlow{}

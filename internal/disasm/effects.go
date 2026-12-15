@@ -295,6 +295,11 @@ func x86Effects(in x86.Inst) *Effects {
 		flags = true
 	case "BT", "BTS", "BTR", "BTC":
 		write = op != "BT"
+		if _, mem := in.Args[0].(x86.Mem); mem {
+			if _, variable := in.Args[1].(x86.Reg); variable {
+				e.Partial = "The bit index can select a different memory word."
+			}
+		}
 		e.Writes = Registers(CF)
 		e.Undefined = Registers(OF, SF, AF, PF)
 	case "POPCNT":

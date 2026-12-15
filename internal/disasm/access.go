@@ -87,7 +87,41 @@ func (e *Effects) touch(reg Register, read, write ByteMask) {
 	}
 }
 
+// BroadcastBits is the size of the repeated input, even for an XMM source.
+func BroadcastBits(op string) int {
+	switch op {
+	case "VPBROADCASTB":
+		return 8
+	case "VPBROADCASTW":
+		return 16
+	case "VPBROADCASTD", "VBROADCASTSS":
+		return 32
+	case "VPBROADCASTQ", "VBROADCASTSD", "VBROADCASTF32X2", "VBROADCASTI32X2":
+		return 64
+	case "VBROADCASTI128", "VBROADCASTF128", "VBROADCASTF32X4", "VBROADCASTI32X4", "VBROADCASTF64X2", "VBROADCASTI64X2":
+		return 128
+	case "VBROADCASTF32X8", "VBROADCASTI32X8", "VBROADCASTF64X4", "VBROADCASTI64X4":
+		return 256
+	}
+	return 0
+}
+
+func ScalarMoveBits(op string) int {
+	switch op {
+	case "MOVSS", "VMOVSS", "MOVD", "VMOVD":
+		return 32
+	case "MOVSD_XMM", "VMOVSD", "MOVQ", "VMOVQ":
+		return 64
+	}
+	return 0
+}
+
 func x86Masks(in x86.Inst, op string, reg x86.Reg, bits, i int, vectorPrefix bool) (read, write ByteMask) {
+	if i > 0 {
+		if width := BroadcastBits(op); width > 0 && width < bits && (reg < x86.K0 || reg > x86.K7) {
+			return lowBytes(width), 0
+		}
+	}
 	if bits == 64 {
 		return AllBytes, AllBytes
 	}
@@ -126,21 +160,28 @@ func x86Masks(in x86.Inst, op string, reg x86.Reg, bits, i int, vectorPrefix boo
 			return read &^ mask, write
 		}
 	}
-	scalar := 0
+	scalar := ScalarMoveBits(op)
 	switch op {
 	case "CVTSD2SS":
 		return lowBytes(64), lowBytes(32)
 	case "CVTSS2SD":
 		return lowBytes(32), lowBytes(64)
-	case "VMOVSS", "VMOVD", "VDIVSS", "VMINSS", "VMAXSS", "VCOMISS", "VUCOMISS", "MINSS", "MAXSS", "SQRTSS", "RCPSS", "RSQRTSS", "CVTTSS2SI", "CVTSS2SI", "CVTSI2SS", "MOVSS", "ADDSS", "SUBSS", "MULSS", "DIVSS", "UCOMISS", "COMISS", "VADDSS", "VSUBSS", "VMULSS", "MOVD":
+	case "VDIVSS", "VMINSS", "VMAXSS", "VCOMISS", "VUCOMISS", "MINSS", "MAXSS", "SQRTSS", "RCPSS", "RSQRTSS", "CVTTSS2SI", "CVTSS2SI", "CVTSI2SS", "ADDSS", "SUBSS", "MULSS", "DIVSS", "UCOMISS", "COMISS", "VADDSS", "VSUBSS", "VMULSS":
 		scalar = 32
-	case "VMOVSD", "VMOVQ", "VDIVSD", "VMINSD", "VMAXSD", "VCOMISD", "VUCOMISD", "MINSD", "MAXSD", "SQRTSD", "CVTTSD2SI", "CVTSD2SI", "CVTSI2SD", "MOVSD_XMM", "ADDSD", "SUBSD", "MULSD", "DIVSD", "UCOMISD", "COMISD", "VADDSD", "VSUBSD", "VMULSD", "MOVQ":
+	case "VDIVSD", "VMINSD", "VMAXSD", "VCOMISD", "VUCOMISD", "MINSD", "MAXSD", "SQRTSD", "CVTTSD2SI", "CVTSD2SI", "CVTSI2SD", "ADDSD", "SUBSD", "MULSD", "DIVSD", "UCOMISD", "COMISD", "VADDSD", "VSUBSD", "VMULSD":
 		scalar = 64
 	}
 	if scalar != 0 {
 		// VEX scalar arithmetic copies the upper XMM lanes from source 1.
-		if !vectorPrefix || i != 1 || in.Args[2] == nil {
+		merge := 1
+		if mask, ok := in.Args[1].(x86.Reg); ok && mask >= x86.K1 && mask <= x86.K7 {
+			merge++
+		}
+		if !vectorPrefix || i != merge || in.Args[merge+1] == nil {
 			read = lowBytes(scalar)
+		} else if op == "VMOVSS" || op == "VMOVSD" {
+			// A move replaces the low lane instead of using it in arithmetic.
+			read &^= lowBytes(scalar)
 		}
 		if !vectorPrefix && op != "MOVD" && op != "MOVQ" {
 			_, load := in.Args[1].(x86.Mem)

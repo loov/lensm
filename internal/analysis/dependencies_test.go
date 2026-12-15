@@ -88,6 +88,8 @@ func TestRegisterOverlap(t *testing.T) {
 		{"extract untouched byte", []string{"0f1000", "660f3a20c107", "660f3a14c202"}, []int{0}},
 		{"extract inserted byte", []string{"0f1000", "660f3a20c107", "660f3a14c207"}, []int{1}},
 		{"extract wrapped byte", []string{"0f1000", "660f3a20c107", "660f3a14c217"}, []int{1}},
+		{"broadcast ignores high insert", []string{"0f1008", "660f3a22c803", "c4e27d78c1"}, []int{0}},
+		{"VMOVSS ignores replaced lane", []string{"0f1008", "660f3a22c800", "c5f210c2"}, []int{0}},
 		{"read scalar after merge", []string{"0f1000", "f30f10c1", "f30f1100"}, []int{1}},
 		{"read packed after merge", []string{"0f1000", "f30f10c1", "0f1100"}, []int{0, 1}},
 	} {
@@ -170,6 +172,12 @@ func TestStackDependencies(t *testing.T) {
 		{"amd64", "4889442408", "488b4c2408", "4889542410", true},
 		{"amd64", "4889442408", "488b4c2408", "8954240c", false},
 		{"amd64", "4889442408", "488b4c2408", "488913", false},
+		// A register bit index may reach the next word. An immediate cannot.
+		{"amd64", "4889442408", "488b4c2408", "480fab0c24", false},
+		{"amd64", "4889442408", "488b4c2408", "480fb30c24", false},
+		{"amd64", "4889442408", "488b4c2408", "480fbb0c24", false},
+		{"amd64", "4889442408", "488b4c2408", "480fa30c24", true},
+		{"amd64", "4889442408", "488b4c2408", "480fba2c2401", true},
 		{"amd64", "4889442408", "488b4c2408", "4883c408", false},
 		{"amd64", "4889442408", "67488b4c2408", "90", false},
 		{"amd64", "4889442408", "8b4c2408", "90", false},
@@ -186,5 +194,35 @@ func TestStackDependencies(t *testing.T) {
 		if slices.Contains(Dependencies(rows)[2], dep) {
 			t.Fatal("crossed join")
 		}
+	}
+}
+
+// The listing audit uses the decoder's masks. Check against the encoded
+// operation here so an incorrect mask cannot agree with itself.
+func TestLaneSemantics(t *testing.T) {
+	for _, tc := range []struct {
+		op, hex       string
+		first, second disasm.ByteMask
+		lanes         []Lane
+	}{
+		{"VPBROADCASTB", "c4e27d78c1", 1, 0, make([]Lane, 8)},
+		{"VPBROADCASTW", "c4e27d79c1", 3, 0, make([]Lane, 8)},
+		{"VPBROADCASTD", "c4e27d58c1", 15, 0, make([]Lane, 8)},
+		{"VPBROADCASTQ", "c4e27d59c1", 255, 0, make([]Lane, 4)},
+		{"VMOVSS", "c5f210c2", 0xfff0, 15, []Lane{{1, 0}, {0, 1}, {0, 2}, {0, 3}}},
+		{"VMOVSD", "c5f310c2", 0xff00, 255, []Lane{{1, 0}, {0, 1}}},
+	} {
+		t.Run(tc.op, func(t *testing.T) {
+			ix := decodedRows(t, "amd64", tc.hex)[0]
+			ix.Mnemonic = tc.op
+			e := ix.Effects
+			if e.ReadMask(disasm.X0+1) != tc.first || e.ReadMask(disasm.X0+2) != tc.second || e.WriteMask(disasm.X0) != all {
+				t.Errorf("reads %#x %#x, write %#x", e.ReadMask(disasm.X0+1), e.ReadMask(disasm.X0+2), e.WriteMask(disasm.X0))
+			}
+			f := (Instruction{Inst: &ix, Arch: "amd64"}).LaneFlow()
+			if len(f.Outputs) != 1 || !slices.Equal(f.Outputs[0].Lanes, tc.lanes) {
+				t.Errorf("diagram %+v", f)
+			}
+		})
 	}
 }

@@ -32,10 +32,7 @@ func ForDecoded(cpu, arch string, ix disasm.Inst, native bool) (Help, bool) {
 		dst, src := a[0].Text, a[1].Text
 		switch ix.Mnemonic {
 		case "MOVSS", "MOVSD_XMM":
-			width := "64"
-			if ix.Mnemonic == "MOVSS" {
-				width = "32"
-			}
+			width := strconv.Itoa(disasm.ScalarMoveBits(ix.Mnemonic))
 			h.Description = "Move the low " + width + " bits of a scalar floating-point value."
 			h.Explanation = dst + " := low" + width + "(" + src + ")"
 			switch {
