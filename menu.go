@@ -1,9 +1,12 @@
 package main
 
 import (
+	"sync"
+
 	"gioui.org/layout"
 	"gioui.org/widget"
 
+	"loov.dev/lensm/internal/asmref"
 	"loov.dev/lensm/internal/codeview"
 	"loov.dev/lensm/internal/gui"
 )
@@ -20,8 +23,22 @@ const (
 	menuSidebar
 )
 
-// Reserve one tag per metric, in settings order.
-const menuCostBase = 200
+// Reserve a range of menu tags for each submenu, in settings order.
+const (
+	menuCostBase = 200
+	menuCPUBase  = 300
+)
+
+// Defer loading the instruction reference until a window needs it.
+var cpuIDs = sync.OnceValue(asmref.CPUs)
+
+func nativeCPUItems() []nativeMenuItem {
+	items := make([]nativeMenuItem, len(cpuIDs()))
+	for i, id := range cpuIDs() {
+		items[i] = nativeMenuItem{Label: cpuLabel(id), Tag: menuCPUBase + i}
+	}
+	return items
+}
 
 func nativeCostItems() []nativeMenuItem {
 	items := make([]nativeMenuItem, len(codeview.Costs))
@@ -46,7 +63,7 @@ type nativeMenuItem struct {
 	Alt      bool
 	Tag      int
 	Selector string
-	Submenu  []nativeMenuItem
+	Submenu  func() []nativeMenuItem
 }
 
 // menuBar lists the menu bar. Copy has no shortcut: the menu would
@@ -84,7 +101,8 @@ var menuBar = []nativeMenuDef{
 		{Label: "Native Assembly", Tag: menuNativeAsm},
 		{Label: "Source", Tag: menuSource},
 		{Label: "Diagnostics", Tag: menuDiagnostics},
-		{Label: "Instruction Cost", Submenu: nativeCostItems()},
+		{Label: "Instruction Cost", Submenu: nativeCostItems},
+		{Label: "x86 CPU", Submenu: nativeCPUItems},
 		{Label: "Dependencies", Tag: menuDependencies},
 		{},
 		{Label: "Sync Scroll", Tag: menuSyncScroll},
@@ -171,6 +189,10 @@ func (ui *FileUI) runMenuItem(gtx layout.Context, item int) {
 	default:
 		if i := item - menuCostBase; i >= 0 && i < len(codeview.Costs) {
 			ui.saveSetting(func(s *AppSettings) { s.Cost = codeview.Costs[i].Key })
+		} else if i := item - menuCPUBase; i >= 0 && i < len(cpuIDs()) {
+			ui.saveSetting(func(s *AppSettings) { s.CPU = cpuIDs()[i] })
+			// A macOS menu action can arrive while Settings is open.
+			ui.SettingsDialog.CPU.Selected = -1
 		}
 	}
 }
@@ -226,6 +248,9 @@ func (ui *FileUI) handleMenuBar(gtx layout.Context) {
 	for i, cost := range codeview.Costs {
 		states[menuCostBase+i] = state{cost.Key == ui.Settings.Cost, true}
 	}
+	for i, id := range cpuIDs() {
+		states[menuCPUBase+i] = state{id == ui.Settings.CPU, true}
+	}
 	if ui.menuStates == nil {
 		ui.menuStates = map[int]uint8{}
 	}
@@ -257,6 +282,7 @@ const (
 	menuStopCompare
 	menuProfileGraph
 	menuInstructionCost
+	menuX86CPU
 	menuDependencies
 	sepFile
 	menuCopy
@@ -270,7 +296,14 @@ const (
 )
 
 func (ui *FileUI) appMenuItems() []gui.MenuItem {
-	if ui.costMenu {
+	switch ui.submenu {
+	case menuCPUBase:
+		items := []gui.MenuItem{{Label: "‹  x86 CPU"}, {Separator: true}}
+		for _, id := range cpuIDs() {
+			items = append(items, gui.MenuItem{Label: cpuLabel(id), Checked: ui.Settings.CPU == id})
+		}
+		return items
+	case menuCostBase:
 		items := []gui.MenuItem{{Label: "‹  Instruction Cost"}, {Separator: true}}
 		for _, cost := range codeview.Costs {
 			items = append(items, gui.MenuItem{Label: cost.Label, Checked: ui.Settings.Cost == cost.Key})
@@ -293,6 +326,7 @@ func (ui *FileUI) appMenuItems() []gui.MenuItem {
 		menuStopCompare:      {Label: "Stop Comparing", Disabled: ui.Compare.file == nil},
 		menuProfileGraph:     {Label: "Profile Graph", Checked: ui.ShowGraph, Disabled: ui.Profile == nil},
 		menuInstructionCost:  {Label: "Instruction Cost", Shortcut: "›"},
+		menuX86CPU:           {Label: "x86 CPU", Shortcut: "›"},
 		menuDependencies:     {Label: "Dependencies", Checked: ui.ShowDependencies},
 		sepFile:              {Separator: true},
 		menuCopy:             {Label: "Copy Selection", Shortcut: shortcut("C"), Disabled: selection == ""},
@@ -310,21 +344,24 @@ func (ui *FileUI) handleAppMenu(gtx layout.Context) {
 	item, ok := ui.AppMenu.Update(gtx)
 	if !ok {
 		if !ui.AppMenu.Open {
-			ui.costMenu = false
+			ui.submenu = 0
 		}
 		return
 	}
 	// The in-window menu shows the choices in place so they also fit
 	// when the window is too narrow for a second popup.
-	if ui.costMenu {
-		ui.costMenu = false
+	if base := ui.submenu; base != 0 {
+		ui.submenu = 0
 		if item == 0 {
 			ui.AppMenu.Open = true
 			return
 		}
-		item = menuCostBase + item - 2 // skip the back row and separator
-	} else if item == menuInstructionCost {
-		ui.costMenu = true
+		item = base + item - 2 // skip the back row and separator
+	} else if item == menuInstructionCost || item == menuX86CPU {
+		ui.submenu = menuCostBase
+		if item == menuX86CPU {
+			ui.submenu = menuCPUBase
+		}
 		ui.AppMenu.Open = true
 		return
 	}

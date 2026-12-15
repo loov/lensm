@@ -44,8 +44,8 @@ func installMenu(menus []nativeMenuDef) {
 		C.lensmMenuAdd(title, submenu)
 		free(title)
 		for _, it := range items {
-			if len(it.Submenu) > 0 {
-				addMenu(it.Label, it.Submenu, 1)
+			if it.Submenu != nil {
+				addMenu(it.Label, it.Submenu(), 1)
 				continue
 			}
 			if it.Label == "" {

@@ -88,8 +88,9 @@ several runs, each right-click steps to the next.
 
 ## Instruction costs
 
-In Settings, open **x86 CPU** and choose a reference processor. Hover
-over an instruction or select assembly lines to see costs for that CPU.
+Choose **x86 CPU** from the app menu (**View** on macOS) or Settings.
+Hover over an instruction or select assembly lines to see costs for
+that CPU.
 Lensm remembers the choice and defaults to Intel Alder Lake P-core
 (ADL-P). The [uops.info measurements](https://uops.info/table.html)
 cover different instruction forms on each processor. Changing the

@@ -31,6 +31,9 @@ type MenuItem struct {
 // anywhere else closes it.
 type Menu struct {
 	Open bool
+	// MaxHeight limits the popup in pixels. Longer menus scroll.
+	MaxHeight int
+	list      layout.List
 	// Up opens the popup above the anchor, for anchors at the bottom of
 	// the window.
 	Up bool
@@ -70,6 +73,7 @@ func (m *Menu) Update(gtx layout.Context) (int, bool) {
 	for i := range m.items {
 		if m.items[i].Clicked(gtx) {
 			m.Open = false
+			m.list.Position = layout.Position{}
 			return i, true
 		}
 	}
@@ -87,6 +91,7 @@ func (m *Menu) Layout(gtx layout.Context, th *Theme, items []MenuItem, anchor fu
 		return anchor(gtx, m.Open)
 	})
 	if !m.Open {
+		m.list.Position = layout.Position{}
 		return dims
 	}
 	for len(m.items) < len(items) {
@@ -129,11 +134,19 @@ func (m *Menu) layoutPopup(gtx layout.Context, th *Theme, items []MenuItem) layo
 	macro := op.Record(gtx.Ops)
 	op.Offset(image.Pt(pad, pad)).Add(gtx.Ops)
 	height := 0
-	for i, item := range items {
-		trans := op.Offset(image.Pt(0, height)).Push(gtx.Ops)
-		dims := m.layoutItem(gtx, th, i, item, width)
-		trans.Pop()
-		height += dims.Size.Y
+	if m.MaxHeight > 0 {
+		gtx.Constraints.Max = image.Pt(width, max(1, m.MaxHeight-2*pad))
+		m.list.Axis = layout.Vertical
+		height = m.list.Layout(gtx, len(items), func(gtx layout.Context, i int) layout.Dimensions {
+			return m.layoutItem(gtx, th, i, items[i], width)
+		}).Size.Y
+	} else {
+		for i, item := range items {
+			trans := op.Offset(image.Pt(0, height)).Push(gtx.Ops)
+			dims := m.layoutItem(gtx, th, i, item, width)
+			trans.Pop()
+			height += dims.Size.Y
+		}
 	}
 	content := macro.Stop()
 

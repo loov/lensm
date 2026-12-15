@@ -90,7 +90,7 @@ type FileUI struct {
 
 	// Window chrome.
 	AppMenu        gui.Menu
-	costMenu       bool
+	submenu        int
 	GoToButton     widget.Clickable
 	BackButton     widget.Clickable
 	ForwardButton  widget.Clickable
@@ -638,6 +638,7 @@ func (ui *FileUI) handleActions(gtx layout.Context) {
 	for ui.GoToButton.Clicked(gtx) {
 		ui.QuickOpen.Show(gtx)
 	}
+	ui.AppMenu.MaxHeight = max(1, gtx.Constraints.Max.Y-gtx.Dp(toolbarHeight+8))
 	ui.handleAppMenu(gtx)
 	ui.handleMenuBar(gtx)
 	ui.handleColumnToggles(gtx)

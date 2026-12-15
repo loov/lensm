@@ -20,22 +20,57 @@ import (
 	"loov.dev/lensm/internal/gui"
 )
 
-func TestInstructionCostMenu(t *testing.T) {
-	var choices []nativeMenuItem
+func viewChoices(t *testing.T, label string) []nativeMenuItem {
+	t.Helper()
 	for _, menu := range menuBar {
 		if menu.Title != "View" {
 			continue
 		}
 		for _, item := range menu.Items {
-			if item.Label == "Instruction Cost" {
-				choices = item.Submenu
+			if item.Label == label && item.Submenu != nil {
+				return item.Submenu()
 			}
 		}
 	}
+	t.Fatalf("no View submenu for %s", label)
+	return nil
+}
+
+func TestCPUMenu(t *testing.T) {
+	choices := viewChoices(t, "x86 CPU")
+	ui := FileUI{Settings: DefaultAppSettings(), settingsPath: filepath.Join(t.TempDir(), "settings.json"), submenu: menuCPUBase}
+	ui.Theme = gui.NewTheme(material.NewTheme(), false)
+	if len(choices) == 0 || len(choices) != len(cpuIDs()) || len(ui.appMenuItems()) != len(choices)+2 {
+		t.Fatalf("incomplete CPU menu: %d choices", len(choices))
+	}
+	ui.openSettings()
+	for i, id := range cpuIDs() {
+		ui.runMenuItem(layout.Context{}, choices[i].Tag)
+		ui.cpuPage()
+		if ui.SettingsDialog.CPU.Selected != i {
+			t.Fatalf("settings did not follow %s", id)
+		}
+		saved, err := LoadAppSettings(ui.settingsPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if saved.CPU != id || ui.Settings.CPU != id || saved.Cost != "" {
+			t.Fatalf("chose %s, got %s and saved %s", id, ui.Settings.CPU, saved.CPU)
+		}
+		for j, item := range ui.appMenuItems()[2:] {
+			if item.Label != choices[j].Label || item.Checked != (i == j) || item.Disabled {
+				t.Errorf("after %s, item %d = %+v", id, j, item)
+			}
+		}
+	}
+}
+
+func TestInstructionCostMenu(t *testing.T) {
+	choices := viewChoices(t, "Instruction Cost")
 	if len(choices) != len(codeview.Costs) {
 		t.Fatalf("View menu has %d cost options", len(choices))
 	}
-	ui := FileUI{Settings: DefaultAppSettings(), settingsPath: filepath.Join(t.TempDir(), "settings.json"), costMenu: true}
+	ui := FileUI{Settings: DefaultAppSettings(), settingsPath: filepath.Join(t.TempDir(), "settings.json"), submenu: menuCostBase}
 	ui.Settings.Cost = "latency"
 	for i, cost := range codeview.Costs {
 		ui.runMenuItem(layout.Context{}, choices[i].Tag)
@@ -56,11 +91,12 @@ func TestInstructionCostMenu(t *testing.T) {
 }
 
 // Exercise the in-window menu even on systems that use a native menu.
-func TestWindowCostMenu(t *testing.T) {
+func TestWindowSubmenus(t *testing.T) {
 	base := material.NewTheme()
 	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
 	ui := FileUI{Settings: DefaultAppSettings(), Theme: gui.NewTheme(base, false)}
 	ui.AppMenu.Open = true
+	ui.AppMenu.MaxHeight = 600
 	var router input.Router
 	draw := func() {
 		gtx := layout.Context{Source: router.Source(), Ops: new(op.Ops), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Now: time.Now(), Constraints: layout.Exact(image.Pt(800, 800))}
@@ -87,11 +123,33 @@ func TestWindowCostMenu(t *testing.T) {
 		t.Fatalf("no item %q", label)
 	}
 	draw()
+	click("x86 CPU")
+	click("‹  x86 CPU")
+	click("x86 CPU")
+	click(cpuLabel("ADL-E"))
+	if ui.AppMenu.Open || ui.Settings.CPU != "ADL-E" || ui.submenu != 0 {
+		t.Fatal("selecting a CPU did not apply and close the menu")
+	}
+	ui.AppMenu.Open = true
+	draw()
 	click("Instruction Cost")
 	click("‹  Instruction Cost")
-	if !ui.AppMenu.Open || ui.costMenu {
+	if !ui.AppMenu.Open || ui.submenu != 0 {
 		t.Fatal("back did not return to the app menu")
 	}
+	click("x86 CPU")
+	router.Queue(pointer.Event{Source: pointer.Mouse, Kind: pointer.Scroll, Position: f32.Pt(60, 120), Scroll: f32.Pt(0, 2000)})
+	draw()
+	draw()
+	last := f32.Pt(60, 20+4+600-5-10)
+	router.Queue(pointer.Event{Source: pointer.Mouse, Kind: pointer.Press, Buttons: pointer.ButtonPrimary, Position: last},
+		pointer.Event{Source: pointer.Mouse, Kind: pointer.Release, Position: last})
+	draw()
+	if ui.AppMenu.Open || ui.Settings.CPU != cpuIDs()[len(cpuIDs())-1] {
+		t.Fatalf("could not scroll to the last CPU, got %s", ui.Settings.CPU)
+	}
+	ui.AppMenu.Open = true
+	draw()
 	click("Instruction Cost")
 	click("Latency (cycles)")
 	if ui.AppMenu.Open || ui.Settings.Cost != "latency" {
@@ -102,7 +160,7 @@ func TestWindowCostMenu(t *testing.T) {
 	click("Instruction Cost")
 	router.Queue(key.Event{Name: key.NameEscape, State: key.Press})
 	draw()
-	if ui.AppMenu.Open || ui.costMenu || ui.Settings.Cost != "latency" {
+	if ui.AppMenu.Open || ui.submenu != 0 || ui.Settings.Cost != "latency" {
 		t.Fatal("Escape should dismiss the menu without changing the cost")
 	}
 }

@@ -13,7 +13,6 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget"
 
-	"loov.dev/lensm/internal/asmref"
 	"loov.dev/lensm/internal/codeview"
 	"loov.dev/lensm/internal/gui"
 	"loov.dev/lensm/internal/mcp"
@@ -201,10 +200,17 @@ var cpuNames = map[string]string{
 	"ZEN+": "AMD Zen+", "ZEN2": "AMD Zen 2", "ZEN3": "AMD Zen 3", "ZEN4": "AMD Zen 4", "ZEN5": "AMD Zen 5",
 }
 
+func cpuLabel(id string) string {
+	if name := cpuNames[id]; name != "" {
+		return name + " (" + id + ")"
+	}
+	return id
+}
+
 func (ui *FileUI) cpuPage() []layout.Widget {
 	th := ui.Theme
 	list := &ui.SettingsDialog.CPU
-	cpus := asmref.CPUs()
+	cpus := cpuIDs()
 	if list.Selected == -1 {
 		list.Selected = slices.Index(cpus, ui.Settings.CPU)
 		list.Position.First = max(0, list.Selected-3)
@@ -214,11 +220,7 @@ func (ui *FileUI) cpuPage() []layout.Widget {
 		layout.Spacer{Height: 12}.Layout,
 		func(gtx layout.Context) layout.Dimensions {
 			row := gui.NameListItem(th, list, func(i int) string {
-				id := cpus[i]
-				if name := cpuNames[id]; name != "" {
-					return name + " (" + id + ")"
-				}
-				return id
+				return cpuLabel(cpus[i])
 			})
 			dims := list.Layout(th, gtx, len(cpus), row)
 			if i := list.Selected; i >= 0 && cpus[i] != ui.Settings.CPU {
