@@ -397,6 +397,28 @@ func TestThumbMoveHelpUsesNativeOperandOrder(t *testing.T) {
 	}
 }
 
+func TestNativeSymbolCase(t *testing.T) {
+	code := &disasm.Code{Arch: "amd64", Insts: []disasm.Inst{
+		{Text: "JBE 45(PC)", NativeText: "jbe 0x40c935 <internal/runtime/cgroup.parseV1Number+0xb5>"},
+		{Text: "CALL runtime.morestack_noctxt(SB)", NativeText: "callq 0x475ca0 <runtime.morestack_noctxt>"},
+	}}
+	want := []string{
+		"JBE 0X40C935 <internal/runtime/cgroup.parseV1Number+0xb5>",
+		"CALLQ 0X475CA0 <runtime.morestack_noctxt>",
+	}
+	var hl highlightCache
+	hl.update(code, syntax.Palette{}, "")
+	for i, line := range want {
+		if got := hl.nativeText[i]; got != line {
+			t.Errorf("displayed %q, want %q", got, line)
+		}
+	}
+	sel := TextSelection{View: ViewNativeAsm, Head: 1, Active: true}
+	if got, want := sel.Text(code, noteLayout{}), strings.Join(want, "\n")+"\n"; got != want {
+		t.Errorf("copied %q, want %q", got, want)
+	}
+}
+
 func TestChangeCPUInOpenTab(t *testing.T) {
 	code := &disasm.Code{Arch: "amd64", Insts: []disasm.Inst{{Mnemonic: "ADD", NativeText: "add %rax,%rbx"}}}
 	var hl highlightCache

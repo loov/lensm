@@ -135,6 +135,15 @@ type instPerf struct {
 	ok bool
 }
 
+// The disassembler appends resolved symbols as " <name+offset>".
+// Uppercase the instruction but preserve the spelling of those symbols.
+func formatNativeAsm(line string) string {
+	if i := strings.Index(line, " <"); i >= 0 {
+		return strings.ToUpper(line[:i]) + line[i:]
+	}
+	return strings.ToUpper(line)
+}
+
 func (hl *highlightCache) update(code *disasm.Code, palette syntax.Palette, cpu string) {
 	if hl.code != code || hl.cpu != cpu {
 		hl.cpu = cpu
@@ -164,7 +173,7 @@ func (hl *highlightCache) update(code *disasm.Code, palette syntax.Palette, cpu 
 			hl.native[i] = syntax.HighlightGo(ix.NativeText, palette)
 			continue
 		}
-		hl.nativeText[i] = strings.ToUpper(ix.NativeText)
+		hl.nativeText[i] = formatNativeAsm(ix.NativeText)
 		hl.native[i] = syntax.HighlightAsm(hl.nativeText[i], "", palette)
 	}
 
