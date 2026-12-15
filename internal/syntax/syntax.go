@@ -8,6 +8,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"loov.dev/lensm/internal/disasm"
 )
 
 const (
@@ -405,21 +407,12 @@ func isAsmNumber(word string) bool {
 }
 
 func isAsmRegister(word string) bool {
-	if asmRegisterNames[word] {
+	switch word {
+	case "SB", "RSB", "PC", "TLS", "ZR", "WZR", "XZR", "CS", "DS", "ES", "FS", "GS", "SS",
+		"IP", "EIP", "RIP", "FLAGS", "EFLAGS", "RFLAGS":
 		return true
 	}
-	if len(word) >= 2 {
-		prefix := word[0]
-		if prefix == 'R' || prefix == 'X' || prefix == 'W' || prefix == 'V' || prefix == 'Q' || prefix == 'D' || prefix == 'S' || prefix == 'B' {
-			for _, r := range word[1:] {
-				if r < '0' || r > '9' {
-					return false
-				}
-			}
-			return true
-		}
-	}
-	return false
+	return disasm.RegisterName("amd64", word) != "" || disasm.RegisterName("arm64", word) != ""
 }
 
 func isAsmPunctuation(r rune) bool {
@@ -470,18 +463,6 @@ var goBuiltinNames = map[string]bool{
 	"println": true, "real": true, "recover": true, "rune": true,
 	"string": true, "true": true, "uint": true, "uint8": true,
 	"uint16": true, "uint32": true, "uint64": true, "uintptr": true,
-}
-
-var asmRegisterNames = map[string]bool{
-	"AH": true, "AL": true, "AX": true, "BH": true, "BL": true, "BP": true,
-	"BX": true, "CH": true, "CL": true, "CS": true, "CX": true, "DH": true,
-	"DI": true, "DL": true, "DS": true, "DX": true, "ES": true, "FLAGS": true,
-	"FP": true, "FS": true, "GS": true, "IP": true, "LR": true, "PC": true,
-	"SB": true, "SI": true, "SP": true, "TLS": true, "ZR": true,
-	"EAX": true, "EBP": true, "EBX": true, "ECX": true, "EDI": true,
-	"EDX": true, "EFLAGS": true, "EIP": true, "ESI": true, "ESP": true,
-	"RAX": true, "RBP": true, "RBX": true, "RCX": true, "RDI": true,
-	"RDX": true, "RIP": true, "RSB": true, "RSI": true, "RSP": true,
 }
 
 type Span struct {

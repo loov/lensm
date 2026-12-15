@@ -13,8 +13,13 @@ func RegisterName(arch, token string) string {
 		switch token {
 		case "RSP", "SP", "WSP":
 			return "SP"
+		case "FP":
+			return "X29"
 		case "LR":
 			return "X30"
+		}
+		if strings.HasPrefix(token, "V") {
+			token, _, _ = strings.Cut(token, ".")
 		}
 		if len(token) < 2 || strings.Trim(token[1:], "0123456789") != "" {
 			return ""
@@ -38,7 +43,7 @@ func RegisterName(arch, token string) string {
 // where Go and the decoder use X0.
 var x86Names = func() map[string]string {
 	names := make(map[string]string)
-	for r := x86.AL; r <= x86.Z31; r++ {
+	for r := x86.AL; r <= x86.K7; r++ {
 		name, bits := x86Reg(r, 64)
 		if bits == 0 {
 			continue

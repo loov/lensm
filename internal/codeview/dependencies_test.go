@@ -1,14 +1,21 @@
 package codeview
 
 import (
+	"encoding/hex"
 	"image"
 	"testing"
 
 	"gioui.org/f32"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/text"
+	"gioui.org/unit"
+	"gioui.org/widget/material"
+	x86 "golang.org/x/arch/x86/x86asm"
 
 	"loov.dev/lensm/internal/disasm"
+	"loov.dev/lensm/internal/gui"
+	"loov.dev/lensm/internal/syntax"
 )
 
 func TestDependenciesFollowHover(t *testing.T) {
@@ -80,5 +87,46 @@ func TestDependencyAnchors(t *testing.T) {
 				t.Errorf("flags missed mnemonic: %+v", e)
 			}
 		})
+	}
+}
+
+func TestDecodedDependencyAnchors(t *testing.T) {
+	th := material.NewTheme()
+	th.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	for _, seq := range [][2]string{{"4889d8", "0fb6c8"}, {"0f1000", "0f57c1"}, {"c5fc1000", "c5fc58c1"}, {"62f1fe486f00", "62f17c4858c1"}} {
+		code := &disasm.Code{Arch: "amd64"}
+		for _, inst := range seq {
+			b, err := hex.DecodeString(inst)
+			if err != nil {
+				t.Fatal(err)
+			}
+			in, err := x86.Decode(b, 64)
+			if err != nil {
+				t.Fatal(err)
+			}
+			code.Insts = append(code.Insts, disasm.Inst{Text: x86.GoSyntax(in, 0, nil), NativeText: x86.GNUSyntax(in, 0, nil), Effects: disasm.DecodeEffects("amd64", b)})
+		}
+		ui := Style{UI: &UI{Code: code}, ShowDependencies: true}
+		ui.hl.update(code, syntax.PaletteFor("xcode", syntax.Colors{}))
+		for _, view := range []View{ViewGoAsm, ViewNativeAsm} {
+			ui.keyboardRow = true
+			ui.SelectedView = view
+			trace := ui.dependencies(codeColumns{}, codeHover{asmIndex: 1}, 0, 2)
+			if len(trace.edges) != 1 {
+				t.Fatalf("%v: missing edge %v", seq, trace)
+			}
+			for i := range code.Insts {
+				spans := ui.hl.asm[i]
+				if view == ViewNativeAsm {
+					spans = ui.hl.native[i]
+				}
+				line := sourceLine{Width: 900, TopLeft: image.Pt(0, 20*i), TextHeight: 13, Spans: spans, onSpan: trace.capture("amd64", view, i)}
+				line.Layout(th, layout.Context{Ops: new(op.Ops), Metric: unit.Metric{PxPerSp: 1, PxPerDp: 1}})
+			}
+			e := trace.edges[0]
+			if e.writer.Min.X == 0 || e.reader.Min.X == 0 {
+				t.Errorf("%v view %v: arrow attached to mnemonic: %+v", seq, view, e)
+			}
+		}
 	}
 }

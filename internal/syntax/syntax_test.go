@@ -48,6 +48,14 @@ func TestHighlightNativeAsmLine(t *testing.T) {
 	assertSpanColor(t, spans, "%RAX", palette.Register)
 }
 
+func TestAsmRegisterAliases(t *testing.T) {
+	palette := testSyntaxPalette()
+	for _, reg := range strings.Fields("AL AH AX %r9d X3 Y7 Z31 %xmm1 %ymm2 %zmm31 %k1 K7 F2 Q3 V5.4S V6.B16") {
+		spans := HighlightAsm("MOV "+reg, "", palette)
+		assertSpanColor(t, spans, reg, palette.Register)
+	}
+}
+
 func testSyntaxPalette() Palette {
 	return Palette{
 		Plain:      testColor(1),
