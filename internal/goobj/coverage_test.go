@@ -1,0 +1,205 @@
+package goobj_test
+
+import (
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/google/pprof/profile"
+
+	"loov.dev/lensm/internal/analysis"
+	"loov.dev/lensm/internal/asmhelp"
+	"loov.dev/lensm/internal/disasm"
+	"loov.dev/lensm/internal/goobj"
+)
+
+// The compiler changes the instruction mix. Compare shares, and keep
+// individual operand and alias regressions in the decoder tests.
+func TestInstructionCoverage(t *testing.T) {
+	arches := strings.Fields(os.Getenv("LENSM_COVERAGE"))
+	if len(arches) == 0 {
+		t.Skip("run make coverage to build the fixtures")
+	}
+	for _, arch := range arches {
+		t.Run(arch, func(t *testing.T) {
+			file, err := goobj.Load("../../tmp/testprog_" + arch + ".exe")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer file.Close()
+			index := file.Index()
+			if index == nil {
+				t.Fatal("no index")
+			}
+			entries := map[uint64]bool{}
+			bodies := map[disasm.FuncRef]disasm.Func{}
+			for _, fn := range file.Funcs() {
+				bodies[disasm.Ref(fn)] = fn
+				entries[disasm.Ref(fn).Entry] = true
+			}
+			var rows, goHelp, nativeHelp, complete, links, forms, latencies, targets int
+			for _, fn := range file.Funcs() {
+				code, err := fn.Load(disasm.Options{})
+				if err != nil {
+					t.Fatalf("%s: %v", fn.Name(), err)
+				}
+				if code.Arch != arch {
+					t.Fatalf("fixture is %s", code.Arch)
+				}
+				f := analysis.New(code)
+				costs := f.Costs("ADL-P")
+				inputs := f.Dependencies()
+				for i, ix := range code.Insts {
+					if ix.Text == "" {
+						continue
+					}
+					rows++
+					for _, native := range []bool{false, true} {
+						h, ok := asmhelp.ForDecoded("ADL-P", arch, ix, native)
+						if ok && h.Description != "" && h.Note == "" {
+							if native {
+								nativeHelp++
+							} else {
+								goHelp++
+							}
+						}
+					}
+					if e := ix.Effects; e != nil {
+						if e.Partial == "" {
+							complete++
+						}
+						if ix.Marks&disasm.MarkSpill != 0 && !e.Store || ix.Marks&disasm.MarkReload != 0 && !e.Load {
+							t.Fatalf("%s: inconsistent stack access %s", fn.Name(), ix.Text)
+						}
+					}
+					links += len(inputs[i])
+					if m := costs[i]; m.Known {
+						forms++
+						if m.HasLatency {
+							latencies++
+						}
+					}
+					if ix.RefOffset != 0 {
+						to := i + ix.RefOffset
+						if to < 0 || to >= len(code.Insts) || code.Insts[to].Text == "" || code.Insts[to].PC != ix.RefPC {
+							t.Fatalf("%s: bad jump %s", fn.Name(), ix.Text)
+						}
+					}
+					if ix.Call == "" {
+						continue
+					}
+					ref := ix.CallTarget()
+					if !entries[ref.Entry] {
+						continue
+					} // References can also name data.
+					if e := ix.Effects; e != nil && (e.Flow == disasm.FlowCall || e.Flow == disasm.FlowJump) && ref != disasm.Ref(fn) && !slices.Contains(index.Callers[ref], disasm.Ref(fn)) {
+						t.Fatalf("%s: missing caller for %s", fn.Name(), ix.Text)
+					}
+					targets++
+					if disasm.Ref(disasm.Resolve(file, ref)) != ref {
+						t.Fatalf("%s: wrong target for %s", fn.Name(), ix.Text)
+					}
+				}
+			}
+			if rows == 0 || targets == 0 {
+				t.Fatal("empty fixture or no resolved calls")
+			}
+			for target, callers := range index.Callers {
+				for _, caller := range callers {
+					if bodies[caller] == nil || caller == target {
+						t.Fatalf("invalid call %v -> %v", caller, target)
+					}
+				}
+			}
+			t.Logf("%d rows, %d targets", rows, targets)
+			type floors struct{ help, effects, links, forms, latency float64 }
+			min, ok := map[string]floors{
+				"amd64":   {99.8, 99, 40, 99, 62},
+				"386":     {99.8, 99, 55, 99, 72},
+				"arm64":   {99, 98.5, 39, 0, 0},
+				"arm":     {help: 95},
+				"riscv64": {help: 99.9},
+			}[arch]
+			if !ok {
+				t.Fatalf("no coverage expectations for %s", arch)
+			}
+			check := func(name string, n int, floor float64) {
+				if floor == 0 {
+					return
+				}
+				rate := 100 * float64(n) / float64(rows)
+				t.Logf("%-14s %7d %7.2f per 100 rows", name, n, rate)
+				if rate < floor {
+					t.Errorf("%s %.2f below %.2f per 100 rows", name, rate, floor)
+				}
+			}
+			check("Go help", goHelp, min.help)
+			check("native help", nativeHelp, min.help)
+			check("full effects", complete, min.effects)
+			check("links", links, min.links)
+			check("ADL-P forms", forms, min.forms)
+			check("latencies", latencies, min.latency)
+			if arch == "amd64" {
+				checkAttribution(t, file)
+			}
+		})
+	}
+}
+
+// A fixed profile keeps sampling noise and host addresses out of CI.
+func checkAttribution(t *testing.T, file *goobj.File) {
+	t.Helper()
+	fn := disasm.FindFunc(file, "main.dot")
+	if fn == nil {
+		t.Fatal("main.dot missing")
+	}
+	code, err := fn.Load(disasm.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ix disasm.Inst
+	for _, row := range code.Insts {
+		if row.Size > 1 && row.File != "" && row.Line > 0 {
+			ix = row
+			break
+		}
+	}
+	if ix.Size == 0 {
+		t.Fatal("missing multi-byte instruction with source")
+	}
+	symbol := &profile.Function{ID: 1, Name: fn.Name()}
+	location := func(id, pc uint64) *profile.Location {
+		return &profile.Location{ID: id, Address: pc, Line: []profile.Line{{Function: symbol, Line: int64(ix.Line)}}}
+	}
+	leaf, caller := location(1, ix.PC+uint64(ix.Size)-1), location(2, ix.PC)
+	p := profile.Profile{SampleType: []*profile.ValueType{{Type: "samples", Unit: "count"}}, Function: []*profile.Function{symbol}, Location: []*profile.Location{leaf, caller},
+		Sample: []*profile.Sample{{Location: []*profile.Location{leaf, caller}, Value: []int64{7}}, {Location: []*profile.Location{caller}, Value: []int64{3}}}}
+	path := filepath.Join(t.TempDir(), "sample.pprof")
+	out, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Write(out); err != nil {
+		t.Fatal(err)
+	}
+	if err := out.Close(); err != nil {
+		t.Fatal(err)
+	}
+	prof, flat, err := analysis.LoadProfile(file.Funcs(), path, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := analysis.New(code).Samples(prof)
+	var funcs, rows int64
+	for _, v := range flat {
+		funcs += v
+	}
+	for _, v := range s.Flat {
+		rows += v
+	}
+	if line := s.Line(ix.File, ix.Line); prof.Total != 10 || funcs != 10 || rows != 10 || line != 10 {
+		t.Fatalf("profile %d, functions %d, instructions %d, line %d", prof.Total, funcs, rows, line)
+	}
+}

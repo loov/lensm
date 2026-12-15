@@ -20,6 +20,7 @@ help:
 	@echo 'make run/<board>          Open a TinyGo board sample ($(boards))'
 	@echo 'make fixtures             Build all Linux and Go WASI samples without opening Lensm'
 	@echo 'make profile              Record the profile without opening Lensm'
+	@echo 'make coverage             Check instruction coverage on the Linux samples'
 	@echo 'make test                 Run the full Go test suite'
 	@echo 'Options: ARGS="-filter dot"  BENCH=BenchmarkDot  BENCHTIME=2s'
 
@@ -32,6 +33,10 @@ run/watch:
 
 test:
 	go test ./...
+
+.PHONY: coverage
+coverage: $(addprefix build/,$(arches))
+	LENSM_COVERAGE="$(arches)" go test -count=1 -v -run 'TestInstructionCoverage|TestDecodedHelpInBothSyntaxes' ./internal/goobj ./internal/asmhelp
 
 tmp:
 	mkdir -p $@
