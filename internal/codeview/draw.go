@@ -119,7 +119,7 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 	var tip markTip
 	defer func() { ui.layoutMarkTip(gtx, c, tip) }()
 
-	profile, _ := ui.profileRows()
+	profile := ui.Analysis().Samples(ui.Profile)
 	asmClip := clip.Rect{
 		Min: image.Pt(0, 0),
 		Max: image.Pt(int(gutter.Min), gtx.Constraints.Max.Y),
@@ -224,7 +224,7 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 	third := float32(lineHeight) / 3
 	var loops loopLines
 	showLoops := ui.LoopInfo != nil && disasm.SupportsEffects(ui.Arch)
-	labels := showLoops && c.profile.Width() > 0 && ui.ProfileTotal > 0
+	labels := showLoops && c.profile.Width() > 0 && ui.Profile.Total > 0
 	canHover := showLoops && !ui.selecting && !ui.keyboardRow && !hover.inAsm &&
 		(ui.CommentEditor == nil || !gtx.Focused(&ui.CommentEditor.Editor))
 	// arrive draws the arrow into the target row, at y, from column x.
@@ -424,7 +424,7 @@ func (ui Style) layoutSource(gtx layout.Context, c codeColumns, hover codeHover,
 	}
 	sourceClip.Pop()
 	if c.sourceProfile.Width() > 0 {
-		rows, _ := ui.profileRows()
+		rows := ui.Analysis().Samples(ui.Profile)
 		ui.layoutSourceHeat(gtx, c, rows)
 	}
 	if flow != nil {

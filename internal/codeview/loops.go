@@ -87,7 +87,7 @@ func (ui Style) layoutLoopLabels(gtx layout.Context, c codeColumns, loops loopLi
 	gtx.Constraints = layout.Constraints{Max: image.Pt(c.lineHeight*8, c.lineHeight)}
 	for _, line := range loops.labels {
 		gap := line.gap(loops.ends)
-		label := ui.Theme.Label(ProfilePercent(line.flat, ui.ProfileTotal), 0.8)
+		label := ui.Theme.Label(ProfilePercent(line.flat, ui.Profile.Total), 0.8)
 		label.Color = ui.Theme.Colors.Accent
 		macro := op.Record(gtx.Ops)
 		size := label.Layout(gtx).Size

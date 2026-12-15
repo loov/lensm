@@ -1,6 +1,8 @@
 package codeview
 
 import (
+	"loov.dev/lensm/internal/pprof"
+
 	"image"
 	"testing"
 
@@ -19,7 +21,7 @@ func TestCostColumn(t *testing.T) {
 	}}
 	state := &UI{Code: code}
 	state.hl.perf = []instPerf{{asmhelp.Perf{Arch: "SKL", Latency: 4, TP: 0.5, Uops: 2}, true}, {}, {}}
-	ui := Style{UI: state, ShowNative: true, Profile: map[uint64]int64{10: 5}, ProfileTotal: 5, TextHeight: 12}
+	ui := Style{UI: state, ShowNative: true, Profile: &pprof.Profile{Flat: map[uint64]int64{10: 5}, Total: 5}, TextHeight: 12}
 	gtx := layout.Context{Metric: unit.Metric{PxPerSp: 1, PxPerDp: 1}, Constraints: layout.Exact(image.Pt(1000, 700))}
 	for cost, want := range map[string]float64{"": 0, "latency": 4, "throughput": 0.5, "uops": 2, "size": 3, "memory": 1} {
 		ui.Cost = cost

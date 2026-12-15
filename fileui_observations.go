@@ -1,6 +1,8 @@
 package main
 
 import (
+	"loov.dev/lensm/internal/analysis"
+
 	"cmp"
 	"fmt"
 	"path/filepath"
@@ -41,11 +43,13 @@ func (o observation) weight() int64 { return max(o.flat, o.below) }
 
 // update only examines the open function. A new tab, profile or reference
 // processor invalidates both the ranking and the old list's click targets.
-func (p *observationPanel) update(code *disasm.Code, profile *pprof.Profile, cpu string, filter performanceFilter) {
+func (p *observationPanel) update(fn *analysis.Function, profile *pprof.Profile, cpu string, filter performanceFilter) {
+	code := fn.Code()
 	if p.code == code && p.profile == profile && p.cpu == cpu && p.filter == filter {
 		return
 	}
 	*p = observationPanel{code: code, profile: profile, cpu: cpu, filter: filter}
+	samples := fn.Samples(profile)
 	for i, ix := range code.Insts {
 		marked := ix.Marks != 0
 		ix.Marks &^= filter.hidden
@@ -54,10 +58,7 @@ func (p *observationPanel) update(code *disasm.Code, profile *pprof.Profile, cpu
 		}
 		o := observation{row: i}
 		if profile != nil {
-			o.flat = profile.Flat[ix.PC]
-			if ix.Size > 0 {
-				o.below = pprof.Sum(profile.Calls, ix.PC, ix.PC+uint64(ix.Size))
-			}
+			o.flat, o.below = samples.Flat[i], samples.Below[i]
 		}
 		o.title, o.check = investigation(ix, cpu, code.Arch)
 		if o.title == "" {
@@ -164,7 +165,7 @@ func (ui *FileUI) layoutObservations(gtx layout.Context) layout.Dimensions {
 	}
 	p := &ui.observations
 	filter := performanceFilter{hidden: ui.Settings.HiddenMarks, markedOnly: ui.markedOnly.Value}
-	p.update(code.Code, ui.Profile, ui.Settings.CPU, filter)
+	p.update(code.Analysis(), ui.Profile, ui.Settings.CPU, filter)
 	if len(p.rows) == 0 {
 		if filter != (performanceFilter{}) {
 			return gui.PanelNote(th, "No matching instructions. Check the filters.")(gtx)

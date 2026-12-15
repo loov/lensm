@@ -1,6 +1,8 @@
 package codeview
 
 import (
+	"loov.dev/lensm/internal/analysis"
+
 	"time"
 
 	"image"
@@ -27,6 +29,7 @@ import (
 
 type UI struct {
 	*disasm.Code
+	analysis *analysis.Function
 
 	asm scrollRegion
 	src scrollRegion
@@ -386,19 +389,13 @@ type Style struct {
 	// and assembly.
 	HoverLinksOnly bool
 	TextHeight     unit.Sp
-	// Profile, when set, weighs each instruction by the samples at its
-	// PC, shown as a share of ProfileTotal.
-	Profile      map[uint64]int64
-	ProfileTotal int64
+	Profile        *pprof.Profile
 	// LoopInfo returns the flat samples for a backward jump and, on
 	// hover, a description of its loop. Non-loop jumps return zero and "".
 	LoopInfo func(header, branch int, hovered bool) (int64, string)
 	// SidebarWidth is the space in pixels to the left of the code view
 	// that a loop tooltip can cover.
 	SidebarWidth int
-	// ProfileCalls are the samples passing through each call, sorted
-	// by the address inside the call that the stacks hold.
-	ProfileCalls []pprof.Sample
 }
 
 func (ui Style) Layout(gtx layout.Context) layout.Dimensions {

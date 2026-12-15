@@ -938,9 +938,7 @@ func (ui *FileUI) layoutMain(gtx layout.Context, colors gui.UIColors) layout.Dim
 							SyncScroll:       ui.SyncScroll.Value,
 							Marks:            marks,
 							TextHeight:       ui.Theme.TextSize,
-							Profile:          profileFlat(ui.Profile),
-							ProfileTotal:     profileTotal(ui.Profile),
-							ProfileCalls:     profileCalls(ui.Profile),
+							Profile:          ui.Profile,
 							LoopInfo:         ui.loopInfo,
 							SidebarWidth:     sidebarWidth,
 						}.Layout(gtx)

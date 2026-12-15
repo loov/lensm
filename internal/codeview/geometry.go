@@ -92,7 +92,7 @@ func (ui Style) columns(gtx layout.Context) codeColumns {
 	lineHeight := codeLineHeightPx(gtx, ui.TextHeight)
 	pad := lineHeight
 	jumpStep := lineHeight / 2
-	showProfile := ui.profileShown()
+	showProfile := ui.Analysis().Samples(ui.Profile).Any()
 	if showProfile && ui.LoopInfo != nil && disasm.SupportsEffects(ui.Arch) {
 		// Leave room between adjacent lines for vertical percentages.
 		jumpStep = lineHeight * 3 / 4
