@@ -172,6 +172,9 @@ func armEffects(in arm.Inst) *Effects {
 			index, _ := armRegister(v.Index)
 			e.access(index, true, false)
 			e.Address = &Address{Base: armBase(v.Base), Index: index}
+			if !v.ShiftMustBeZero {
+				e.Address.Scale = 1 << v.Amount
+			}
 		case arm.Cond:
 			a.Kind = OperandCondition
 		case arm.PCRel:

@@ -56,3 +56,18 @@ func TestCostColumn(t *testing.T) {
 		t.Fatal("lane shown without assembly")
 	}
 }
+
+func TestARM64Costs(t *testing.T) {
+	ix := disasm.Inst{Text: "MOVD 8(RSP), R0", NativeText: "ldr x0, [sp,#8]", Mnemonic: "LDR", Size: 4, Effects: disasm.DecodeEffects("arm64", []byte{0xe0, 7, 0x40, 0xf9})}
+	ui := Style{UI: &UI{Code: &disasm.Code{Arch: "arm64", Insts: []disasm.Inst{ix}}}, ShowNative: true, Cost: "latency"}
+	m := ui.Analysis().Costs(ui.CPU)[0]
+	if !m.Known || perfLine(m.Perf) != "LDR (64-bit offset) · 1 uop · lat ≤4 · tp 0.333 (Apple M1 Firestorm)" {
+		t.Errorf("tooltip = %s", perfLine(m.Perf))
+	}
+	for _, d := range inspectedRow(ui, 0, ViewNativeAsm).details(ui.CPU) {
+		if d.label == "Apple M1 Firestorm" {
+			return
+		}
+	}
+	t.Error("missing processor in inspector")
+}

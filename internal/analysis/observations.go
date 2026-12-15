@@ -87,7 +87,11 @@ func investigation(ix disasm.Inst, m Measurement) (title, check string) {
 		return "Indirect call", "Check which targets appear in the profile and whether the compiler can resolve the call."
 	}
 	if m.Known && m.Latency >= 8 {
-		return fmt.Sprintf("%s · %d cycles", ix.Mnemonic, m.Latency), "Reference latency on " + m.Arch + ". Check which later instructions wait for the result."
+		bound := ""
+		if m.Upper {
+			bound = "≤"
+		}
+		return fmt.Sprintf("%s · %s%d cycles", ix.Mnemonic, bound, m.Latency), "Reference latency on " + m.Arch + ". Check which later instructions wait for the result."
 	}
 	if ix.Operation() == disasm.OpDivide {
 		return "Division", "Check whether the divisor changes inside the loop and whether later work needs the quotient."

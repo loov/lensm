@@ -58,3 +58,15 @@ decoders know but the table is missing — a coverage hint, not an error.
 `data/download.sh` fetches both dumps (URLs/version pinned to match
 `golang.org/x/arch/arm64/instgen/xmlspec`). They are large and gitignored;
 record the release version you used so regeneration stays reproducible.
+
+## ARM64 instruction costs
+
+The M1 costs in internal/cpucost/firestorm.go summarize Dougall Johnson's
+[integer](https://dougallj.github.io/applecpu/firestorm-int.html) and
+[SIMD and floating-point](https://dougallj.github.io/applecpu/firestorm-simd.html)
+measurements for the Apple M1 Firestorm performance core. Similar forms
+with the same timings share an entry. Rates are rounded reciprocal
+throughput in cycles per instruction. For loads and variable-latency
+operations the latency shown is a measured upper bound for the tested
+inputs, not a limit on the cost of a cache miss. Missing measurements
+stay blank. No execution ports are inferred.

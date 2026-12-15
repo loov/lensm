@@ -310,9 +310,13 @@ func (sel inspected) details(cpu string) []detail {
 			lines = append(lines, "Latency "+latencyLabel(p.Perf)+" cycles")
 		}
 		if !p.NoTP {
-			lines = append(lines, fmt.Sprintf("Reciprocal throughput\n%g cycles/instruction", p.TP))
+			lines = append(lines, fmt.Sprintf("Reciprocal throughput\n%.3g cycles/instruction", p.TP))
 		}
-		add("uops.info · "+p.Arch, strings.Join(lines, "\n"), false)
+		source := "uops.info · " + p.Arch
+		if sel.Arch == "arm64" {
+			source = p.Arch
+		}
+		add(source, strings.Join(lines, "\n"), false)
 		add("Reading the cost", costExplanation(ix, p), false)
 		add("Execution ports", p.Ports, true)
 	}
@@ -366,7 +370,7 @@ func costExplanation(ix *disasm.Inst, p analysis.Measurement) string {
 		lines = append(lines, "This form adds no measured delay to the dependency chain. It still uses front-end capacity.")
 	}
 	if !p.NoTP && p.TP > 0 && float64(p.Latency) > p.TP {
-		lines = append(lines, fmt.Sprintf("Independent copies can overlap, averaging %g cycles each. A dependent chain has to wait for each result.", p.TP))
+		lines = append(lines, fmt.Sprintf("Independent copies can overlap, averaging %.3g cycles each. A dependent chain has to wait for each result.", p.TP))
 	}
 	return strings.Join(lines, " ")
 }

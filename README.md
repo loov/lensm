@@ -203,6 +203,10 @@ Lensm remembers the choice and defaults to Intel Alder Lake P-core
 cover different instruction forms on each processor. Changing the
 reference CPU leaves profile samples unchanged.
 
+For ARM64, Lensm uses [Apple M1 Firestorm measurements](https://dougallj.github.io/applecpu/firestorm.html)
+for matching instruction forms. These are estimates for the performance
+core. Memory timings assume hot data. They exclude cache misses.
+
 Choose **Instruction Cost** from the app menu (the **View** menu on
 macOS) or from Settings → Code view. The column works with or without
 a profile. Choose latency in cycles, reciprocal throughput in cycles
@@ -254,7 +258,7 @@ instruction clears.
 X86 vector registers use the full ZMM width to show the parts a
 narrower instruction leaves untouched.
 
-The selected x86 CPU supplies reference measurements where
+The selected CPU supplies reference measurements where
 available.
 
 ### Compiler idioms
@@ -340,7 +344,7 @@ Clear **Pin** to resume following the pointer.
 
 Click the light bulb in the sidebar for the open function's spills,
 bounds checks, allocations, indirect calls and other candidates. The
-panel flags x86 instructions with a reference latency of at least eight
+panel flags instructions with a reference latency of at least eight
 cycles. Use this threshold to find instructions worth measuring.
 
 Performance and Inspect also flag self-copies, matching stack stores

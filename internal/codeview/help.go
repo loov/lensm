@@ -238,19 +238,19 @@ func uopsLabel(n int) string {
 // Adding instruction timings cannot predict a block's runtime. Report
 // the encoded size, measured micro-ops and coverage instead.
 func selectionSummary(stats analysis.Selection) string {
-	instructions, measured, uops, size, sized, cpu := stats.Instructions, stats.Measured, stats.Uops, stats.Bytes, stats.Sized, stats.CPU
-	if instructions == 0 || measured == 0 && sized != instructions {
+	instructions, measured := stats.Instructions, stats.Measured
+	if instructions == 0 || measured == 0 && stats.Sized != instructions {
 		return ""
 	}
 	text := "1 instruction"
 	if instructions > 1 {
 		text = fmt.Sprintf("%d instructions", instructions)
 	}
-	if sized == instructions {
-		text += fmt.Sprintf(" · %d B", size)
+	if stats.Sized == instructions {
+		text += fmt.Sprintf(" · %d B", stats.Bytes)
 	}
 	if measured > 0 {
-		text += fmt.Sprintf(" · %s (%s", uopsLabel(uops), cpu)
+		text += fmt.Sprintf(" · %s (%s", uopsLabel(stats.Uops), stats.CPU)
 		if measured < instructions {
 			text += fmt.Sprintf(", %d/%d measured", measured, instructions)
 		}

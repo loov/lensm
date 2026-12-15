@@ -12,6 +12,7 @@ import (
 
 	"loov.dev/lensm/internal/analysis"
 	"loov.dev/lensm/internal/asmhelp"
+	"loov.dev/lensm/internal/cpucost"
 	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/goobj"
 )
@@ -49,7 +50,13 @@ func TestInstructionCoverage(t *testing.T) {
 				vector = regexp.MustCompile(`(?i)[ {,][vq][0-9]+\b`)
 			}
 			var vectors, diagrams int
-			var rows, goHelp, nativeHelp, complete, links, forms, latencies, targets int
+			cpu := "ADL-P"
+			if arch == "arm64" {
+				cpu = cpucost.Firestorm
+			}
+			var rows, goHelp, nativeHelp int
+			var complete, links, targets int
+			var forms, latencies int
 			for pos, fn := range file.Funcs() {
 				code, err := fn.Load(disasm.Options{})
 				if err != nil {
@@ -62,7 +69,7 @@ func TestInstructionCoverage(t *testing.T) {
 				// against the complete decoder used for the listing.
 				var marks [len(disasm.Marks)]int
 				f := analysis.New(code)
-				costs := f.Costs("ADL-P")
+				costs := f.Costs(cpu)
 				inputs := f.Dependencies()
 				for i, ix := range code.Insts {
 					if ix.Text == "" {
@@ -82,7 +89,7 @@ func TestInstructionCoverage(t *testing.T) {
 						}
 					}
 					for _, native := range []bool{false, true} {
-						h, ok := asmhelp.ForDecoded("ADL-P", arch, ix, native)
+						h, ok := asmhelp.ForDecoded(cpu, arch, ix, native)
 						if ok && h.Description != "" && h.Note == "" {
 							if native {
 								nativeHelp++
@@ -152,7 +159,7 @@ func TestInstructionCoverage(t *testing.T) {
 			min, ok := map[string]floors{
 				"amd64":   {99.8, 99, 40, 99, 62},
 				"386":     {99.8, 99, 55, 99, 72},
-				"arm64":   {99, 98.5, 39, 0, 0},
+				"arm64":   {99, 98.5, 39, 65, 36},
 				"arm":     {help: 95},
 				"riscv64": {help: 99.9},
 			}[arch]
@@ -173,7 +180,7 @@ func TestInstructionCoverage(t *testing.T) {
 			check("native help", nativeHelp, min.help)
 			check("full effects", complete, min.effects)
 			check("links", links, min.links)
-			check("ADL-P forms", forms, min.forms)
+			check(cpu+" forms", forms, min.forms)
 			check("latencies", latencies, min.latency)
 			if arch == "amd64" {
 				checkAttribution(t, file)

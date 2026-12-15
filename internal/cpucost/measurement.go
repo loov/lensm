@@ -10,18 +10,21 @@ import (
 	"loov.dev/lensm/internal/disasm"
 )
 
-// Perf is the uops.info measurement for one instruction on the reference
+// Perf is the measurement for one instruction on the reference
 // microarchitecture, matched to the instruction's actual operand form
 // (register vs memory forms of the same mnemonic differ several-fold).
 type Perf struct {
-	inputs                          *asmref.ArchPerf
-	Arch                            string // microarchitecture the numbers were measured on
-	Form                            string // matched operand form, e.g. "ADD (R64, I8)"
-	Uops                            int    // fused-domain micro-ops
-	Latency                         int    // worst applicable dependency-chain cycles
-	HasLatency, Upper, NoTP, NoUops bool
-	TP                              float64 // reciprocal throughput, cycles per instruction
-	Ports                           string  // execution-port usage in uops.info notation
+	inputs     *asmref.ArchPerf
+	Arch       string // microarchitecture the numbers were measured on
+	Form       string // matched operand form, e.g. "ADD (R64, I8)"
+	Uops       int    // fused-domain micro-ops
+	Latency    int    // worst applicable dependency-chain cycles
+	HasLatency bool
+	Upper      bool
+	NoTP       bool
+	NoUops     bool
+	TP         float64 // reciprocal throughput, cycles per instruction
+	Ports      string  // execution-port usage in uops.info notation
 }
 
 // SerialCycles is the instruction's contribution to a serial dependency
@@ -73,6 +76,9 @@ func PerfForCPU(cpu, arch, canonical, nativeText string) (Perf, bool) {
 // Measure uses the same decoded operands as the inspector. Fall back to
 // GNU syntax for instructions whose effects we don't model yet.
 func Measure(cpu, arch string, ix disasm.Inst) (Perf, bool) {
+	if arch == "arm64" {
+		return firestorm(ix)
+	}
 	if !asmref.IsX86(arch) || ix.Effects == nil {
 		return PerfForCPU(cpu, arch, ix.Mnemonic, ix.NativeText)
 	}
