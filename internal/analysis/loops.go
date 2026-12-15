@@ -76,7 +76,7 @@ func Loops(insts []disasm.Inst) []disasm.LineRange {
 			if seen[last] != generation {
 				continue
 			}
-			span := disasm.LineRange{i, end}
+			span := disasm.LineRange{From: i, To: end}
 			spans = append(spans, span)
 			nested = append(nested[:n], span)
 			break
