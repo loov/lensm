@@ -224,6 +224,11 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 	third := float32(lineHeight) / 3
 	var loops loopLines
 	showLoops := ui.LoopInfo != nil && disasm.SupportsEffects(ui.Arch)
+	var header int
+	var limiting []int
+	if showLoops {
+		header, limiting = ui.selectedLoop()
+	}
 	labels := showLoops && c.profile.Width() > 0 && ui.Profile.Total > 0
 	canHover := showLoops && !ui.selecting && !ui.keyboardRow && !hover.inAsm &&
 		(ui.CommentEditor == nil || !gtx.Focused(&ui.CommentEditor.Editor))
@@ -267,13 +272,14 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 			line := loopLine{top: arriveAt, bottom: leave}
 			hit := canHover && line.hit(hover.position, c, jumpRow.far)
 			if hit || labels && !jumpRow.far {
-				flat, text := ui.LoopInfo(target, i, hit)
-				if text != "" {
-					loops.tip = line.tooltip(hover.position.Y, text)
+				info := ui.LoopInfo(target, i, hit)
+				if info.Tip != "" {
+					header, limiting = target, info.LimitingRows
+					loops.tip = line.tooltip(hover.position.Y, info.Tip)
 					hovered = true
 				}
-				if labels && !jumpRow.far && flat > 0 {
-					loops.add(target, line, flat)
+				if labels && !jumpRow.far && info.Flat > 0 {
+					loops.add(target, line, info.Flat)
 				}
 			}
 		}
@@ -326,6 +332,7 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 			})
 		}
 	}
+	ui.layoutLoopLimits(gtx, c, header, limiting, first, last)
 	ui.layoutLoopLabels(gtx, c, loops)
 	trace.draw(gtx, c, ui.Theme.Colors.Dependencies)
 	asmClip.Pop()

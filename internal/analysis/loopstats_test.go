@@ -54,7 +54,7 @@ func TestLoopThroughput(t *testing.T) {
 	}
 	rows = append(rows, disasm.Inst{})
 	got := inspectLoop(rows, costs).Throughput
-	if got.Cycles() != 4 || got.Register != disasm.RAX || got.Pressure != 1.5 || got.Issue != 1.5 || got.Incomplete {
+	if got.Cycles() != 4 || got.Register != disasm.RAX || got.Pressure != 1.5 || got.Issue != 1.5 || got.Incomplete || !slices.Equal(got.LimitingRows, []int{0, 1}) {
 		t.Fatal(got)
 	}
 	costs[0].Known = false
@@ -73,7 +73,36 @@ func TestLoopRecurrence(t *testing.T) {
 	// dependency going only one way must not set the steady-state rate.
 	var got LoopThroughput
 	got.recurrence(4, []loopEdge{{-3, 0, 2, disasm.RBX}, {-4, 1, 3, disasm.RAX}, {-1, 2, 20, disasm.RDX}})
-	if got.Recurrence != 2.5 {
+	if got.Recurrence != 2.5 || !slices.Equal(got.LimitingRows, []int{0, 1}) {
+		t.Fatal(got)
+	}
+}
+
+func TestLoopLimitingRows(t *testing.T) {
+	rows := decodedRows(t, "amd64", "4889d8", "4889d1", "4889f7")
+	costs := make([]Measurement, len(rows))
+	for i, ports := range []string{"1*p0", "1*p01", "1*p015"} {
+		costs[i] = Measurement{Known: true, Perf: cpucost.Perf{Form: "MOV reg", TP: 0.1, Ports: ports}}
+	}
+	costs[1].Ports = "2*p01"
+	got := inspectLoop(rows, costs).Throughput
+	if got.Group != "01" || !slices.Equal(got.LimitingRows, []int{0, 1}) {
+		t.Fatal(got)
+	}
+	costs[1].Form = "MOV other"
+	costs[0].TP, costs[2].TP = 1, 1
+	got = inspectLoop(rows, costs).Throughput
+	if got.Issue != 2 || !slices.Equal(got.LimitingRows, []int{0, 2}) {
+		t.Fatal(got)
+	}
+}
+
+func TestLoopCycleExcludesDownstreamWriter(t *testing.T) {
+	// Row 0 has a long path from row 1 and feeds row 2 on the next pass.
+	// Only row 1 carries a dependency back to itself.
+	var got LoopThroughput
+	got.recurrence(3, []loopEdge{{-2, 0, 9, disasm.RBX}, {-2, 1, 2, disasm.RBX}, {-3, 2, 1, disasm.RAX}})
+	if got.Writer != 1 || got.Register != disasm.RBX || got.Recurrence != 2 || !slices.Equal(got.LimitingRows, []int{1}) {
 		t.Fatal(got)
 	}
 }

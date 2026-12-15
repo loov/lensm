@@ -25,8 +25,7 @@ type LoopStyle struct {
 
 type loopRow struct {
 	disasm.LineRange
-	flat int64
-	tip  string
+	codeview.LoopInfo
 }
 
 type Loops struct {
@@ -67,11 +66,11 @@ func (p *Loops) update(fn *analysis.Function, profile *pprof.Profile, cpu string
 	for _, span := range ranges {
 		row := loopRow{LineRange: span}
 		if profile != nil {
-			row.flat = weights[span.To] - weights[span.From]
+			row.Flat = weights[span.To] - weights[span.From]
 		}
 		p.rows = append(p.rows, row)
 	}
-	slices.SortStableFunc(p.rows, func(a, b loopRow) int { return cmp.Compare(b.flat, a.flat) })
+	slices.SortStableFunc(p.rows, func(a, b loopRow) int { return cmp.Compare(b.Flat, a.Flat) })
 	p.byHeader = make(map[int]int, len(p.rows))
 	for i, row := range p.rows {
 		p.byHeader[row.From] = i
@@ -118,18 +117,27 @@ func throughputText(s analysis.LoopStats) string {
 		title += " (partial)"
 	}
 	lines := []string{title}
+	// The estimate prefers a chain, then a port group, when limits tie.
+	limit := t.Cycles()
+	add := func(cost float64, text string) {
+		if cost == limit && len(t.LimitingRows) > 0 {
+			text = "Limit · " + text
+			limit = 0
+		}
+		lines = append(lines, text)
+	}
 	if t.Recurrence > 0 {
 		label := "Chain"
 		if t.Approximate {
 			label += " ≈"
 		}
-		lines = append(lines, fmt.Sprintf("%s %.3gc · %s", label, t.Recurrence, t.Register))
+		add(t.Recurrence, fmt.Sprintf("%s %.3gc · %s", label, t.Recurrence, t.Register))
 	}
 	if t.Pressure > 0 {
-		lines = append(lines, fmt.Sprintf("Ports %s · %.3gc", t.Group, t.Pressure))
+		add(t.Pressure, fmt.Sprintf("Ports %s · %.3gc", t.Group, t.Pressure))
 	}
 	if t.Issue > 0 {
-		lines = append(lines, fmt.Sprintf("%s issue · %.3gc", t.Form, t.Issue))
+		add(t.Issue, fmt.Sprintf("%s issue · %.3gc", t.Form, t.Issue))
 	}
 	return strings.Join(lines, "\n")
 }
@@ -156,28 +164,32 @@ func (p *Loops) share(row loopRow) string {
 	if p.profile == nil || p.profile.Total <= 0 {
 		return ""
 	}
-	return codeview.ProfilePercent(row.flat, p.profile.Total) + " flat samples\n"
+	return codeview.ProfilePercent(row.Flat, p.profile.Total) + " flat samples\n"
 }
 
 // Info looks up the backward jump without changing the sidebar selection.
 // The header identifies the loop even when a nested loop extends its span.
-func (ui LoopStyle) Info(header, branch int, hovered bool) (int64, string) {
+func (ui LoopStyle) Info(header, branch int, details bool) codeview.LoopInfo {
 	p := ui.Loops
 	p.update(ui.Code.Analysis(), ui.Profile, ui.CPU)
 	i, ok := p.byHeader[header]
 	if !ok || branch >= p.rows[i].To {
-		return 0, ""
+		return codeview.LoopInfo{}
 	}
 	row := &p.rows[i]
-	if !hovered {
-		return row.flat, ""
+	if !details {
+		return codeview.LoopInfo{Flat: row.Flat}
 	}
-	if row.tip == "" {
-		stats := p.fn.LoopStats(p.cpu, p.rows[i].LineRange)
-		row.tip = fmt.Sprintf("Loop at %#x\n%s%s\n\n%s\n\nLoop-carried values\n%s",
+	if row.Tip == "" {
+		stats := p.stats
+		if i != p.Current {
+			stats = p.fn.LoopStats(p.cpu, row.LineRange)
+		}
+		row.LimitingRows = stats.Throughput.LimitingRows
+		row.Tip = fmt.Sprintf("Loop at %#x\n%s%s\n\n%s\n\nLoop-carried values\n%s",
 			p.code.Insts[header].PC, p.share(*row), loopSummary(stats), throughputText(stats), carriedText(stats))
 	}
-	return row.flat, row.tip
+	return row.LoopInfo
 }
 
 func (ui LoopStyle) Count() int {
@@ -214,7 +226,7 @@ func (ui LoopStyle) Layout(gtx layout.Context) layout.Dimensions {
 			gtx.Execute(op.InvalidateCmd{})
 		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Rigid(gui.PanelNote(th, "Choose a loop to select its assembly.")),
+			layout.Rigid(gui.PanelNote(th, "Select a loop. Amber marks its estimated limit.")),
 			layout.Rigid(layout.Spacer{Height: 8}.Layout),
 			layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 				return p.list.Layout(gtx, th, len(p.rows), p.Current, func(i int) (string, string) {

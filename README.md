@@ -302,7 +302,11 @@ steady execution and ignores cache misses, branch misses, memory aliases
 and front-end limits. Compare it with a benchmark before changing code.
 
 Hover over a loop's backward jump line beside the assembly to see its
-stats without changing the selection. With a profile, the line shows
+stats without changing the selection. Amber bars mark the instructions
+behind the estimated throughput limit. Select the loop to keep the bars
+visible. The **Limit** line identifies the repeating dependency chain,
+execution port group or instruction form. If limits tie, Lensm shows one,
+preferring the chain, then the port group. With a profile, the line shows
 the loop's share of flat samples vertically when there is room. For
 long jumps, hover over either end of the split arrow.
 

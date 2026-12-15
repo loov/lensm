@@ -343,9 +343,8 @@ type Style struct {
 	HoverLinksOnly bool
 	TextHeight     unit.Sp
 	Profile        *pprof.Profile
-	// LoopInfo returns the flat samples for a backward jump and, on
-	// hover, a description of its loop. Non-loop jumps return zero and "".
-	LoopInfo func(header, branch int, hovered bool) (int64, string)
+	// LoopInfo looks up a backward jump. Request details on hover or selection.
+	LoopInfo func(header, branch int, details bool) LoopInfo
 	// SidebarWidth is the space in pixels to the left of the code view
 	// that a loop tooltip can cover.
 	SidebarWidth int

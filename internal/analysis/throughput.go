@@ -2,6 +2,8 @@ package analysis
 
 import (
 	"math"
+	"slices"
+	"strings"
 
 	"loov.dev/lensm/internal/disasm"
 )
@@ -16,7 +18,8 @@ type LoopThroughput struct {
 	Issue                   float64
 	Recurrence              float64
 	Register                disasm.Register
-	Writer                  int // relative to the start of the loop
+	Writer                  int   // relative to the start of the loop
+	LimitingRows            []int // relative to the start of the loop
 	Incomplete, Approximate bool
 }
 
@@ -25,6 +28,7 @@ func (t LoopThroughput) Cycles() float64 { return max(t.Pressure, t.Issue, t.Rec
 func (t *LoopThroughput) estimate(body []disasm.Inst, costs []Measurement, edges []loopEdge) {
 	groups := map[string]int{}
 	forms := map[string]float64{}
+	var busiest string
 	for i, ix := range body {
 		if ix.Text == "" {
 			continue
@@ -41,6 +45,7 @@ func (t *LoopThroughput) estimate(body []disasm.Inst, costs []Measurement, edges
 			forms[m.Form] += m.TP
 			if forms[m.Form] > t.Issue {
 				t.Issue, t.Form = forms[m.Form], ix.Mnemonic
+				busiest = m.Form
 			}
 		} else if !ports && (m.NoUops || m.Uops != 0) {
 			t.Incomplete = true
@@ -48,6 +53,29 @@ func (t *LoopThroughput) estimate(body []disasm.Inst, costs []Measurement, edges
 	}
 	t.Pressure, t.Group = portPressure(groups)
 	t.recurrence(len(body), edges)
+	if t.Cycles() == 0 || t.Recurrence == t.Cycles() {
+		return
+	}
+	for i, ix := range body {
+		m := costs[i]
+		if ix.Text == "" || !m.Known {
+			continue
+		}
+		if t.Pressure == t.Cycles() {
+			clear(groups)
+			if !addPorts(groups, m.Ports) {
+				continue
+			}
+			for ports := range groups {
+				if strings.Trim(ports, t.Group) == "" {
+					t.LimitingRows = append(t.LimitingRows, i)
+					break
+				}
+			}
+		} else if ix.Effects.Flow == "" && !m.NoTP && m.TP > 0 && m.Form == busiest {
+			t.LimitingRows = append(t.LimitingRows, i)
+		}
+	}
 }
 
 type loopEdge struct {
@@ -79,26 +107,36 @@ func (t *LoopThroughput) recurrence(rows int, edges []loopEdge) {
 	}
 	history := make([]int, (n+1)*n)
 	prev, next := make([]int, rows), make([]int, rows)
-	for k := 1; k <= n; k++ {
+	via := make([]int, rows)
+	// Replay a pass from its carried scores to recover the actual edges
+	// without storing a predecessor for every row of every pass.
+	step := func(k int) {
+		for j, e := range carried {
+			prev[rows+e.from] = history[(k-1)*n+j]
+		}
 		for i := range next {
 			next[i] = -1
 		}
-		for _, e := range edges {
+		for j, e := range edges {
 			var score int
 			if e.from < 0 {
 				score = prev[rows+e.from]
 			} else {
 				score = next[e.from]
 			}
-			if score >= 0 {
-				next[e.to] = max(next[e.to], score+e.latency)
+			if score >= 0 && score+e.latency > next[e.to] {
+				next[e.to] = score + e.latency
+				via[e.to] = j
 			}
 		}
+	}
+	for k := 1; k <= n; k++ {
+		step(k)
 		for j, e := range carried {
 			history[k*n+j] = next[rows+e.from]
 		}
-		prev, next = next, prev
 	}
+	endRow := -1
 	for j, e := range carried {
 		end := history[n*n+j]
 		if end < 0 {
@@ -111,7 +149,40 @@ func (t *LoopThroughput) recurrence(rows int, edges []loopEdge) {
 			}
 		}
 		if rate > t.Recurrence {
-			t.Recurrence, t.Register, t.Writer = rate, e.reg, rows+e.from
+			t.Recurrence, endRow = rate, rows+e.from
+		}
+	}
+	if endRow < 0 {
+		return
+	}
+
+	// The maximizing walk may end downstream of the limiting cycle.
+	// Only the segment between two visits to a carried writer repeats.
+	var path []int
+	visited := map[int]int{}
+	for k := n; k >= 0; k-- {
+		if start, ok := visited[endRow]; ok {
+			if t.Recurrence == t.Cycles() {
+				t.LimitingRows = path[start:]
+				slices.Sort(t.LimitingRows)
+				t.LimitingRows = slices.Compact(t.LimitingRows)
+			}
+			return
+		}
+		visited[endRow] = len(path)
+		if k == 0 {
+			break
+		}
+		step(k)
+		for {
+			path = append(path, endRow)
+			e := edges[via[endRow]]
+			if e.from < 0 {
+				endRow = rows + e.from
+				t.Writer, t.Register = endRow, e.reg
+				break
+			}
+			endRow = e.from
 		}
 	}
 }

@@ -15,6 +15,43 @@ import (
 	"gioui.org/op/paint"
 )
 
+// LoopInfo describes one backward jump in the listing.
+type LoopInfo struct {
+	Flat         int64
+	Tip          string
+	LimitingRows []int // relative to the header
+}
+
+// Keep the highlight while the complete loop is selected. Hovering
+// a different loop temporarily replaces it, even for nested loops.
+func (ui Style) selectedLoop() (int, []int) {
+	from, to, ok := ui.Selection.Range()
+	if !ok || ui.selecting || ui.Selection.View != ViewGoAsm && ui.Selection.View != ViewNativeAsm {
+		return 0, nil
+	}
+	if from < 0 || to >= len(ui.Insts) || to+ui.Insts[to].RefOffset != from || from == to && ui.Insts[to].RefPC == 0 {
+		return 0, nil
+	}
+	return from, ui.LoopInfo(from, to, true).LimitingRows
+}
+
+func (ui Style) layoutLoopLimits(gtx layout.Context, c codeColumns, header int, rows []int, first, last int) {
+	left := int(c.asm.Min)
+	right := int(c.gutter.Min)
+	col := ui.Theme.Colors.LoopLimit
+	tint := col
+	tint.A = 40
+	for _, row := range rows {
+		i := header + row
+		if i < first || i >= last {
+			continue
+		}
+		y := i*c.lineHeight + int(ui.asm.Offset)
+		paint.FillShape(gtx.Ops, tint, clip.Rect(image.Rect(left, y, right, y+c.lineHeight)).Op())
+		paint.FillShape(gtx.Ops, col, clip.Rect(image.Rect(left-gtx.Dp(4), y, left, y+c.lineHeight)).Op())
+	}
+}
+
 type loopLine struct {
 	top, bottom f32.Point
 	flat        int64

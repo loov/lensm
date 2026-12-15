@@ -81,6 +81,7 @@ type UIColors struct {
 	Positive color.NRGBA
 	// Dependencies colors links to preceding writers and later readers.
 	Dependencies [2]color.NRGBA
+	LoopLimit    color.NRGBA
 	// Shadow is the outline and drop shadow of popups and dialogs.
 	Shadow   color.NRGBA
 	Scrim    color.NRGBA
@@ -135,6 +136,7 @@ func applyPalette(th *material.Theme, dark bool) UIColors {
 			Accent:              rgb(0x0a84ff),
 			AccentText:          rgb(0xffffff),
 			Positive:            rgb(0x30d158),
+			LoopLimit:           rgb(0xffbb4a),
 			Dependencies:        [2]color.NRGBA{rgb(0xb4a1ff), rgb(0x46dfbd)},
 			Shadow:              rgba(0x000000, 0x80),
 			Scrim:               rgba(0x000000, 0x60),
@@ -169,6 +171,7 @@ func applyPalette(th *material.Theme, dark bool) UIColors {
 			Accent:              rgb(0x007aff),
 			AccentText:          rgb(0xffffff),
 			Positive:            rgb(0x34c759),
+			LoopLimit:           rgb(0xd97706),
 			Dependencies:        [2]color.NRGBA{rgb(0x6844d6), rgb(0x008570)},
 			Shadow:              rgba(0x000000, 0x38),
 			Scrim:               rgba(0x000000, 0x2e),

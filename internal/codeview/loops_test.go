@@ -5,6 +5,8 @@ import (
 
 	"gioui.org/f32"
 	"gioui.org/layout"
+
+	"loov.dev/lensm/internal/disasm"
 )
 
 func TestLoopTipPlacement(t *testing.T) {
@@ -61,5 +63,28 @@ func TestLoopLabelGap(t *testing.T) {
 	ends := []f32.Point{f32.Pt(20, 40), f32.Pt(32, 60), f32.Pt(8, 100)}
 	if len(loops.labels) != 1 || loops.labels[1].gap(ends) != (bounds{40, 100}) {
 		t.Fatalf("shared loop line got labels %v", loops.labels)
+	}
+}
+
+func TestSelectedLoopLimits(t *testing.T) {
+	ui := Style{UI: &UI{Code: &disasm.Code{Insts: []disasm.Inst{{}, {}, {}, {RefOffset: -2}}}},
+		LoopInfo: func(header, branch int, details bool) LoopInfo {
+			if header != 1 || branch != 3 || !details {
+				t.Fatalf("unexpected loop %d..%d", header, branch)
+			}
+			return LoopInfo{LimitingRows: []int{1}}
+		}}
+	ui.Selection.Begin(ViewNativeAsm, 3, false)
+	ui.Selection.Extend(ViewNativeAsm, 1)
+	if header, rows := ui.selectedLoop(); header != 1 || len(rows) != 1 || rows[0] != 1 {
+		t.Fatal(header, rows)
+	}
+	ui.Selection.Extend(ViewNativeAsm, 2)
+	if _, rows := ui.selectedLoop(); len(rows) != 0 {
+		t.Fatal(rows)
+	}
+	ui.Selection.Begin(ViewGoAsm, 1, false)
+	if _, rows := ui.selectedLoop(); len(rows) != 0 {
+		t.Fatal(rows)
 	}
 }
