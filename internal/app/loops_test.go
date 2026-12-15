@@ -22,7 +22,7 @@ func TestLoopSelection(t *testing.T) {
 	ui := FileUI{Navigation: Navigation{CodeTabs: []*CodeTab{newCodeTab(navigationTestFunc("f"), false)}}}
 	ui.activeCode().Code = code
 	ui.ShowNativeAsm.Value = true
-	ui.Profile = &pprof.Profile{Flat: map[uint64]int64{16: 3, 24: 2, 28: 5}, Total: 10}
+	ui.Profile = &pprof.Profile{Flat: []pprof.Sample{{PC: 16, Value: 3}, {PC: 24, Value: 2}, {PC: 28, Value: 5}}, Total: 10}
 	p := ui.loopStyle()
 	if p.Count() != 2 {
 		t.Fatal("expected two loops")

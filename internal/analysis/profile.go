@@ -35,6 +35,24 @@ func (f *Function) Samples(p *pprof.Profile) *Samples {
 	s.Flat = make([]int64, len(insts))
 	s.Below = make([]int64, len(insts))
 	s.lines = make(map[position]int64)
+	type visit struct {
+		pos position
+		id  int
+	}
+	seen := map[visit]bool{}
+	sum := func(samples []pprof.Sample, pos position, lo, hi uint64) int64 {
+		var total int64
+		for _, sample := range pprof.InRange(samples, lo, hi) {
+			total += sample.Value
+			key := visit{pos, sample.ID}
+			if sample.ID != 0 && seen[key] {
+				continue
+			}
+			seen[key] = true
+			s.lines[pos] += sample.Value
+		}
+		return total
+	}
 	var next uint64
 	for i := len(insts) - 1; i >= 0; i-- {
 		ix := insts[i]
@@ -48,15 +66,12 @@ func (f *Function) Samples(p *pprof.Profile) *Samples {
 			end = ix.PC + 16
 		}
 		next = ix.PC
-		s.Flat[i] = p.Flat[ix.PC]
-		s.Below[i] = pprof.Sum(p.Calls, ix.PC, end)
+		pos := position{ix.File, ix.Line}
+		s.Flat[i] = sum(p.Flat, pos, ix.PC, end)
+		s.Below[i] = sum(p.Calls, pos, ix.PC, end)
 		s.MaxFlat = max(s.MaxFlat, s.Flat[i])
 		s.MaxBelow = max(s.MaxBelow, s.Below[i])
-		if v := s.Flat[i] + s.Below[i]; v > 0 {
-			pos := position{ix.File, ix.Line}
-			s.lines[pos] += v
-			s.MaxLine = max(s.MaxLine, s.lines[pos])
-		}
+		s.MaxLine = max(s.MaxLine, s.lines[pos])
 	}
 	return s
 }

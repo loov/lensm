@@ -94,7 +94,8 @@ func main() {
 	}
 	addr, size := lookup["main.spin"][0].Addr, lookup["main.spin"][0].Size
 	var in, all int64
-	for pc, v := range p.Flat {
+	for _, s := range p.Flat {
+		pc, v := s.PC, s.Value
 		all += v
 		if addr <= pc && pc < addr+size {
 			in += v
@@ -162,7 +163,9 @@ func main() {
 				break
 			}
 		}
-		atCall += Sum(p.Calls, ix.PC, end)
+		for _, s := range InRange(p.Calls, ix.PC, end) {
+			atCall += s.Value
+		}
 	}
 	if atCall*2 < all {
 		t.Errorf("samples through the call to main.spin = %d of %d", atCall, all)
@@ -178,7 +181,8 @@ func main() {
 	for _, ix := range code.Insts {
 		starts[ix.PC] = true
 	}
-	for pc := range p.Flat {
+	for _, s := range p.Flat {
+		pc := s.PC
 		if addr <= pc && pc < addr+size && !starts[pc] {
 			t.Errorf("sample at %#x is inside an instruction", pc)
 		}

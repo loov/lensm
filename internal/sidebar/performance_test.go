@@ -24,7 +24,7 @@ func TestObservations(t *testing.T) {
 	if len(p.rows) != 4 || p.rows[0].Title != "Spill" || p.rows[2].Title != "Bounds check" || p.rows[3].Title != "Indirect call" {
 		t.Fatalf("static observations %+v", p.rows)
 	}
-	profile := &pprof.Profile{Total: 100, Flat: map[uint64]int64{10: 25, 14: 10, 30: 40}, Calls: []pprof.Sample{{PC: 17, Value: 35}, {PC: 18, Value: 1}}}
+	profile := &pprof.Profile{Total: 100, Flat: []pprof.Sample{{PC: 10, Value: 25}, {PC: 14, Value: 10}, {PC: 30, Value: 40}}, Calls: []pprof.Sample{{PC: 17, Value: 35}, {PC: 18, Value: 1}}}
 	p.update(analysis.New(code), profile, "", analysis.PerformanceFilter{})
 	if len(p.rows) != 5 || p.rows[0].Row != 6 || p.rows[1].Row != 2 || p.rows[1].Weight() != 35 || p.rows[2].Row != 0 {
 		t.Fatalf("ranked observations %+v", p.rows)
@@ -67,7 +67,7 @@ func TestPerformanceFilters(t *testing.T) {
 		{Text: "store", PC: 2, Marks: disasm.MarkSpill},
 		{Text: "div", PC: 3, Mnemonic: "DIV"},
 	}}
-	profile := &pprof.Profile{Total: 10, Flat: map[uint64]int64{2: 8, 3: 2}}
+	profile := &pprof.Profile{Total: 10, Flat: []pprof.Sample{{PC: 2, Value: 8}, {PC: 3, Value: 2}}}
 	var p observationPanel
 	filter := analysis.PerformanceFilter{Hidden: disasm.MarkAlloc | disasm.MarkSpill}
 	p.update(analysis.New(code), profile, "", filter)

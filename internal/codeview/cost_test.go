@@ -18,7 +18,7 @@ func TestCostColumn(t *testing.T) {
 		{Text: "other", PC: 13, Size: 2},
 	}}
 	state := &UI{Code: code}
-	ui := Style{UI: state, CPU: "SKL", ShowNative: true, Profile: &pprof.Profile{Flat: map[uint64]int64{10: 5}, Total: 5}, TextHeight: 12}
+	ui := Style{UI: state, CPU: "SKL", ShowNative: true, Profile: &pprof.Profile{Flat: []pprof.Sample{{PC: 10, Value: 5}}, Total: 5}, TextHeight: 12}
 	gtx := layout.Context{Metric: unit.Metric{PxPerSp: 1, PxPerDp: 1}, Constraints: layout.Exact(image.Pt(1000, 700))}
 	for cost, want := range map[string]float64{"": 0, "latency": 6, "throughput": 0.5, "uops": 2, "size": 3, "memory": 1} {
 		ui.Cost = cost

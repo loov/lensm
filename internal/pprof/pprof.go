@@ -17,8 +17,8 @@ import (
 // Profile is the samples that landed on each instruction.
 type Profile struct {
 	// Flat is the sample value of the instructions the samples were in,
-	// by their address in the binary.
-	Flat map[uint64]int64
+	// sorted by their address in the binary.
+	Flat []Sample
 	// Total is the value of every sample, the whole for percentages.
 	Total int64
 	// Type names the value, such as "cpu nanoseconds".
@@ -58,6 +58,7 @@ type FuncSamples struct{ Flat, Cum int64 }
 
 // Sample is the value of the samples at one address.
 type Sample struct {
+	ID    int // one per stack, shared across flat and call locations
 	PC    uint64
 	Value int64
 }
@@ -65,14 +66,14 @@ type Sample struct {
 // Edge is a call from one function to another.
 type Edge struct{ Caller, Callee string }
 
-// Sum is the value of the samples in s at addresses in [lo, hi).
-func Sum(s []Sample, lo, hi uint64) int64 {
+// InRange returns samples in [lo, hi) from a PC-sorted list.
+func InRange(s []Sample, lo, hi uint64) []Sample {
 	i, _ := slices.BinarySearchFunc(s, lo, func(x Sample, pc uint64) int { return cmp.Compare(x.PC, pc) })
-	var total int64
-	for ; i < len(s) && s[i].PC < hi; i++ {
-		total += s[i].Value
+	j := i
+	for j < len(s) && s[j].PC < hi {
+		j++
 	}
-	return total
+	return s[i:j]
 }
 
 // Lookup finds the code of a function in the binary by name.
@@ -119,7 +120,7 @@ func Load(path, sample string, lookup Lookup, nameAt NameAt) (*Profile, error) {
 		value = len(types) - 1
 	}
 
-	prof := &Profile{Flat: map[uint64]int64{}, Type: types[value], Types: types}
+	prof := &Profile{Type: types[value], Types: types}
 	var shift int64
 	physical := physical
 	if lookup != nil {
@@ -133,18 +134,17 @@ func Load(path, sample string, lookup Lookup, nameAt NameAt) (*Profile, error) {
 		physical = renamer(lookup, nameAt, shift, prof.aliases)
 	}
 
-	calls := map[uint64]int64{}
 	// A recursive stack passes a call more than once; each sample counts
 	// once for each.
 	seenCalls := map[uint64]bool{}
-	for _, s := range p.Sample {
+	for id, s := range p.Sample {
 		v := s.Value[value]
 		prof.Total += v
 		if len(s.Location) == 0 {
 			continue
 		}
 		if s.Location[0].Address != 0 {
-			prof.Flat[uint64(int64(s.Location[0].Address)-shift)] += v
+			prof.Flat = append(prof.Flat, Sample{ID: id + 1, PC: uint64(int64(s.Location[0].Address) - shift), Value: v})
 		}
 		clear(seenCalls)
 		stack := Stack{Value: v}
@@ -153,7 +153,7 @@ func Load(path, sample string, lookup Lookup, nameAt NameAt) (*Profile, error) {
 				pc := uint64(int64(loc.Address) - shift)
 				if !seenCalls[pc] {
 					seenCalls[pc] = true
-					calls[pc] += v
+					prof.Calls = append(prof.Calls, Sample{ID: id + 1, PC: pc, Value: v})
 				}
 			}
 			stack.Funcs = append(stack.Funcs, physical(loc))
@@ -161,10 +161,9 @@ func Load(path, sample string, lookup Lookup, nameAt NameAt) (*Profile, error) {
 		prof.Stacks = append(prof.Stacks, stack)
 	}
 	prof.Funcs, prof.Edges = aggregate(prof.Stacks)
-	for pc, v := range calls {
-		prof.Calls = append(prof.Calls, Sample{pc, v})
-	}
-	slices.SortFunc(prof.Calls, func(a, b Sample) int { return cmp.Compare(a.PC, b.PC) })
+	byPC := func(a, b Sample) int { return cmp.Compare(a.PC, b.PC) }
+	slices.SortFunc(prof.Flat, byPC)
+	slices.SortFunc(prof.Calls, byPC)
 	return prof, nil
 }
 

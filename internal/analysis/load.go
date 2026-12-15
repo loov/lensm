@@ -50,7 +50,8 @@ func LoadProfile(funcs []disasm.Func, path, sample string) (*pprof.Profile, []in
 	}
 	// Sum the samples per function for the function list.
 	flat := make([]int64, len(funcs))
-	for pc, v := range prof.Flat {
+	for _, s := range prof.Flat {
+		pc, v := s.PC, s.Value
 		if k := spanAt(pc); k >= 0 {
 			flat[spans[k].i] += v
 		}
