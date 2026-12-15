@@ -197,7 +197,7 @@ func (s *exampleSheet) layoutCode(gtx layout.Context, ui *FileUI) layout.Dimensi
 	}
 	return codeview.Style{
 		UI: &s.code, Theme: th, TextHeight: th.TextSize,
-		CPU: ui.Settings.CPU, Cost: ui.Settings.Cost, ShowDependencies: ui.ShowDependencies,
+		CPU: ui.Settings.cpuFor(&s.code), Cost: ui.Settings.Cost, ShowDependencies: ui.ShowDependencies,
 		Syntax: syntax.PaletteFor(ui.Settings.SyntaxStyle, codeview.SyntaxColors(th.Colors)),
 		ShowGo: !s.native.Value, ShowNative: s.native.Value, ShowSource: true, ShowHelp: true,
 		Marks: disasm.AllMarks, SyncScroll: true,

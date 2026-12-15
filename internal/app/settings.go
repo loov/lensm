@@ -12,6 +12,7 @@ import (
 	"loov.dev/lensm/internal/atomicfile"
 	"loov.dev/lensm/internal/codeview"
 	"loov.dev/lensm/internal/comments"
+	"loov.dev/lensm/internal/cpucost"
 	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/syntax"
 )
@@ -19,6 +20,7 @@ import (
 type AppSettings struct {
 	Cost          string `json:"cost,omitempty"`
 	CPU           string `json:"cpu"`
+	ARM64CPU      string `json:"arm64_cpu"`
 	SyntaxStyle   string `json:"syntax_style"`
 	Dark          bool   `json:"dark,omitempty"`
 	ShowGoAsm     bool   `json:"show_go_asm"`
@@ -115,6 +117,7 @@ func (settings AppSettings) withSession(s Session) AppSettings {
 func DefaultAppSettings() AppSettings {
 	return AppSettings{
 		CPU:           asmref.DefaultCPU,
+		ARM64CPU:      cpucost.Firestorm,
 		SyntaxStyle:   syntax.StyleXcode,
 		ShowGoAsm:     true,
 		ShowNativeAsm: true,
@@ -155,6 +158,13 @@ func LoadAppSettings(path string) (AppSettings, error) {
 	return settings.normalized(), nil
 }
 
+func (settings AppSettings) cpuFor(code *codeview.UI) string {
+	if code != nil && code.Code != nil && code.Arch == "arm64" {
+		return settings.ARM64CPU
+	}
+	return settings.CPU
+}
+
 // normalized fills invalid or missing values with defaults and drops
 // references to tabs that don't exist; applied on both load and save so
 // the file and the in-memory settings never disagree.
@@ -165,6 +175,9 @@ func (settings AppSettings) normalized() AppSettings {
 	}
 	if settings.CPU != defaults.CPU && !slices.Contains(asmref.CPUs(), settings.CPU) {
 		settings.CPU = defaults.CPU
+	}
+	if !slices.Contains(armCPUIDs, settings.ARM64CPU) {
+		settings.ARM64CPU = defaults.ARM64CPU
 	}
 	settings.SyntaxStyle = syntax.NormalizeStyle(settings.SyntaxStyle)
 	if settings.TextSize <= 0 {

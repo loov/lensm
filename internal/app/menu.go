@@ -10,6 +10,7 @@ import (
 
 	"loov.dev/lensm/internal/asmref"
 	"loov.dev/lensm/internal/codeview"
+	"loov.dev/lensm/internal/cpucost"
 	"loov.dev/lensm/internal/gui"
 )
 
@@ -30,17 +31,20 @@ const (
 
 // Reserve a range of menu tags for each submenu, in settings order.
 const (
-	menuCostBase = 200
-	menuCPUBase  = 300
+	menuCostBase   = 200
+	menuCPUBase    = 300
+	menuARMCPUBase = 400
 )
 
 // Defer loading the instruction reference until a window needs it.
 var cpuIDs = sync.OnceValue(asmref.CPUs)
 
-func nativeCPUItems() []nativeMenuItem {
-	items := make([]nativeMenuItem, len(cpuIDs()))
-	for i, id := range cpuIDs() {
-		items[i] = nativeMenuItem{Label: cpuLabel(id), Tag: menuCPUBase + i}
+var armCPUIDs = cpucost.ARM64CPUs()
+
+func nativeCPUItems(base int, ids []string) []nativeMenuItem {
+	items := make([]nativeMenuItem, len(ids))
+	for i, id := range ids {
+		items[i] = nativeMenuItem{Label: cpuLabel(id), Tag: base + i}
 	}
 	return items
 }
@@ -89,6 +93,7 @@ var commands = [...]command{
 	menuProfileGraph:     {"Profile Graph", ""},
 	menuInstructionCost:  {"Instruction Cost", ""},
 	menuX86CPU:           {"x86 CPU", ""},
+	menuARM64CPU:         {"ARM64 CPU", ""},
 	menuDependencies:     {"Dependencies", ""},
 	menuCopy:             {"Copy Selection", ""},
 	menuBack:             {"Back", "["},
@@ -154,7 +159,8 @@ var menuBar = []nativeMenuDef{
 		nativeCommand(menuSource),
 		nativeCommand(menuDiagnostics),
 		{Label: commands[menuInstructionCost].label, Submenu: nativeCostItems},
-		{Label: commands[menuX86CPU].label, Submenu: nativeCPUItems},
+		{Label: commands[menuX86CPU].label, Submenu: func() []nativeMenuItem { return nativeCPUItems(menuCPUBase, cpuIDs()) }},
+		{Label: commands[menuARM64CPU].label, Submenu: func() []nativeMenuItem { return nativeCPUItems(menuARMCPUBase, armCPUIDs) }},
 		nativeCommand(menuDependencies),
 		{},
 		nativeCommand(menuSyncScroll),
@@ -267,6 +273,9 @@ func (ui *FileUI) runMenuItem(gtx layout.Context, item int) {
 			ui.saveSetting(func(s *AppSettings) { s.CPU = cpuIDs()[i] })
 			// A macOS menu action can arrive while Settings is open.
 			ui.SettingsDialog.CPU.Selected = -1
+		} else if i := item - menuARMCPUBase; i >= 0 && i < len(armCPUIDs) {
+			ui.saveSetting(func(s *AppSettings) { s.ARM64CPU = armCPUIDs[i] })
+			ui.SettingsDialog.ARM64CPU.Selected = -1
 		}
 	}
 }
@@ -336,6 +345,9 @@ func (ui *FileUI) handleMenuBar(gtx layout.Context) {
 	for i, id := range cpuIDs() {
 		states[menuCPUBase+i] = menuState{id == ui.Settings.CPU, true}
 	}
+	for i, id := range armCPUIDs {
+		states[menuARMCPUBase+i] = menuState{id == ui.Settings.ARM64CPU, true}
+	}
 	if ui.menuStates == nil {
 		ui.menuStates = map[int]uint8{}
 	}
@@ -369,6 +381,7 @@ const (
 	menuProfileGraph
 	menuInstructionCost
 	menuX86CPU
+	menuARM64CPU
 	menuDependencies
 	sepFile
 	menuCopy
@@ -384,10 +397,14 @@ const (
 
 func (ui *FileUI) appMenuItems() []gui.MenuItem {
 	switch ui.submenu {
-	case menuCPUBase:
-		items := []gui.MenuItem{{Label: "‹  x86 CPU"}, {Separator: true}}
-		for _, id := range cpuIDs() {
-			items = append(items, gui.MenuItem{Label: cpuLabel(id), Checked: ui.Settings.CPU == id})
+	case menuCPUBase, menuARMCPUBase:
+		tag, ids, selected := menuX86CPU, cpuIDs(), ui.Settings.CPU
+		if ui.submenu == menuARMCPUBase {
+			tag, ids, selected = menuARM64CPU, armCPUIDs, ui.Settings.ARM64CPU
+		}
+		items := []gui.MenuItem{{Label: "‹  " + commands[tag].label}, {Separator: true}}
+		for _, id := range ids {
+			items = append(items, gui.MenuItem{Label: cpuLabel(id), Checked: selected == id})
 		}
 		return items
 	case menuCostBase:
@@ -414,6 +431,7 @@ func (ui *FileUI) appMenuItems() []gui.MenuItem {
 	}
 	items[menuInstructionCost].Shortcut = "›"
 	items[menuX86CPU].Shortcut = "›"
+	items[menuARM64CPU].Shortcut = "›"
 	items[menuCopy].Shortcut = shortcut("C")
 	items[menuBack].Shortcut = altShortcut("←")
 	items[menuForward].Shortcut = altShortcut("→")
@@ -438,10 +456,17 @@ func (ui *FileUI) handleAppMenu(gtx layout.Context) {
 			return
 		}
 		item = base + item - 2 // skip the back row and separator
-	} else if item == menuInstructionCost || item == menuX86CPU {
-		ui.submenu = menuCostBase
-		if item == menuX86CPU {
+	} else {
+		switch item {
+		case menuInstructionCost:
+			ui.submenu = menuCostBase
+		case menuX86CPU:
 			ui.submenu = menuCPUBase
+		case menuARM64CPU:
+			ui.submenu = menuARMCPUBase
+		default:
+			ui.runMenuItem(gtx, item)
+			return
 		}
 		ui.AppMenu.Open = true
 		return

@@ -490,7 +490,7 @@ func (ui *FileUI) layoutMain(gtx layout.Context, colors gui.UIColors) layout.Dim
 						return codeview.Style{
 							UI:    code,
 							Entry: disasm.Ref(ui.activeTab().Func).Entry,
-							CPU:   ui.Settings.CPU,
+							CPU:   ui.Settings.cpuFor(code),
 							Cost:  ui.Settings.Cost,
 
 							Inspector:  inspector,

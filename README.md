@@ -195,17 +195,18 @@ several runs, each right-click steps to the next.
 
 ## Instruction costs
 
-Choose **x86 CPU** from the app menu (**View** on macOS) or Settings.
-Hover over an instruction or select assembly lines to see costs for
-that CPU.
-Lensm remembers the choice and defaults to Intel Alder Lake P-core
-(ADL-P). The [uops.info measurements](https://uops.info/table.html)
-cover different instruction forms on each processor. Changing the
-reference CPU leaves profile samples unchanged.
+Choose **x86 CPU** or **ARM64 CPU** from the app menu (**View** on
+macOS) or Settings. Lensm remembers the choices separately. Changing
+the reference CPU updates the listing, inspector and analysis without
+changing the binary or its profile.
 
-For ARM64, Lensm uses [Apple M1 Firestorm measurements](https://dougallj.github.io/applecpu/firestorm.html)
-for matching instruction forms. These are estimates for the performance
-core. Memory timings assume hot data. They exclude cache misses.
+- x86 defaults to Intel Alder Lake P-core (ADL-P) and uses
+  [uops.info measurements](https://uops.info/table.html).
+- ARM64 defaults to [Apple M1 Firestorm](https://dougallj.github.io/applecpu/firestorm.html).
+  The [ARM64 benchmarks](https://github.com/ocxtal/insn_bench_aarch64#results)
+  also cover AWS Graviton2 and Graviton3, GCP Ampere Altra, NXP LX2160A,
+  Raspberry Pi 3 and Snapdragon 8cx Gen 3. Only M1 has micro-op counts
+  among these ARM64 choices. Memory timings assume hot data.
 
 Choose **Instruction Cost** from the app menu (the **View** menu on
 macOS) or from Settings → Code view. The column works with or without

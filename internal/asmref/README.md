@@ -70,3 +70,26 @@ throughput in cycles per instruction. For loads and variable-latency
 operations the latency shown is a measured upper bound for the tested
 inputs, not a limit on the cost of a cache miss. Missing measurements
 stay blank. No execution ports are inferred.
+
+The other ARM64 processors and additional M1 forms come from
+[Hajime Suzuki's insn_bench_aarch64 reports](https://github.com/ocxtal/insn_bench_aarch64/tree/2f093eb694b1c418c92641d6968604df7ed59313/results)
+(MIT, copyright 2021-2022 Hajime Suzuki). Firestorm measurements above
+take precedence for matching M1 forms. Lensm never borrows timings
+from another processor.
+
+To regenerate the table, check out revision
+2f093eb694b1c418c92641d6968604df7ed59313 and run
+
+```
+cd internal/cpucost
+go run ./genarm /path/to/insn_bench_aarch64/results
+```
+
+The reports give instructions per cycle. Lensm takes the reciprocal
+for comparison with x86. Latencies round to whole cycles. A positive
+latency below half a cycle stays unknown to avoid reporting zero.
+The reports flag vector load latency as unreliable, so Lensm imports
+only throughput for those loads. The table uses aligned, hot loads
+and stores, full-width SIMD arrangements and ordinary arithmetic
+forms. CMP and CMN use the corresponding SUBS and ADDS measurements.
+The benchmarks do not give micro-op counts or execution ports.

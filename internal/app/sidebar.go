@@ -179,16 +179,22 @@ func (ui *FileUI) listing() sidebar.Listing {
 }
 
 func (ui *FileUI) loopStyle() sidebar.LoopStyle {
-	return sidebar.LoopStyle{CPU: ui.Settings.CPU, Loops: &ui.side.Loops, Listing: ui.listing()}
+	listing := ui.listing()
+	return sidebar.LoopStyle{CPU: ui.Settings.cpuFor(listing.Code), Loops: &ui.side.Loops, Listing: listing}
 }
 
 func (ui *FileUI) inspectorStyle() codeview.Style {
-	return codeview.Style{UI: ui.activeCode(), Theme: ui.Theme, CPU: ui.Settings.CPU, ShowGo: ui.ShowGoAsm.Value, ShowNative: ui.ShowNativeAsm.Value}
+	code := ui.activeCode()
+	return codeview.Style{
+		UI: code, Theme: ui.Theme, CPU: ui.Settings.cpuFor(code),
+		ShowGo: ui.ShowGoAsm.Value, ShowNative: ui.ShowNativeAsm.Value,
+	}
 }
 
 func (ui *FileUI) performanceStyle() sidebar.PerformanceStyle {
+	listing := ui.listing()
 	return sidebar.PerformanceStyle{
-		Performance: &ui.side.Performance, Listing: ui.listing(), CPU: ui.Settings.CPU,
+		Performance: &ui.side.Performance, Listing: listing, CPU: ui.Settings.cpuFor(listing.Code),
 		HiddenMarks: ui.Settings.HiddenMarks, HiddenNotes: ui.Settings.HiddenNotes,
 		Inspect: func(row int) {
 			ui.revealAssembly(row, -1)

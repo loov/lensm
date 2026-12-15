@@ -239,7 +239,7 @@ func uopsLabel(n int) string {
 // the encoded size, measured micro-ops and coverage instead.
 func selectionSummary(stats analysis.Selection) string {
 	instructions, measured := stats.Instructions, stats.Measured
-	if instructions == 0 || measured == 0 && stats.Sized != instructions {
+	if instructions == 0 || stats.CPU == "" && stats.Sized != instructions {
 		return ""
 	}
 	text := "1 instruction"
@@ -255,6 +255,8 @@ func selectionSummary(stats analysis.Selection) string {
 			text += fmt.Sprintf(", %d/%d measured", measured, instructions)
 		}
 		text += ")"
+	} else if stats.CPU != "" {
+		text += " · " + stats.CPU
 	}
 	return text
 }

@@ -25,8 +25,11 @@ func (f *Function) Selection(cpu string, first, last int) Selection {
 			s.Bytes += ix.Size
 			s.Sized++
 		}
-		if p := costs[i]; p.Known && !p.NoUops {
+		if p := costs[i]; p.Known {
 			s.CPU = p.Arch
+			if p.NoUops {
+				continue
+			}
 			s.Uops += p.Uops
 			s.Measured++
 		}

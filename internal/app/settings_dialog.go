@@ -25,9 +25,11 @@ type settingsDialog struct {
 	open     bool
 	snapshot AppSettings
 
-	CPU                                            gui.SelectList
-	Nav                                            gui.NavList
-	Theme, Syntax, CallGraph, Flame, FlameUp, Cost gui.Select
+	CPU, ARM64CPU             gui.SelectList
+	Nav                       gui.NavList
+	Theme, Syntax             gui.Select
+	CallGraph, Flame, FlameUp gui.Select
+	Cost                      gui.Select
 	// SyncScroll is the same switch as the status bar's, a widget of
 	// its own since both can be on screen.
 	SyncScroll widget.Bool
@@ -39,7 +41,7 @@ type settingsDialog struct {
 }
 
 // settingsPages are the categories of the settings dialog.
-var settingsPages = []string{"Appearance", "Code view", "MCP server", "x86 CPU"}
+var settingsPages = []string{"Appearance", "Code view", "MCP server", "x86 CPU", "ARM64 CPU"}
 
 // openSettings shows the settings dialog. Changes apply as they are
 // made; Cancel puts back what was there when it opened.
@@ -51,6 +53,8 @@ func (ui *FileUI) openSettings() {
 	ui.SettingsDialog.snapshot = ui.Settings
 	ui.SettingsDialog.CPU = gui.NewVerticalSelectList()
 	ui.SettingsDialog.CPU.Selected = -1
+	ui.SettingsDialog.ARM64CPU = gui.NewVerticalSelectList()
+	ui.SettingsDialog.ARM64CPU.Selected = -1
 	ui.SettingsDialog.TextSize.SetText(strconv.Itoa(ui.Settings.TextSize))
 }
 
@@ -94,7 +98,9 @@ func (ui *FileUI) layoutSettings(gtx layout.Context) layout.Dimensions {
 			case 1:
 				rows = ui.codeViewPage()
 			case 3:
-				rows = ui.cpuPage()
+				rows = ui.cpuPage(false)
+			case 4:
+				rows = ui.cpuPage(true)
 			default:
 				rows = ui.mcpPage()
 			}
@@ -174,7 +180,7 @@ func (ui *FileUI) codeViewPage() []layout.Widget {
 			ui.SettingsDialog.Cost.Width = 240
 			return ui.SettingsDialog.Cost.Layout(gtx, th, labels, codeview.CostIndex(ui.Settings.Cost))
 		}),
-		gui.FormHint(th, "Profile samples stay visible alongside this column. Latency, throughput and micro-ops use the selected x86 CPU."),
+		gui.FormHint(th, "Profile samples stay visible alongside this column. Costs use the selected CPU for each architecture."),
 		gui.Checkbox{Theme: th, Value: &ui.ShowAsmHelp, Label: "Show instruction help on hover"}.Layout,
 		gui.Checkbox{Theme: th, Value: &ui.HoverLinksOnly, Label: "Link only the hovered line"}.Layout,
 		gui.FormHint(th, "Draws the band between source and assembly for the line under the pointer only."),
@@ -207,24 +213,36 @@ func cpuLabel(id string) string {
 	return id
 }
 
-func (ui *FileUI) cpuPage() []layout.Widget {
+func (ui *FileUI) cpuPage(arm64 bool) []layout.Widget {
 	th := ui.Theme
 	list := &ui.SettingsDialog.CPU
-	cpus := cpuIDs()
+	cpus, selected := cpuIDs(), ui.Settings.CPU
+	hint := "Choose the uops.info measurements used for x86 instruction costs. This does not change the loaded binary or its profile."
+	if arm64 {
+		list = &ui.SettingsDialog.ARM64CPU
+		cpus, selected = armCPUIDs, ui.Settings.ARM64CPU
+		hint = "Choose the reference CPU for ARM64 latency and throughput. Only Apple M1 has micro-op counts. Profile samples stay unchanged."
+	}
 	if list.Selected == -1 {
-		list.Selected = slices.Index(cpus, ui.Settings.CPU)
+		list.Selected = slices.Index(cpus, selected)
 		list.Position.First = max(0, list.Selected-3)
 	}
 	return []layout.Widget{
-		th.Muted("Choose the uops.info measurements used for x86 instruction costs. This does not change the loaded binary or its profile.", 0.95).Layout,
+		th.Muted(hint, 0.95).Layout,
 		layout.Spacer{Height: 12}.Layout,
 		func(gtx layout.Context) layout.Dimensions {
 			row := gui.NameListItem(th, list, func(i int) string {
 				return cpuLabel(cpus[i])
 			})
 			dims := list.Layout(th, gtx, len(cpus), row)
-			if i := list.Selected; i >= 0 && cpus[i] != ui.Settings.CPU {
-				ui.applySetting(func(s *AppSettings) { s.CPU = cpus[i] })
+			if i := list.Selected; i >= 0 && cpus[i] != selected {
+				ui.applySetting(func(s *AppSettings) {
+					if arm64 {
+						s.ARM64CPU = cpus[i]
+					} else {
+						s.CPU = cpus[i]
+					}
+				})
 			}
 			return dims
 		},

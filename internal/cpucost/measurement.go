@@ -77,7 +77,7 @@ func PerfForCPU(cpu, arch, canonical, nativeText string) (Perf, bool) {
 // GNU syntax for instructions whose effects we don't model yet.
 func Measure(cpu, arch string, ix disasm.Inst) (Perf, bool) {
 	if arch == "arm64" {
-		return firestorm(ix)
+		return measureARM(cpu, ix)
 	}
 	if !asmref.IsX86(arch) || ix.Effects == nil {
 		return PerfForCPU(cpu, arch, ix.Mnemonic, ix.NativeText)

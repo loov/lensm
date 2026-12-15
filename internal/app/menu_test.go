@@ -17,6 +17,8 @@ import (
 	"gioui.org/widget/material"
 
 	"loov.dev/lensm/internal/codeview"
+	"loov.dev/lensm/internal/cpucost"
+	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
 )
 
@@ -46,7 +48,7 @@ func TestCPUMenu(t *testing.T) {
 	ui.openSettings()
 	for i, id := range cpuIDs() {
 		ui.runMenuItem(layout.Context{}, choices[i].Tag)
-		ui.cpuPage()
+		ui.cpuPage(false)
 		if ui.SettingsDialog.CPU.Selected != i {
 			t.Fatalf("settings did not follow %s", id)
 		}
@@ -61,6 +63,42 @@ func TestCPUMenu(t *testing.T) {
 			if item.Label != choices[j].Label || item.Checked != (i == j) || item.Disabled {
 				t.Errorf("after %s, item %d = %+v", id, j, item)
 			}
+		}
+	}
+}
+
+func TestARM64CPUMenu(t *testing.T) {
+	choices := viewChoices(t, "ARM64 CPU")
+	ui := FileUI{Settings: DefaultAppSettings(), settingsPath: filepath.Join(t.TempDir(), "settings.json"), submenu: menuARMCPUBase}
+	ui.Settings.CPU = "ZEN4"
+	ui.Theme = gui.NewTheme(material.NewTheme(), false)
+	ui.openSettings()
+	arm := &codeview.UI{Code: &disasm.Code{Arch: "arm64"}}
+	x86 := &codeview.UI{Code: &disasm.Code{Arch: "amd64"}}
+	if len(choices) != len(armCPUIDs) || len(ui.appMenuItems()) != len(choices)+2 {
+		t.Fatal("incomplete ARM64 menu")
+	}
+	for i, id := range armCPUIDs {
+		ui.runMenuItem(layout.Context{}, choices[i].Tag)
+		ui.cpuPage(true)
+		saved, err := LoadAppSettings(ui.settingsPath)
+		if err != nil || saved.cpuFor(arm) != id || saved.cpuFor(x86) != "ZEN4" || ui.SettingsDialog.ARM64CPU.Selected != i {
+			t.Fatalf("chose %s, got %s and %s, error %v", id, saved.ARM64CPU, saved.CPU, err)
+		}
+		for j, item := range ui.appMenuItems()[2:] {
+			if item.Label != choices[j].Label || item.Checked != (i == j) || item.Disabled {
+				t.Errorf("%s item %d = %+v", id, j, item)
+			}
+		}
+	}
+	ui.closeSettings(false)
+	if ui.Settings.ARM64CPU != cpucost.Firestorm {
+		t.Fatal("Cancel kept the ARM64 CPU change")
+	}
+	for _, invalid := range []string{"", "unknown", "SKL"} {
+		ui.Settings.ARM64CPU = invalid
+		if ui.Settings.normalized().ARM64CPU != cpucost.Firestorm {
+			t.Errorf("accepted ARM64 CPU %q", invalid)
 		}
 	}
 }
@@ -122,6 +160,15 @@ func TestWindowSubmenus(t *testing.T) {
 		}
 		t.Fatalf("no item %q", label)
 	}
+	draw()
+	click("ARM64 CPU")
+	click("‹  ARM64 CPU")
+	click("ARM64 CPU")
+	click("AWS Graviton3")
+	if ui.AppMenu.Open || ui.Settings.ARM64CPU != "AWS Graviton3" || ui.submenu != 0 {
+		t.Fatal("selecting ARM64 CPU failed")
+	}
+	ui.AppMenu.Open = true
 	draw()
 	click("x86 CPU")
 	click("‹  x86 CPU")

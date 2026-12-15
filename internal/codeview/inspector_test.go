@@ -412,3 +412,32 @@ func TestArm64LaneLabelsFollowView(t *testing.T) {
 		}
 	}
 }
+
+func TestPinnedARM64CPU(t *testing.T) {
+	ix := disasm.Inst{Text: "MUL R2, R1, R0", NativeText: "mul x0, x1, x2", Mnemonic: "MUL", Size: 4, Effects: disasm.DecodeEffects("arm64", []byte{0x20, 0x7c, 2, 0x9b})}
+	base := material.NewTheme()
+	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	ui := Style{UI: &UI{Code: &disasm.Code{Arch: "arm64", Insts: []disasm.Inst{ix}}}, Theme: gui.NewTheme(base, false), ShowNative: true, TextHeight: 12, CPU: cpucost.Firestorm}
+	var s Inspector
+	s.Pin(ui, 0, ViewNativeAsm)
+	for _, tt := range []struct {
+		cpu     string
+		cycles  float64
+		hasUops bool
+	}{{"AWS Graviton2", 4, false}, {"AWS Graviton3", 2, false}, {cpucost.Firestorm, 3, true}} {
+		ui.CPU = tt.cpu
+		gtx := layout.Context{Ops: new(op.Ops), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Constraints: layout.Exact(image.Pt(500, 350))}
+		s.Layout(gtx, ui)
+		ui.Cost = "latency"
+		cell, ok := ui.cost(0)
+		if !ok || cell.value != tt.cycles || !s.pin.Value || !slices.ContainsFunc(s.rows, func(d detail) bool { return d.label == ui.CPU }) {
+			t.Errorf("%s: pinned instruction or latency did not update", ui.CPU)
+		}
+		ui.Cost = "uops"
+		_, ok = ui.cost(0)
+		summary := selectionSummary(ui.Analysis().Selection(ui.CPU, 0, 0))
+		if ok != tt.hasUops || strings.Contains(summary, "uop") != tt.hasUops || !strings.Contains(summary, ui.CPU) {
+			t.Errorf("%s: uops visible %v, summary %s", ui.CPU, ok, summary)
+		}
+	}
+}
