@@ -208,3 +208,22 @@ func TestShiftDuplicateName(t *testing.T) {
 		}
 	}
 }
+
+func TestShiftRequiresUniqueRelocation(t *testing.T) {
+	loc := &profile.Location{Address: 0x1183, Line: []profile.Line{{Function: &profile.Function{Name: "f"}}}}
+	for _, tc := range []struct {
+		bodies []Range
+		shift  int64
+		ok     bool
+	}{
+		{[]Range{{0x1000, 16}}, 0, false},
+		{[]Range{{0x180, 16}}, 0x1000, true},
+		{[]Range{{0x2180, 16}}, -0x1000, true},
+		{[]Range{{0x180, 16}, {0x2180, 16}}, 0, false},
+		{[]Range{{0x180, 16}, {0x1180, 16}, {0x2180, 16}}, 0, true},
+	} {
+		if shift, ok := profileShift([]*profile.Location{loc}, Lookup{"f": tc.bodies}); ok != tc.ok || shift != tc.shift {
+			t.Errorf("%v: shift %#x, ok %v", tc.bodies, shift, ok)
+		}
+	}
+}

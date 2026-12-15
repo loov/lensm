@@ -342,18 +342,27 @@ func profileShift(locs []*profile.Location, lookup Lookup) (int64, bool) {
 	if !known {
 		return 0, false
 	}
-	// Prefer a fixed address, then a page-aligned load address.
-	const page = 0x1000
-	shift := possible[0].lo
+	// Prefer an exact match for a binary loaded at its linked address.
 	for _, p := range possible {
 		if p.lo <= 0 && 0 <= p.hi {
 			return 0, true
 		}
-		if s := (p.lo + page - 1) &^ (page - 1); s <= p.hi {
-			shift = s
-		}
 	}
-	return shift, true
+	// Without a unique page-aligned slide the instruction is ambiguous.
+	const page = 0x1000
+	var shift int64
+	found := false
+	for _, p := range possible {
+		s := (p.lo + page - 1) &^ (page - 1)
+		if s < p.lo || s > p.hi {
+			continue
+		}
+		if found || p.hi-s >= page {
+			return 0, false
+		}
+		shift, found = s, true
+	}
+	return shift, found
 }
 
 // IsRuntime reports whether name is in the Go runtime, which Hide
