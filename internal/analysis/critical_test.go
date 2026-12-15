@@ -80,3 +80,14 @@ func TestCriticalPathInputTiming(t *testing.T) {
 		t.Fatal(p)
 	}
 }
+
+func TestRepeatedMoveHasVariableCost(t *testing.T) {
+	rows := decodedRows(t, "amd64", "fc", "f3a4")
+	rows[1].Mnemonic = "MOVSB"
+	costs := New(&disasm.Code{Arch: "amd64", Insts: rows}).Costs("SKL")
+	inputs := Dependencies(rows)
+	p := estimate(rows, inputs, costs, 0, 1)
+	if costs[1].Known || p.Incomplete != rows[1].Text || !slices.Contains(inputs[1], Dependency{0, disasm.DF, all}) {
+		t.Fatal(p, costs, inputs)
+	}
+}

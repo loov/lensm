@@ -194,7 +194,7 @@ func (e *Effects) ordered(set RegisterSet, write bool, yield func(Register) bool
 			return
 		}
 	}
-	if e.implicit != NoRegister && (!emit(e.implicit) || !emit(e.implicitHigh)) {
+	if !emit(e.implicit) || !emit(e.implicitSecond) {
 		return
 	}
 	for i := range e.Operands {

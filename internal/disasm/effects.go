@@ -42,7 +42,7 @@ type Effects struct {
 	// Zero means equal inputs cancel without a data dependency.
 	Zero bool
 	// Implicit inputs precede explicit operands in dependency order.
-	implicit, implicitHigh Register
+	implicit, implicitSecond Register
 	// Address describes the explicit memory operand, including LEA.
 	Address *Address
 	// Partial explains which inputs or outputs depend on runtime values.
@@ -214,7 +214,56 @@ func x86Effects(in x86.Inst) *Effects {
 		stack, acc, high = ESP, EAX, EDX
 	}
 	switch op {
-	case "NOP":
+	case "NOP", "PAUSE":
+		return e
+	case "CLC", "STC", "CMC":
+		e.access(CF, op == "CMC", true)
+		return e
+	case "CLD", "STD":
+		e.access(DF, false, true)
+		return e
+	case "CPUID":
+		for _, r := range []x86.Reg{x86.EAX, x86.ECX, x86.EBX, x86.EDX} {
+			reg, _ := x86Reg(r, in.Mode)
+			e.touch(reg, when(r == x86.EAX || r == x86.ECX, lowBytes(32)), AllBytes)
+		}
+		e.Partial = "The selected leaf determines whether ECX supplies a subleaf."
+		return e
+	case "MOVSB", "MOVSW", "MOVSD", "MOVSQ", "STOSB", "STOSW", "STOSD", "STOSQ":
+		// String moves have two implicit addresses. Avoid treating them
+		// as a single explicit memory operand.
+		if in.Mode != in.AddrSize {
+			return nil
+		}
+		e.Load, e.Store = strings.HasPrefix(op, "MOV"), true
+		e.access(DF, true, false)
+		for _, prefix := range in.Prefix {
+			switch prefix & 0xff {
+			case x86.PrefixREP, x86.PrefixREPN:
+				count, _ := x86Reg(x86.ECX, in.Mode)
+				e.implicit = count
+				e.access(count, true, true)
+				e.Partial = "The repeat count determines the range. A zero count skips the access."
+			case x86.PrefixFS, x86.PrefixGS:
+				if e.Load {
+					seg := FS
+					if prefix&0xff == x86.PrefixGS {
+						seg = GS
+					}
+					e.implicitSecond = seg
+					e.access(seg, true, false)
+				}
+			}
+		}
+		if e.Load {
+			src, _ := x86Reg(x86.ESI, in.Mode)
+			e.access(src, true, true)
+		} else {
+			width := map[string]int{"STOSB": 8, "STOSW": 16, "STOSD": 32, "STOSQ": 64}[op]
+			e.touch(acc, lowBytes(width), 0)
+		}
+		dst, _ := x86Reg(x86.EDI, in.Mode)
+		e.access(dst, true, true)
 		return e
 	case "MOV", "MOVZX", "MOVSX", "MOVSXD", "LEA", "MOVSS", "MOVSD_XMM", "CVTSI2SD", "CVTSI2SS", "CVTSS2SD", "CVTSD2SS", "SQRTSD", "SQRTSS", "RSQRTSS", "RCPSS":
 		read, write = false, true
@@ -295,7 +344,7 @@ func x86Effects(in x86.Inst) *Effects {
 					dest = AllBytes
 				}
 				e.touch(acc, lowBytes(bits), dest)
-				e.implicitHigh = high
+				e.implicitSecond = high
 				e.touch(high, when(div, lowBytes(bits)), dest)
 			}
 		} else {

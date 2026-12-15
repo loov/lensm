@@ -13,6 +13,16 @@ func TestEffects(t *testing.T) {
 		load, store              bool
 		flow                     Flow
 	}{
+		{"amd64", "f8", "", "CF", false, false, ""},
+		{"amd64", "f5", "CF", "CF", false, false, ""},
+		{"amd64", "f3a4", "DF RCX RSI RDI", "RCX RSI RDI", true, true, ""},
+		{"amd64", "64a4", "DF FS RSI RDI", "RSI RDI", true, true, ""},
+		{"amd64", "f348ab", "DF RCX RAX RDI", "RCX RDI", false, true, ""},
+		{"386", "a5", "DF ESI EDI", "ESI EDI", true, true, ""},
+		{"amd64", "0fa2", "RAX RCX", "RAX RCX RDX RBX", false, false, ""},
+		{"arm64", "067c7dd3", "X0", "X6", false, false, ""},
+		{"arm64", "0000621e", "X0", "V0", false, false, ""},
+		{"arm64", "a67ca69b", "X5 X6", "X6", false, false, ""},
 		{"amd64", "488b04cb", "RBX RCX", "RAX", true, false, ""},
 		{"amd64", "488d04cb", "RBX RCX", "RAX", false, false, ""},
 		{"amd64", "8903", "RBX RAX", "", false, true, ""},

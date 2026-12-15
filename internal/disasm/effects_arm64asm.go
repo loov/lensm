@@ -60,6 +60,9 @@ func armEffects(in arm.Inst) *Effects {
 	case "NOP":
 		return e
 	case "MOV", "MOVZ", "MOVN", "MOVK", "MVN", "ADD", "SUB", "NEG", "MUL", "MADD", "MSUB", "SMULH", "UMULH", "SDIV", "UDIV", "AND", "ORR", "EOR", "BIC", "LSL", "LSR", "ASR", "ROR", "CLZ", "RBIT", "REV", "UBFX", "SXTW", "UXTB", "UXTH", "FMOV", "FADD", "FSUB", "FMUL", "FDIV", "FMADD", "FMSUB", "FNEG", "FABS", "FSQRT", "ADR", "ADRP":
+	case "UBFIZ", "SBFX", "SBFIZ", "SXTB", "SXTH", "EON", "UMULL", "SMULL", "SCVTF", "UCVTF", "FCVT", "FCVTZS", "FCVTZU":
+	case "BFI", "BFXIL":
+		accumulate = true
 	case "DUP", "INS", "UMOV", "SMOV", "MOVI", "MVNI", "EXT", "NOT", "ORN", "CNT", "REV16", "REV32", "REV64",
 		"CMEQ", "CMGE", "CMGT", "CMHI", "CMHS", "CMLE", "CMLT", "CMTST", "FCMEQ", "FCMGE", "FCMGT",
 		"ADDP", "ADDV", "UADDLV", "SADDLV", "UMAX", "UMIN", "SMAX", "SMIN", "UMAXV", "UMINV", "SMAXV", "SMINV",
@@ -78,7 +81,7 @@ func armEffects(in arm.Inst) *Effects {
 		e.access(NZCV, false, true)
 	case "ADDS", "SUBS", "ANDS", "NEGS":
 		e.access(NZCV, false, true)
-	case "CSEL", "CSET", "CSETM", "CSINC", "CSINV", "CSNEG", "FCSEL", "ADC", "SBC":
+	case "CNEG", "CINC", "CINV", "CSEL", "CSET", "CSETM", "CSINC", "CSINV", "CSNEG", "FCSEL", "ADC", "SBC":
 		e.access(NZCV, true, false)
 	case "LDR", "LDUR", "LDRB", "LDRH", "LDRSB", "LDRSH", "LDRSW", "LDURB", "LDURH", "LDURSW", "LDAR", "LDARB", "LDARH", "LDXR", "LDXRB", "LDXRH", "LDAXR", "LDAXRB", "LDAXRH":
 		e.Load = true

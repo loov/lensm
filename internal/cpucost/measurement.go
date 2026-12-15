@@ -76,6 +76,10 @@ func Measure(cpu, arch string, ix disasm.Inst) (Perf, bool) {
 	if !asmref.IsX86(arch) || ix.Effects == nil {
 		return PerfForCPU(cpu, arch, ix.Mnemonic, ix.NativeText)
 	}
+	// A repeated string operation has no fixed cost per instruction.
+	if e := ix.Effects; e.Store && len(e.Operands) == 0 && e.Partial != "" {
+		return Perf{}, false
+	}
 	var operands []operandClass
 	var addr addressing
 	width := 0
