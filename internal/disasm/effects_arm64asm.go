@@ -1,6 +1,7 @@
 package disasm
 
 import (
+	"strconv"
 	"strings"
 
 	arm "golang.org/x/arch/arm64/arm64asm"
@@ -37,10 +38,25 @@ func armEffects(in arm.Inst) *Effects {
 	e := new(Effects)
 	op := in.Op.String()
 	destinations := 1
+	accumulate := false
+	vectorMemoryBits := 0
 	switch op {
 	case "NOP":
 		return e
 	case "MOV", "MOVZ", "MOVN", "MOVK", "MVN", "ADD", "SUB", "NEG", "MUL", "MADD", "MSUB", "SMULH", "UMULH", "SDIV", "UDIV", "AND", "ORR", "EOR", "BIC", "LSL", "LSR", "ASR", "ROR", "CLZ", "RBIT", "REV", "UBFX", "SXTW", "UXTB", "UXTH", "FMOV", "FADD", "FSUB", "FMUL", "FDIV", "FMADD", "FMSUB", "FNEG", "FABS", "FSQRT", "ADR", "ADRP":
+	case "DUP", "INS", "UMOV", "SMOV", "MOVI", "MVNI", "EXT", "NOT", "ORN", "CNT", "REV16", "REV32", "REV64",
+		"CMEQ", "CMGE", "CMGT", "CMHI", "CMHS", "CMLE", "CMLT", "CMTST", "FCMEQ", "FCMGE", "FCMGT",
+		"ADDP", "ADDV", "UADDLV", "SADDLV", "UMAX", "UMIN", "SMAX", "SMIN", "UMAXV", "UMINV", "SMAXV", "SMINV",
+		"FADDP", "FMAX", "FMIN", "FMAXP", "FMINP", "FMULX", "FMAXNM", "FMINNM",
+		"SHL", "USHR", "SSHR", "USHL", "SSHL", "RSHRN", "SHRN", "TBL", "TRN1", "TRN2", "ZIP1", "ZIP2", "UZP1", "UZP2",
+		"AESMC", "AESIMC", "PMUL", "PMULL", "PMULL2":
+	case "AESE", "AESD", "SRI", "SLI", "TBX", "BIT", "BIF", "BSL", "FMLA", "FMLS", "MLA", "MLS", "UMLAL", "SMLAL", "UMLSL", "SMLSL":
+		accumulate = true
+	case "LD1", "LD2", "LD3", "LD4", "LD1R", "LD2R", "LD3R", "LD4R":
+		e.Load = true
+	case "ST1", "ST2", "ST3", "ST4":
+		e.Store = true
+		destinations = 0
 	case "CMP", "CMN", "TST", "FCMP":
 		destinations = 0
 		e.access("NZCV", false, true)
@@ -86,7 +102,7 @@ func armEffects(in arm.Inst) *Effects {
 		if arg == nil {
 			break
 		}
-		a := Operand{Text: arg.String(), Read: !zero && (i >= destinations || op == "MOVK"), Write: i < destinations}
+		a := Operand{Text: arg.String(), Read: !zero && (i >= destinations || op == "MOVK" || accumulate), Write: i < destinations}
 		switch v := arg.(type) {
 		case arm.Reg, arm.RegSP, arm.RegExtshiftAmount:
 			name, bits := armRegister(a.Text)
@@ -94,13 +110,28 @@ func armEffects(in arm.Inst) *Effects {
 				return nil
 			}
 			a.Kind, a.Bits = OperandRegister, bits
-			e.access(name, a.Read, a.Write)
-		case arm.MemImmediate:
-			if v.Mode == arm.AddrPostReg {
+			e.touch(name, when(a.Read, lowBytes(bits)), when(a.Write, allBytes))
+		case arm.RegisterWithArrangement, arm.RegisterWithArrangementAndIndex:
+			// The immediate forms insert bits in the old destination.
+			if i == 0 && in.Args[2] == nil && (op == "ORR" || op == "BIC") {
+				a.Read = true
+			}
+			width, mem := e.armVector(a, strings.HasPrefix(op, "LD") && strings.HasSuffix(op, "R"))
+			if width == 0 {
 				return nil
 			}
+			a.Kind, a.Bits = OperandRegister, width
+			vectorMemoryBits = mem
+		case arm.MemImmediate:
+			if v.Mode == arm.AddrPostReg {
+				_, reg, ok := strings.Cut(a.Text, "], ")
+				if !ok {
+					return nil
+				}
+				e.access(reg, true, false)
+			}
 			a.Kind, a.Read, a.Write = OperandMemory, e.Load, e.Store
-			e.access(v.Base.String(), true, v.Mode == arm.AddrPostIndex || v.Mode == arm.AddrPreIndex)
+			e.access(v.Base.String(), true, v.Mode == arm.AddrPostIndex || v.Mode == arm.AddrPreIndex || v.Mode == arm.AddrPostReg)
 		case arm.MemExtend:
 			a.Kind, a.Read, a.Write = OperandMemory, e.Load, e.Store
 			e.access(v.Base.String(), true, false)
@@ -120,6 +151,9 @@ func armEffects(in arm.Inst) *Effects {
 		}
 		if a.Kind == OperandMemory && i > 0 {
 			a.Bits = e.Operands[0].Bits
+			if vectorMemoryBits > 0 {
+				a.Bits = vectorMemoryBits
+			}
 			switch op {
 			case "LDRB", "LDRSB", "LDURB", "STRB", "STURB":
 				a.Bits = 8
@@ -136,4 +170,62 @@ func armEffects(in arm.Inst) *Effects {
 		e.Operands = append(e.Operands, a)
 	}
 	return e
+}
+
+// x/arch keeps vector lists and lane indices private. Its decoder
+// spells them as V0.4S, {V0.4S-V3.4S}, {V31.B, V0.B}[1], etc.
+func (e *Effects) armVector(a Operand, replicate bool) (width, memoryBits int) {
+	list, index, indexed := strings.Cut(a.Text, "[")
+	list = strings.Trim(list, "{}")
+	first, rest, span := strings.Cut(list, "-")
+	count := strings.Count(list, ",") + 1
+	if !span {
+		first, _, _ = strings.Cut(list, ",")
+	}
+	reg, shape, ok := strings.Cut(first, ".")
+	if !ok || len(shape) == 0 {
+		return 0, 0
+	}
+	start, err := strconv.Atoi(strings.TrimPrefix(reg, "V"))
+	if err != nil || start < 0 || start > 31 {
+		return 0, 0
+	}
+	if span {
+		end, _, _ := strings.Cut(rest, ".")
+		stop, err := strconv.Atoi(strings.TrimPrefix(end, "V"))
+		if err != nil || stop < start || stop > 31 {
+			return 0, 0
+		}
+		count = stop - start + 1
+	}
+	size := strings.IndexByte("BHSDQ", shape[len(shape)-1])
+	if size < 0 {
+		return 0, 0
+	}
+	bits := 8 << size
+	lanes := 1
+	if len(shape) > 1 {
+		lanes, err = strconv.Atoi(shape[:len(shape)-1])
+		if err != nil || lanes <= 0 || lanes*bits > 128 {
+			return 0, 0
+		}
+	}
+	width = lanes * bits
+	read, write := lowBytes(width), allBytes
+	if indexed {
+		lane, err := strconv.Atoi(strings.TrimSuffix(index, "]"))
+		if err != nil || lane < 0 || (lane+1)*bits > 128 {
+			return 0, 0
+		}
+		read = lowBytes(bits) << (lane * bits / 8)
+		write = read
+	}
+	for j := 0; j < count; j++ {
+		name := "V" + strconv.Itoa((start+j)%32)
+		e.touch(name, when(a.Read, read), when(a.Write, write))
+	}
+	if replicate {
+		return width, count * bits
+	}
+	return width, count * width
 }

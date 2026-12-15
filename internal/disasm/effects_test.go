@@ -82,3 +82,32 @@ func TestMaskedSIMD(t *testing.T) {
 		}
 	}
 }
+
+func TestNEON(t *testing.T) {
+	for _, tc := range []struct {
+		code, reads, writes string
+		memory              int
+	}{
+		{"a50c014e", "X5", "V5", 0},
+		{"e71c272e", "", "V7", 0},
+		{"01a0df4c", "X0", "V1 V2 X0", 256},
+		{"238c206e", "V1 V0", "V3", 0},
+		{"40e9604d", "X10", "V0 V1 V2 V3", 128},
+		{"20209f4c", "V0 V1 V2 V3 X1", "X1", 512},
+		{"c4472c6f", "V4 V30", "V4", 0},
+		{"8c011f4e", "V12 V31", "V12", 0},
+		{"4048284e", "V0 V2", "V0", 0},
+		{"063d084e", "V8", "X6", 0},
+		{"2008c03d", "X1", "V0", 128},
+	} {
+		b, _ := hex.DecodeString(tc.code)
+		e := DecodeEffects("arm64", b)
+		if e == nil || strings.Join(e.Reads, " ") != tc.reads || strings.Join(e.Writes, " ") != tc.writes {
+			t.Errorf("%s: %+v", tc.code, e)
+			continue
+		}
+		if tc.memory > 0 && e.Operands[1].Bits != tc.memory {
+			t.Errorf("%s: %+v", tc.code, e.Operands)
+		}
+	}
+}

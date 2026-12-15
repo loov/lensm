@@ -116,3 +116,18 @@ func TestSIMDInputs(t *testing.T) {
 		})
 	}
 }
+
+func TestNEONDependencies(t *testing.T) {
+	// Load four replicated words, compare V1 with V0, store V0..V3.
+	rows := decodedRows(t, "arm64", "40e9604d", "238c206e", "20209f4c")
+	want := [][]Dependency{nil, {{0, "V1"}, {0, "V0"}}, {{0, "V0"}, {0, "V1"}, {0, "V2"}, {1, "V3"}}}
+	if got := Dependencies(rows); !reflect.DeepEqual(got, want) {
+		t.Fatalf("inputs %v, want %v", got, want)
+	}
+	// Load Q0, replace D[1], then read D[0] and D[1].
+	rows = decodedRows(t, "arm64", "2000c03d", "201c184e", "023c084e", "033c184e")
+	want = [][]Dependency{nil, nil, {{0, "V0"}}, {{1, "V0"}}}
+	if got := Dependencies(rows); !reflect.DeepEqual(got, want) {
+		t.Fatalf("lanes %v, want %v", got, want)
+	}
+}
