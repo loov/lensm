@@ -36,6 +36,16 @@ func TestDecodedHelpInBothSyntaxes(t *testing.T) {
 	}
 }
 
+func TestVectorAddHelp(t *testing.T) {
+	ix := disasm.Inst{Text: "VADD V5.H8, V18.H8, V9.H8", NativeText: "add v9.8h, v18.8h, v5.8h", Mnemonic: "ADD", Effects: disasm.DecodeEffects("arm64", []byte{0x49, 0x86, 0x65, 0x4e})}
+	for _, native := range []bool{false, true} {
+		h, ok := ForDecoded("", "arm64", ix, native)
+		if !ok || h.Description != "Add corresponding lanes." || h.Note != "" {
+			t.Fatal(h)
+		}
+	}
+}
+
 func TestAddressAndBranchHelp(t *testing.T) {
 	for _, tc := range []struct {
 		arch, text, want string

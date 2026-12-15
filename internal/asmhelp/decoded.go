@@ -65,6 +65,19 @@ func ForDecoded(cpu, arch string, ix disasm.Inst, native bool) (Help, bool) {
 			}
 		}
 	}
+	// Shared mnemonics can have a scalar or indexed brief in the reference.
+	if arch == "arm64" && len(a) >= 2 && a[0].RegisterCount > 0 {
+		var desc string
+		if ix.Mnemonic == "MOV" {
+			desc = "Copy the selected value into the vector register."
+		} else if len(a) == 3 && a[2].LaneBits != 0 {
+			desc = vectorBrief[ix.Mnemonic]
+		}
+		if desc != "" {
+			h.Description, h.Explanation, h.Note = desc, "", ""
+			return h, true
+		}
+	}
 	if arch == "arm64" && len(a) == 3 {
 		dst, x, y := a[0].Text, a[1].Text, a[2].Text
 		switch ix.Mnemonic {
@@ -97,4 +110,18 @@ func ForDecoded(cpu, arch string, ix disasm.Inst, native bool) (Help, bool) {
 
 var operators = map[disasm.Operation]string{
 	disasm.OpAdd: "+", disasm.OpSubtract: "-", disasm.OpAnd: "&", disasm.OpOr: "|", disasm.OpXor: "^",
+}
+
+var vectorBrief = map[string]string{
+	"ADD":   "Add corresponding lanes.",
+	"FADD":  "Add corresponding floating-point lanes.",
+	"SUB":   "Subtract corresponding lanes.",
+	"FSUB":  "Subtract corresponding floating-point lanes.",
+	"ADDP":  "Add adjacent pairs from each input vector.",
+	"FADDP": "Add adjacent floating-point pairs from each input vector.",
+	"ORR":   "Compute the bitwise OR in each lane.",
+	"MUL":   "Multiply corresponding integer lanes.",
+	"FMUL":  "Multiply corresponding floating-point lanes.",
+	"FMLA":  "Multiply corresponding lanes and add to the accumulator.",
+	"FMLS":  "Subtract the product of corresponding lanes from the accumulator.",
 }
