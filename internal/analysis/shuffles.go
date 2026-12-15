@@ -134,6 +134,20 @@ func byteLookup(op string, a []disasm.Operand) LaneFlow {
 	switch op {
 	case "TBL":
 		f.Caption = fmt.Sprintf("A0 is a %d-byte table. Out-of-range indices give zero.", 16*table.RegisterCount)
+	case "VPERMI2B", "VPERMT2B":
+		if len(a) != 3 {
+			return LaneFlow{}
+		}
+		index, table = a[0], a[1]
+		if op == "VPERMT2B" {
+			index, table = table, index
+		}
+		f.Caption = fmt.Sprintf("AB joins tables A and B in order. Indices wrap at %d bytes.", table.Bits/4)
+		f.Inputs = []LaneGroup{laneGroup(laneName(table), 0, 1), laneGroup(laneName(a[2]), 1, 1), laneGroup(laneName(index), 2, 3)}
+		for j := range 3 {
+			f.result(fmt.Sprintf("AB[C%d]", j), Lane{0, 0}, Lane{1, 0}, Lane{2, j})
+		}
+		return f
 	case "VPERMB":
 		table, index = index, table
 		f.Caption = fmt.Sprintf("A0 is a %d-byte table. Indices wrap at its size.", table.Bits/8)

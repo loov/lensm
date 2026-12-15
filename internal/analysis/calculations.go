@@ -13,6 +13,26 @@ func (f *LaneFlow) result(label string, sources ...Lane) {
 	f.Results = append(f.Results, LaneResult{label, sources})
 }
 
+func clearRegisters(op string, e *disasm.Effects) LaneFlow {
+	regs := "Z0–Z7"
+	if e.Writes.Has(disasm.X0 + 15) {
+		regs = "Z0–Z15"
+	}
+	f := LaneFlow{Title: "Clear vector registers", Caption: "128-bit cells · each register", Outputs: []LaneGroup{{Name: regs}}}
+	if op == "VZEROALL" {
+		f.Inputs = []LaneGroup{laneGroup("Constant zero", 0, 1)}
+		f.Outputs[0].Lanes = make([]Lane, 4)
+		return f
+	}
+	f.Title = "Keep the low 128 bits"
+	f.Inputs = []LaneGroup{laneGroup("Low bits", 0, 1), laneGroup("Zero", 1, 1)}
+	f.result("A0", Lane{0, 0})
+	for range 3 {
+		f.result("0", Lane{1, 0})
+	}
+	return f
+}
+
 func calculationFlow(op string, e *disasm.Effects) LaneFlow {
 	a := e.Operands
 	dst := a[0]
@@ -117,7 +137,7 @@ func calculationFlow(op string, e *disasm.Effects) LaneFlow {
 		return LaneFlow{}
 	}
 	n := min(4, total/bits)
-	if len(symbol) > 1 {
+	if unary || symbol == "join" || symbol == "min" || symbol == "max" {
 		n = min(3, n)
 	}
 	f.Caption = laneCaption(bits, n, total/bits)

@@ -20,6 +20,7 @@ func TestLaneFlow(t *testing.T) {
 		{"arm64", "26189d4e", "UZP1", "V6", []Lane{{0, 0}, {0, 2}, {1, 0}, {1, 2}}},
 		{"arm64", "5568c34e", "TRN2", "V21", []Lane{{0, 1}, {1, 1}}},
 		{"arm64", "614d004c", "ST3", "[X11]", []Lane{{0, 0}, {1, 0}, {2, 0}, {0, 1}, {1, 1}, {2, 1}}},
+		{"amd64", "c5fc77", "VZEROALL", "Z0–Z15", []Lane{{}, {}, {}, {}}},
 		{"amd64", "62825d018dfa", "VPERMB", "", nil},
 		{"amd64", "62f1fe486f00", "VMOVDQU64", "Z0", []Lane{{0, 0}, {0, 1}, {0, 2}, {0, 3}, {0, 4}, {0, 5}, {0, 6}, {0, 7}}},
 		{"amd64", "62f1fe496f00", "VMOVDQU64", "", nil},
@@ -183,6 +184,8 @@ func TestCombinedLanes(t *testing.T) {
 		label         string
 		sources       []Lane
 	}{
+		{"amd64", "c5f877", "VZEROUPPER", 0, "A0", []Lane{{0, 0}}},
+		{"amd64", "c5f877", "VZEROUPPER", 1, "0", []Lane{{1, 0}}},
 		{"amd64", "660fd7c1", "PMOVMSKB", 3, "bit 3", []Lane{{0, 3}}},
 		{"amd64", "660f2ec1", "UCOMISD", 0, "compare(A0, B0)", []Lane{{0, 0}, {1, 0}}},
 		{"amd64", "f2480f2ac1", "CVTSI2SD", 0, "float64(A0)", []Lane{{0, 0}}},
@@ -219,6 +222,20 @@ func TestByteLookup(t *testing.T) {
 		ix.Mnemonic = tc.op
 		f := (Instruction{Arch: tc.arch, Inst: &ix}).LaneFlow()
 		if len(f.Inputs) != 2 || f.Inputs[0].Name != tc.table || len(f.Inputs[0].Lanes) != 1 || f.Inputs[1].Name != tc.index || len(f.Results) != 3 || f.Results[2].Label != "A0[B2]" || !slices.Equal(f.Results[2].Sources, []Lane{{0, 0}, {1, 2}}) {
+			t.Errorf("%s: %+v", tc.op, f)
+		}
+	}
+}
+
+func TestTwoTableLookup(t *testing.T) {
+	for _, tc := range []struct{ hex, op, first, second, index string }{
+		{"62423d0875ff", "VPERMI2B", "X8", "X15", "X31"},
+		{"62e27d087de2", "VPERMT2B", "X20", "X2", "X0"},
+	} {
+		ix := decodedRows(t, "amd64", tc.hex)[0]
+		ix.Mnemonic = tc.op
+		f := (Instruction{Arch: "amd64", Inst: &ix}).LaneFlow()
+		if len(f.Inputs) != 3 || f.Inputs[0].Name != tc.first || f.Inputs[1].Name != tc.second || f.Inputs[2].Name != tc.index || f.RGB || len(f.Results) != 3 || f.Results[2].Label != "AB[C2]" {
 			t.Errorf("%s: %+v", tc.op, f)
 		}
 	}

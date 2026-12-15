@@ -64,10 +64,16 @@ func laneName(a disasm.Operand) string {
 // LaneFlow draws only relationships determined by the encoding.
 func (i Instruction) LaneFlow() LaneFlow {
 	e := i.Inst.Effects
-	if e == nil || e.Partial != "" || len(e.Operands) < 2 {
+	if e == nil || e.Partial != "" {
 		return LaneFlow{}
 	}
 	a, op := e.Operands, i.Inst.Mnemonic
+	if op == "VZEROUPPER" || op == "VZEROALL" {
+		return clearRegisters(op, e)
+	}
+	if len(a) < 2 {
+		return LaneFlow{}
+	}
 	dst := a[0]
 	switch op {
 	case "LD1", "LD2", "LD3", "LD4", "ST1", "ST2", "ST3", "ST4", "LD1R", "LD2R", "LD3R", "LD4R":
@@ -78,7 +84,7 @@ func (i Instruction) LaneFlow() LaneFlow {
 		if len(a) == 3 && dst.Register >= disasm.V0 {
 			return blockFlow(a[2], e.Store, dst.Bits/8, laneName(dst), laneName(a[1]))
 		}
-	case "PSHUFB", "VPSHUFB", "VPERMB", "TBL":
+	case "PSHUFB", "VPSHUFB", "VPERMB", "VPERMI2B", "VPERMT2B", "TBL":
 		return byteLookup(op, a)
 	case "ZIP1", "ZIP2", "UZP1", "UZP2", "TRN1", "TRN2":
 		if len(a) == 3 && dst.LaneBits != 0 {
