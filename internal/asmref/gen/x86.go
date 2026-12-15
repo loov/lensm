@@ -71,16 +71,27 @@ func ParseX86File(b *Builder, path string) error {
 					break
 				}
 				building = true
-				m = asmref.ArchPerf{
-					Arch:  curArch,
-					Uops:  atoi(attr(t, "uops")),
-					Ports: strings.TrimSpace(attr(t, "ports")),
-					TP:    measuredThroughput(t),
-				}
+				m = asmref.ArchPerf{Arch: curArch}
+				m.Metrics = *metrics(t, "", asmref.Metrics{})
+				m.Same = metrics(t, "_same_reg", m.Metrics)
+				m.Indexed = metrics(t, "_indexed", m.Metrics)
 			case "latency":
 				if building {
-					if c := atoi(attr(t, "cycles")); c > m.Latency {
-						m.Latency = c
+					normal := timing(t, "cycles")
+					previous := m.Metrics
+					m.Latency = asmref.Worst(m.Latency, normal)
+					m.Base = asmref.Worst(m.Base, timing(t, "cycles_addr"))
+					m.Index = asmref.Worst(m.Index, timing(t, "cycles_addr_index"))
+					m.Memory = asmref.Worst(m.Memory, timing(t, "cycles_mem"))
+					same := timing(t, "cycles_same_reg")
+					if same != nil && m.Same == nil {
+						m.Same = &previous
+					}
+					if m.Same != nil {
+						if same == nil {
+							same = normal
+						}
+						m.Same.Latency = asmref.Worst(m.Same.Latency, same)
 					}
 				}
 			}
@@ -149,17 +160,40 @@ func addX86(b *Builder, inst *x86Inst) {
 	b.Add(mnemonic, inst.summary, "", syntax, variants, nil)
 }
 
-// measuredThroughput prefers the loop-measured throughput, falling back to the
-// unrolled measurement.
-func measuredThroughput(t xml.StartElement) float64 {
-	for _, key := range []string{"TP_loop", "TP_unrolled", "TP"} {
-		if v := attr(t, key); v != "" {
-			if f, err := strconv.ParseFloat(v, 64); err == nil {
-				return f
-			}
+func timing(t xml.StartElement, key string) *asmref.Timing {
+	for _, name := range []string{key, "max_" + key} {
+		if v := attr(t, name); v != "" {
+			return &asmref.Timing{Cycles: atoi(v), Upper: attr(t, name+"_is_upper_bound") == "1"}
 		}
 	}
-	return 0
+	return nil
+}
+
+func metrics(t xml.StartElement, suffix string, base asmref.Metrics) *asmref.Metrics {
+	m := base
+	u, p := attr(t, "uops"+suffix), strings.TrimSpace(attr(t, "ports"+suffix))
+	if u != "" || suffix == "" {
+		m.Uops, m.NoUops = atoi(u), u == ""
+		if m.Uops != base.Uops {
+			m.Ports = ""
+		}
+	}
+	if p != "" {
+		m.Ports = p
+	}
+	if suffix == "" {
+		m.NoTP = true
+	}
+	for _, key := range []string{"TP_loop", "TP_unrolled", "TP"} {
+		if v, err := strconv.ParseFloat(attr(t, key+suffix), 64); err == nil {
+			m.TP, m.NoTP = v, false
+			break
+		}
+	}
+	if suffix != "" && m == base {
+		return nil
+	}
+	return &m
 }
 
 func atoi(s string) int {

@@ -41,7 +41,7 @@ func estimate(insts []disasm.Inst, inputs [][]Dependency, perf []Measurement, fi
 		if !p.Known {
 			continue
 		}
-		if p.Latency > 0 {
+		if p.HasLatency {
 			path.Timed++
 		}
 		if addPorts(groups, p.Ports) {
@@ -73,7 +73,7 @@ func estimate(insts []disasm.Inst, inputs [][]Dependency, perf []Measurement, fi
 	for i := first; i <= last; i++ {
 		parent, best := -1, 0
 		for _, in := range inputs[i] {
-			if in.From >= first && scores[in.From-first] > best {
+			if in.From >= first && (parent < 0 || scores[in.From-first] > best) {
 				parent, best = in.From, scores[in.From-first]
 			}
 		}
@@ -82,7 +82,7 @@ func estimate(insts []disasm.Inst, inputs [][]Dependency, perf []Measurement, fi
 			weight = perf[i].Latency
 		}
 		prev[i-first], scores[i-first] = parent, best+weight
-		if scores[i-first] > scores[end-first] {
+		if scores[i-first] > scores[end-first] || parent >= 0 && scores[i-first] == scores[end-first] {
 			end = i
 		}
 	}

@@ -16,15 +16,15 @@ func TestCriticalPath(t *testing.T) {
 	}
 	inputs := Dependencies(insts)
 	perf := []Measurement{
-		{cpucost.Perf{Latency: 2, Ports: "1*p0"}, true},
-		{cpucost.Perf{Latency: 4, Ports: "2*p01"}, true},
-		{cpucost.Perf{Latency: 3, Ports: "1*p1"}, true},
+		{cpucost.Perf{HasLatency: true, Latency: 2, Ports: "1*p0"}, true},
+		{cpucost.Perf{HasLatency: true, Latency: 4, Ports: "2*p01"}, true},
+		{cpucost.Perf{HasLatency: true, Latency: 3, Ports: "1*p1"}, true},
 	}
 	p := estimate(insts, inputs, perf, 0, 2)
 	if p.Cycles != 7 || p.Group != "01" || p.Pressure != 2 || !slices.Equal(p.Rows, []int{1, 2}) {
 		t.Fatal(p)
 	}
-	perf[0].Latency = 0
+	perf[0].HasLatency = false
 	if p := estimate(insts, inputs, perf, 0, 2); p.Cycles != 0 || p.Timed != 2 || len(p.Rows) != 2 {
 		t.Fatal(p)
 	}
@@ -49,5 +49,16 @@ func TestZeroIdiomBreaksCriticalPath(t *testing.T) {
 	p := estimate(insts, Dependencies(insts), make([]Measurement, len(insts)), 0, 2)
 	if !slices.Equal(p.Rows, []int{1, 2}) {
 		t.Fatal(p)
+	}
+}
+
+func TestZeroLatencyPath(t *testing.T) {
+	insts := []disasm.Inst{{Effects: &disasm.Effects{Writes: []string{"A"}}}, {Effects: &disasm.Effects{Reads: []string{"A"}}}}
+	perf := []Measurement{{cpucost.Perf{HasLatency: true}, true}, {cpucost.Perf{HasLatency: true}, true}}
+	for _, cycles := range []int{0, 1} {
+		perf[1].Latency = cycles
+		if got := estimate(insts, Dependencies(insts), perf, 0, 1); got.Timed != 2 || got.Cycles != cycles || !slices.Equal(got.Rows, []int{0, 1}) {
+			t.Fatal(got)
+		}
 	}
 }

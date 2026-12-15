@@ -37,11 +37,11 @@ func (ui Style) cost(i int) (costCell, bool) {
 	p := ui.Analysis().Costs(ui.CPU)[i]
 	switch ui.Cost {
 	case "latency":
-		return costCell{float64(p.Latency), func(v float64) string { return "lat " + strconv.Itoa(int(v)) + "c" }}, p.Known && p.Latency > 0
+		return costCell{float64(p.Latency), func(v float64) string { return "lat " + latencyLabel(p.Perf) + "c" }}, p.Known && p.HasLatency
 	case "throughput":
-		return costCell{p.TP, func(v float64) string { return "tp " + strconv.FormatFloat(v, 'g', 3, 64) }}, p.Known && p.TP > 0
+		return costCell{p.TP, func(v float64) string { return "tp " + strconv.FormatFloat(v, 'g', 3, 64) }}, p.Known && !p.NoTP
 	case "uops":
-		return costCell{float64(p.Uops), func(v float64) string { return uopsLabel(int(v)) }}, p.Known
+		return costCell{float64(p.Uops), func(v float64) string { return uopsLabel(int(v)) }}, p.Known && !p.NoUops
 	case "size":
 		return costCell{float64(ix.Size), func(v float64) string { return strconv.Itoa(int(v)) + " B" }}, ix.Size > 0
 	case "memory":

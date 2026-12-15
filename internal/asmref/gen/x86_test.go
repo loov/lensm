@@ -41,14 +41,14 @@ func TestParseX86File(t *testing.T) {
 		t.Errorf("ADD (R32, R32) arches = %v", got)
 	}
 	adl := findPerf(regReg.Perf, "ADL-P")
-	if adl == nil || adl.Uops != 1 || adl.Ports != "1*p0156" || adl.Latency != 1 || adl.TP != 0.25 {
+	if adl == nil || adl.Uops != 1 || adl.Ports != "1*p0156" || adl.Latency.Cycles != 1 || adl.TP != 0.25 {
 		t.Errorf("ADD (R32, R32) ADL-P perf = %#v", adl)
 	}
 
 	// The memory form has higher latency and load ports.
 	memReg := findVariant(add, "ADD (M32, R32)")
 	adlMem := findPerf(memReg.Perf, "ADL-P")
-	if adlMem == nil || adlMem.Latency != 6 || adlMem.Uops != 2 {
+	if adlMem == nil || adlMem.Latency.Cycles != 6 || adlMem.Uops != 2 {
 		t.Errorf("ADD (M32, R32) ADL-P perf = %#v", adlMem)
 	}
 
@@ -59,7 +59,7 @@ func TestParseX86File(t *testing.T) {
 	if crc.Brief != "Accumulate CRC32 Value" {
 		t.Errorf("CRC32 brief = %q", crc.Brief)
 	}
-	if p := crc.PerfFor("ADL-P"); len(p) != 1 || p[0].Latency != 3 {
+	if p := crc.PerfFor("ADL-P"); len(p) != 1 || p[0].Latency.Cycles != 3 {
 		t.Errorf("CRC32 ADL-P perf = %#v", p)
 	}
 }
@@ -115,5 +115,23 @@ func TestSIMDRoles(t *testing.T) {
 	}
 	if b.simd["ADDPS"] != readWrite || b.simd["VADDPS"] != writeOnly || b.simd["SPECIAL"] != unsupported {
 		t.Fatal(b.simd)
+	}
+}
+
+func TestAddressLatency(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "instructions.xml")
+	const input = `<instruction asm="MOV" string="MOV (R64, M64)"><architecture name="CPU"><measurement>
+ <latency cycles_addr="5" cycles_addr_index="8" cycles_mem="0" cycles_mem_is_upper_bound="1"/>
+ </measurement></architecture></instruction>`
+	if err := os.WriteFile(path, []byte(input), 0600); err != nil {
+		t.Fatal(err)
+	}
+	b := NewBuilder()
+	if err := ParseX86File(b, path); err != nil {
+		t.Fatal(err)
+	}
+	m := b.Table()["MOV"].PerfFor("CPU")[0]
+	if m.Latency != nil || m.Base.Cycles != 5 || m.Index.Cycles != 8 || !m.Memory.Upper || m.Memory.Cycles != 0 || !m.NoTP || !m.NoUops {
+		t.Fatal(m)
 	}
 }

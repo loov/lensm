@@ -134,7 +134,7 @@ func (ui Style) layoutAssemblyHelp(gtx layout.Context, help instructionHelp, per
 				return layout.Inset{Top: 6}.Layout(gtx, label.Layout)
 			}), effect(help.statement))
 		}
-		ports := strings.Join(help.Ports, ", ")
+		var ports string
 		if perf.Known {
 			ports = perf.Ports
 			children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -207,11 +207,25 @@ func (ui Style) paintTooltip(gtx layout.Context, at image.Point, dims layout.Dim
 // perfLine formats one instruction's measurement for the tooltip, e.g.
 // "ADD (M64, R64) · 4 uops · lat 6 · tp 0.54 (ADL-P)".
 func perfLine(p cpucost.Perf) string {
-	line := p.Form + " · " + uopsLabel(p.Uops)
-	if p.Latency > 0 {
-		line += fmt.Sprintf(" · lat %d", p.Latency)
+	line := p.Form
+	if !p.NoUops {
+		line += " · " + uopsLabel(p.Uops)
 	}
-	return line + " · tp " + strconv.FormatFloat(p.TP, 'g', 3, 64) + " (" + p.Arch + ")"
+	if p.HasLatency {
+		line += " · lat " + latencyLabel(p)
+	}
+	if !p.NoTP {
+		line += " · tp " + strconv.FormatFloat(p.TP, 'g', 3, 64)
+	}
+	return line + " (" + p.Arch + ")"
+}
+
+func latencyLabel(p cpucost.Perf) string {
+	v := strconv.Itoa(p.Latency)
+	if p.Upper {
+		return "≤" + v
+	}
+	return v
 }
 
 func uopsLabel(n int) string {

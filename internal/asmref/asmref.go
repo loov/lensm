@@ -40,11 +40,33 @@ type Variant struct {
 
 // ArchPerf is the uops.info measurement for one microarchitecture.
 type ArchPerf struct {
-	Arch    string  `json:"arch"`
+	Arch string `json:"arch"`
+	Metrics
+	Same                *Metrics `json:"same,omitempty"`
+	Indexed             *Metrics `json:"indexed,omitempty"`
+	Base, Index, Memory *Timing  `json:",omitempty"`
+}
+
+type Metrics struct {
 	Uops    int     `json:"uops,omitempty"`
-	Ports   string  `json:"ports,omitempty"` // uops.info notation, e.g. "1*p0156"
-	Latency int     `json:"lat,omitempty"`   // worst-case cycles across operand pairs
-	TP      float64 `json:"tp,omitempty"`    // throughput (cycles per instruction)
+	NoUops  bool    `json:"noUops,omitempty"`
+	Ports   string  `json:"ports,omitempty"`
+	TP      float64 `json:"tp,omitempty"`
+	NoTP    bool    `json:"noTP,omitempty"`
+	Latency *Timing `json:"lat,omitempty"`
+}
+
+type Timing struct {
+	Cycles int  `json:"c"`
+	Upper  bool `json:"u,omitempty"`
+}
+
+// Worst keeps the longest applicable input latency, including measured zero.
+func Worst(a, b *Timing) *Timing {
+	if a == nil || b != nil && (b.Cycles > a.Cycles || b.Cycles == a.Cycles && b.Upper) {
+		return b
+	}
+	return a
 }
 
 // PerfFor returns the per-variant measurements for one microarchitecture.

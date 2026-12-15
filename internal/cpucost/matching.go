@@ -29,7 +29,37 @@ func leaForm(enc disasm.X86Encoding) string {
 	return name
 }
 
-func matchPerf(cpu, arch, canonical, mnemonic string, operands []operandClass, widthHint int, form string) (Perf, bool) {
+type addressing struct {
+	base, index, same bool
+	reg               string
+}
+
+// AT&T lists the sources first. The decoder lists the destination first.
+func (a *addressing) register(name string) {
+	a.same = a.reg == name
+	a.reg = name
+}
+
+func (a addressing) selectMetrics(p asmref.ArchPerf) asmref.Metrics {
+	m := p.Metrics
+	if a.index && p.Indexed != nil {
+		m = *p.Indexed
+		m.Latency = p.Latency
+	}
+	if a.same && p.Same != nil {
+		m = *p.Same
+	}
+	m.Latency = asmref.Worst(m.Latency, p.Memory)
+	if a.base {
+		m.Latency = asmref.Worst(m.Latency, p.Base)
+	}
+	if a.index {
+		m.Latency = asmref.Worst(m.Latency, p.Index)
+	}
+	return m
+}
+
+func matchPerf(cpu, arch, canonical, mnemonic string, operands []operandClass, widthHint int, form string, addr addressing) (Perf, bool) {
 	cpu = cmp.Or(cpu, asmref.DefaultCPU)
 	best := Perf{}
 	bestScore := 0
@@ -58,16 +88,19 @@ func matchPerf(cpu, arch, canonical, mnemonic string, operands []operandClass, w
 			if i < 0 {
 				continue
 			}
-			perf := v.Perf[i]
+			perf := addr.selectMetrics(v.Perf[i])
 			// Ties go to the slower variant, so ambiguity reads conservative.
 			if best.Arch == "" || perf.TP > best.TP {
 				best = Perf{
-					Arch:    cpu,
-					Form:    v.Form,
-					Uops:    perf.Uops,
-					Latency: perf.Latency,
-					TP:      perf.TP,
-					Ports:   perf.Ports,
+					Arch: cpu,
+					Form: v.Form,
+					Uops: perf.Uops,
+					NoTP: perf.NoTP, NoUops: perf.NoUops,
+					TP:    perf.TP,
+					Ports: perf.Ports,
+				}
+				if l := perf.Latency; l != nil {
+					best.Latency, best.Upper, best.HasLatency = l.Cycles, l.Upper, true
 				}
 			}
 		}

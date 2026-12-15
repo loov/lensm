@@ -258,11 +258,16 @@ func (sel inspected) details(cpu string) []detail {
 		add("Effects", "Register and memory effects are unavailable for this instruction. Dependency tracking stops here.", false)
 	}
 	if p := sel.fn.Costs(cpu)[sel.row]; p.Known {
-		lines := []string{p.Form, uopsLabel(p.Uops)}
-		if p.Latency > 0 {
-			lines = append(lines, fmt.Sprintf("Latency %d cycles", p.Latency))
+		lines := []string{p.Form}
+		if !p.NoUops {
+			lines = append(lines, uopsLabel(p.Uops))
 		}
-		lines = append(lines, fmt.Sprintf("Reciprocal throughput\n%g cycles/instruction", p.TP))
+		if p.HasLatency {
+			lines = append(lines, "Latency "+latencyLabel(p.Perf)+" cycles")
+		}
+		if !p.NoTP {
+			lines = append(lines, fmt.Sprintf("Reciprocal throughput\n%g cycles/instruction", p.TP))
+		}
 		add("uops.info · "+p.Arch, strings.Join(lines, "\n"), false)
 		add("Execution ports", p.Ports, true)
 	}

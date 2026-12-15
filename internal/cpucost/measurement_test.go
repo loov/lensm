@@ -93,3 +93,27 @@ func TestCPUSelection(t *testing.T) {
 		}
 	}
 }
+
+func TestOperandTiming(t *testing.T) {
+	for _, tc := range []struct {
+		op, code  string
+		lat, uops int
+	}{
+		{"MOV", "\x48\x8b\x03", 5, 1},
+		{"CMP", "\x48\x3b\x03", 6, 2},
+		{"MOV", "\x48\x89\x03", 0, 2},
+		{"MOV", "\x48\x89\x04\x0b", 12, 2},
+		{"MOV", "\x48\x89\xd8", 0, 0},
+		{"MOV", "\x48\x89\xc0", 1, 1},
+		{"XOR", "\x31\xc0", 0, 0},
+		{"XOR", "\x31\xd8", 2, 1},
+	} {
+		p, ok := Measure("ADL-P", "amd64", disasm.Inst{Mnemonic: tc.op, Effects: disasm.DecodeEffects("amd64", []byte(tc.code))})
+		if !ok || !p.HasLatency || p.Latency != tc.lat || p.Uops != tc.uops {
+			t.Errorf("%x: %+v", tc.code, p)
+		}
+	}
+	if p, ok := PerfForNative("amd64", "XOR", "xor %eax,%eax"); !ok || p.TP != 0.17 || p.Ports != "" || p.SerialCycles() != 0 {
+		t.Fatal(p)
+	}
+}

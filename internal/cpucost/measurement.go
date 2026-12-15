@@ -15,19 +15,23 @@ import (
 // microarchitecture, matched to the instruction's actual operand form
 // (register vs memory forms of the same mnemonic differ several-fold).
 type Perf struct {
-	Arch    string  // microarchitecture the numbers were measured on
-	Form    string  // matched operand form, e.g. "ADD (R64, I8)"
-	Uops    int     // fused-domain micro-ops
-	Latency int     // worst-case dependency-chain cycles; 0 = unmeasured
-	TP      float64 // reciprocal throughput, cycles per instruction
-	Ports   string  // execution-port usage in uops.info notation
+	Arch                            string // microarchitecture the numbers were measured on
+	Form                            string // matched operand form, e.g. "ADD (R64, I8)"
+	Uops                            int    // fused-domain micro-ops
+	Latency                         int    // worst applicable dependency-chain cycles
+	HasLatency, Upper, NoTP, NoUops bool
+	TP                              float64 // reciprocal throughput, cycles per instruction
+	Ports                           string  // execution-port usage in uops.info notation
 }
 
 // SerialCycles is the instruction's contribution to a serial dependency
 // chain: the measured latency, or the reciprocal throughput as a floor when
 // latency was not measured.
 func (p Perf) SerialCycles() float64 {
-	return max(float64(p.Latency), p.TP)
+	if p.HasLatency {
+		return float64(p.Latency)
+	}
+	return p.TP
 }
 
 // PerfForNative returns the measurement for an x86 instruction in native
@@ -52,10 +56,18 @@ func PerfForCPU(cpu, arch, canonical, nativeText string) (Perf, bool) {
 	// AT&T orders operands source-first; the forms are Intel-ordered
 	// (destination-first), so match positionally against the reversal.
 	operands := make([]operandClass, 0, len(rawOperands))
+	var addr addressing
 	for _, rawOperand := range slices.Backward(rawOperands) {
+		if inside, ok := strings.CutPrefix(rawOperand, "%"); ok {
+			addr.register(inside)
+		}
+		if _, mem, ok := strings.Cut(rawOperand, "("); ok {
+			addr.base = strings.HasPrefix(mem, "%") && !strings.HasPrefix(mem, "%rip") && !strings.HasPrefix(mem, "%eip")
+			addr.index = strings.Contains(mem, ",")
+		}
 		operands = append(operands, classifyNativeOperand(rawOperand))
 	}
-	return matchPerf(cpu, arch, canonical, mnemonic, operands, gnuSuffixWidth(mnemonic), "")
+	return matchPerf(cpu, arch, canonical, mnemonic, operands, gnuSuffixWidth(mnemonic), "", addr)
 }
 
 // Measure uses the same decoded operands as the inspector. Fall back to
@@ -65,11 +77,13 @@ func Measure(cpu, arch string, ix disasm.Inst) (Perf, bool) {
 		return PerfForCPU(cpu, arch, ix.Mnemonic, ix.NativeText)
 	}
 	var operands []operandClass
+	var addr addressing
 	width := 0
 	for _, a := range ix.Effects.Operands {
 		op := operandClass{width: a.Bits}
 		switch a.Kind {
 		case disasm.OperandRegister:
+			addr.register(a.Text)
 			op.kind, op.name = 'R', strings.ToLower(a.Text)
 			if strings.HasPrefix(a.Text, "K") {
 				op.kind = 'K'
@@ -90,6 +104,7 @@ func Measure(cpu, arch string, ix disasm.Inst) (Perf, bool) {
 	mnemonic, _, _ := strings.Cut(ix.NativeText, " ")
 	canonical := ix.Mnemonic
 	enc := ix.Effects.X86
+	addr.base, addr.index = enc.Base && !enc.PCRelative, enc.Index
 	if enc.Locked {
 		canonical, mnemonic = "LOCK "+canonical, ""
 	}
@@ -102,7 +117,7 @@ func Measure(cpu, arch string, ix disasm.Inst) (Perf, bool) {
 	} else if canonical == "MOVSD_XMM" || canonical == "MOVSS" {
 		form = fmt.Sprintf("%s_%04X", canonical, enc.Opcode>>16)
 	}
-	return matchPerf(cpu, arch, canonical, strings.ToUpper(mnemonic), operands, width, form)
+	return matchPerf(cpu, arch, canonical, strings.ToUpper(mnemonic), operands, width, form, addr)
 }
 
 var (

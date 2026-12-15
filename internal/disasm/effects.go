@@ -390,13 +390,14 @@ func x86Effects(in x86.Inst) *Effects {
 					e.touch(name, lowBytes(width), 0)
 				}
 			}
+			e.X86.PCRelative = v.Base == x86.RIP || v.Base == x86.EIP
+			e.X86.Base, e.X86.Index = v.Base != 0, v.Index != 0
 			if op == "LEA" {
 				if v.Index != 0 && v.Index == v.Base && v.Disp == 0 && in.AddrSize == in.DataSize {
 					e.Multiplier = 1 + v.Scale
 				}
 				enc := &e.X86
-				enc.Base, enc.Index = v.Base != 0, v.Index != 0
-				enc.PCRelative = v.Base == x86.RIP || v.Base == x86.EIP
+
 				enc.Scale = v.Scale
 				// Subtract the opcode, ModR/M and optional SIB bytes.
 				n := in.Len - prefixes - 2
