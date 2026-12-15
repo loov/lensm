@@ -46,18 +46,10 @@ func findIdioms(insts []disasm.Inst, inputs [][]Dependency) []Idiom {
 func singleIdiom(ix disasm.Inst) Idiom {
 	e := ix.Effects
 	a := e.Operands
+	if e.Zero && e.Partial == "" && len(a) > 0 && a[0].Write && a[0].Kind == disasm.OperandRegister && a[0].Text != "XZR" && a[0].Text != "WZR" {
+		return Idiom{Title: "Clear register", Statement: a[0].Text + " = 0", Explanation: "Both inputs are identical, so the result is zero regardless of their previous value."}
+	}
 	switch ix.Mnemonic {
-	case "XOR", "SUB", "PXOR", "XORPS", "XORPD", "EOR", "VXORPS", "VXORPD", "VPXOR", "VPXORD", "VPXORQ":
-		if e.Partial != "" {
-			break
-		}
-		if len(a) < 2 || a[0].Kind != disasm.OperandRegister || !a[0].Write || a[0].Text == "XZR" || a[0].Text == "WZR" {
-			break
-		}
-		x, y := a[len(a)-2], a[len(a)-1]
-		if x.Kind == disasm.OperandRegister && y.Kind == disasm.OperandRegister && x.Text == y.Text {
-			return Idiom{Title: "Clear register", Statement: a[0].Text + " = 0", Explanation: "Both inputs are identical, so the result is zero regardless of their previous value."}
-		}
 	case "LEA":
 		if e.Multiplier > 1 && len(a) == 2 && len(e.Reads) == 1 {
 			return Idiom{Title: "Scaled arithmetic", Statement: fmt.Sprintf("%s = %s * %d", a[0].Text, e.Reads[0], e.Multiplier), Explanation: "The base and scaled index use the same register. This computes a small constant product without reading memory or changing flags."}
@@ -137,8 +129,8 @@ func compareBranch(test, branch disasm.Inst) (Idiom, bool) {
 	title := "Compare and branch"
 	why := "The comparison sets flags. The following branch reads them to decide whether to jump."
 	left, right := a[0].Text, a[1].Text
-	switch test.Mnemonic {
-	case "CMP":
+	switch test.Operation() {
+	case disasm.OpCompare:
 		if test.Effects.X86.Opcode != 0 {
 			left, right = cmp.operand(a[0], a[0].Bits), cmp.operand(a[1], a[0].Bits)
 		}
@@ -150,7 +142,7 @@ func compareBranch(test, branch disasm.Inst) (Idiom, bool) {
 			title = "Signed comparison"
 			why = "The branch interprets the operands as signed. Its condition accounts for overflow in the comparison."
 		}
-	case "TEST", "TST":
+	case disasm.OpTest:
 		if op != "==" && op != "!=" {
 			return Idiom{}, false
 		}

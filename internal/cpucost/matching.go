@@ -10,16 +10,16 @@ import (
 	"loov.dev/lensm/internal/disasm"
 )
 
-func leaForm(enc disasm.X86Encoding) string {
+func leaForm(enc disasm.X86Encoding, addr *disasm.Address) string {
 	name := "LEA"
 	if enc.PCRelative {
 		name += "_R"
-	} else if enc.Base {
+	} else if addr != nil && addr.Base != "" {
 		name += "_B"
 	}
-	if enc.Index {
+	if addr != nil && addr.Index != "" {
 		name += "_I"
-		if enc.Scale > 1 {
+		if addr.Scale > 1 {
 			name += "S"
 		}
 	}

@@ -76,17 +76,13 @@ func investigation(ix disasm.Inst, m Measurement) (title, check string) {
 	case ix.Marks&disasm.MarkReload != 0 && (ix.Effects == nil || ix.Effects.Load):
 		return "Reload", "Trace this stack slot to its store. Check for register pressure around calls."
 	}
-	if e := ix.Effects; e != nil && e.Flow == disasm.FlowCall && len(e.Operands) > 0 {
-		switch e.Operands[0].Kind {
-		case disasm.OperandRegister, disasm.OperandMemory:
-			return "Indirect call", "Check which targets appear in the profile and whether the compiler can resolve the call."
-		}
+	if ix.IndirectCall() {
+		return "Indirect call", "Check which targets appear in the profile and whether the compiler can resolve the call."
 	}
 	if m.Known && m.Latency >= 8 {
 		return fmt.Sprintf("%s · %d cycles", ix.Mnemonic, m.Latency), "Reference latency on " + m.Arch + ". Check which later instructions wait for the result."
 	}
-	switch ix.Mnemonic {
-	case "SDIV", "UDIV", "IDIV", "DIV", "FDIV", "DIVSD", "DIVSS":
+	if ix.Operation() == disasm.OpDivide {
 		return "Division", "Check whether the divisor changes inside the loop and whether later work needs the quotient."
 	}
 	return "", ""

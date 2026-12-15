@@ -301,8 +301,16 @@ func formatNativeMemory(operand string) string {
 // pair wraps the other side in pair(...) for LDP/STP.
 func explainNativeAccess(regs string, store, pair bool, addressOperands []string) string {
 	base, address, preIndex := parseNativeMemory(addressOperands[0])
+	postIndex := len(addressOperands) > 1
+	if postIndex {
+		address = addNativeOffset(base, addressOperands[1])
+	}
+	return accessEffect(regs, store, pair, base, address, preIndex, postIndex)
+}
+
+func accessEffect(regs string, store, pair bool, base, address string, preIndex, postIndex bool) string {
 	mem := "memory[" + address + "]"
-	if preIndex {
+	if preIndex || postIndex {
 		mem = "memory[" + base + "]"
 	}
 	wrap := func(s string) string {
@@ -318,8 +326,8 @@ func explainNativeAccess(regs string, store, pair bool, addressOperands []string
 	if preIndex {
 		return base + " := " + address + "; " + effect
 	}
-	if len(addressOperands) > 1 {
-		effect += "; " + base + " := " + addNativeOffset(base, addressOperands[1])
+	if postIndex {
+		effect += "; " + base + " := " + address
 	}
 	return effect
 }

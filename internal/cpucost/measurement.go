@@ -4,7 +4,6 @@ package cpucost
 import (
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 
 	"loov.dev/lensm/internal/asmref"
@@ -83,7 +82,6 @@ func Measure(cpu, arch string, ix disasm.Inst) (Perf, bool) {
 		op := operandClass{width: a.Bits}
 		switch a.Kind {
 		case disasm.OperandRegister:
-			addr.register(a.Text)
 			op.kind, op.name = 'R', strings.ToLower(a.Text)
 			if strings.HasPrefix(a.Text, "K") {
 				op.kind = 'K'
@@ -97,20 +95,23 @@ func Measure(cpu, arch string, ix disasm.Inst) (Perf, bool) {
 			op.kind = 'L'
 		case disasm.OperandImmediate:
 			op.kind = 'I'
-			op.value, _ = strconv.ParseInt(a.Text, 0, 64)
+			op.value = a.Immediate
 		}
 		operands = append(operands, op)
 	}
 	mnemonic, _, _ := strings.Cut(ix.NativeText, " ")
 	canonical := ix.Mnemonic
 	enc := ix.Effects.X86
-	addr.base, addr.index = enc.Base && !enc.PCRelative, enc.Index
+	addr.same = enc.SameRegister
+	if a := ix.Effects.Address; a != nil {
+		addr.base, addr.index = a.Base != "", a.Index != ""
+	}
 	if enc.Locked {
 		canonical, mnemonic = "LOCK "+canonical, ""
 	}
 	form := ""
 	if canonical == "LEA" && len(operands) == 2 && enc.Opcode != 0 {
-		form = leaForm(enc)
+		form = leaForm(enc, ix.Effects.Address)
 		operands = operands[:1]
 	} else if len(operands) == 2 && operands[0].kind == 'R' && operands[1].kind == 'R' {
 		form = fmt.Sprintf("%s_%02X", canonical, enc.Opcode>>24)

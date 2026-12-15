@@ -40,6 +40,10 @@ func SupportsEffects(arch string) bool {
 // implicit registers, address inputs and flags. Aliases use their full
 // register name. Operands keep the decoder's spelling and order.
 type Effects struct {
+	// Zero means equal inputs cancel without a data dependency.
+	Zero bool
+	// Address describes the explicit memory operand, including LEA.
+	Address *Address
 	// Partial explains which inputs or outputs depend on runtime values.
 	Partial       string
 	Condition     string // flag test for conditional x86 instructions
@@ -59,15 +63,25 @@ type Effects struct {
 // Opcode is left aligned, as in x86asm. LEA has no memory access,
 // but the encoded address still determines its cost.
 type X86Encoding struct {
-	Opcode                  uint32
-	Locked                  bool
-	Base, Index, PCRelative bool
-	Scale                   uint8
-	DispBits                int
+	Opcode       uint32
+	Locked       bool
+	PCRelative   bool
+	SameRegister bool
+	DispBits     int
+}
+
+// Address retains the full register names used in Reads. Only fixed
+// displacements have no index, segment, or writeback.
+type Address struct {
+	Base, Index, Segment string
+	Disp                 int64
+	Scale                uint8
+	Writeback, PostIndex bool
 }
 
 type Operand struct {
-	Immediate   int64 // numeric x86 immediate before applying the operation width
+	Register    string // full register containing this operand, if scalar
+	Immediate   int64  // integer immediate before applying the operation width
 	Kind        OperandKind
 	Text        string
 	Bits        int // zero when unspecified
@@ -368,22 +382,31 @@ func x86Effects(in x86.Inst) *Effects {
 			read = true
 		}
 	}
-	zero := (op == "XOR" || op == "SUB" || op == "PXOR" || op == "XORPS" || op == "XORPD") && in.Args[0] == in.Args[1]
-	if !masked && (op == "VXORPS" || op == "VXORPD" || op == "VPXOR" || op == "VPXORD" || op == "VPXORQ") {
-		zero = in.Args[1] == in.Args[2]
+	// The last two register operands are the sources of a VEX
+	// three-operand instruction, or the two operands of a legacy one.
+	var previous x86.Reg
+	for _, arg := range in.Args {
+		switch r := arg.(type) {
+		case x86.Mem:
+			previous, e.X86.SameRegister = 0, false
+		case x86.Reg:
+			e.X86.SameRegister = previous == r
+			previous = r
+		}
 	}
+	e.Zero = !masked && e.X86.SameRegister && (operation(op) == OpXor || op == "SUB")
 	for i, arg := range in.Args {
 		if arg == nil {
 			break
 		}
-		a := Operand{Text: arg.String(), Read: (i > 0 || read) && !zero, Write: i == 0 && write || i == 1 && (op == "XCHG" || op == "XADD")}
+		a := Operand{Text: arg.String(), Read: (i > 0 || read) && !e.Zero, Write: i == 0 && write || i == 1 && (op == "XCHG" || op == "XADD")}
 		switch v := arg.(type) {
 		case x86.Reg:
 			name, bits := x86Reg(v, in.Mode)
 			if bits == 0 {
 				return nil
 			}
-			a.Kind, a.Bits = OperandRegister, bits
+			a.Kind, a.Bits, a.Register = OperandRegister, bits, name
 			readMask, writeMask := x86Masks(in, op, v, bits, i, vectorPrefix)
 			if readMask == 0 {
 				a.Read = false
@@ -418,14 +441,19 @@ func x86Effects(in x86.Inst) *Effects {
 				}
 			}
 			e.X86.PCRelative = v.Base == x86.RIP || v.Base == x86.EIP
-			e.X86.Base, e.X86.Index = v.Base != 0, v.Index != 0
+			base, _ := x86Reg(v.Base, in.Mode)
+			index, _ := x86Reg(v.Index, in.Mode)
+			e.Address = &Address{Base: base, Index: index, Disp: v.Disp, Scale: v.Scale}
+			if v.Segment != 0 {
+				e.Address.Segment = v.Segment.String()
+			}
 			if op == "LEA" {
 				if v.Index != 0 && v.Index == v.Base && v.Disp == 0 && in.AddrSize == in.DataSize {
 					e.Multiplier = 1 + v.Scale
 				}
 				enc := &e.X86
 
-				enc.Scale = v.Scale
+				a.Read = false
 				// Subtract the opcode, ModR/M and optional SIB bytes.
 				n := in.Len - prefixes - 2
 				if in.AddrSize != 16 && (in.Opcode>>16)&7 == 4 {

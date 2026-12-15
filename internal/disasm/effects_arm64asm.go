@@ -100,19 +100,19 @@ func armEffects(in arm.Inst) *Effects {
 	}
 	// Include any shift in the comparison. EOR X0, X1, X1, LSL #1
 	// still depends on X1.
-	zero := (op == "EOR" || op == "SUB" || op == "SUBS") && in.Args[1].String() == in.Args[2].String()
+	e.Zero = (op == "EOR" || op == "SUB" || op == "SUBS") && in.Args[1].String() == in.Args[2].String()
 	for i, arg := range in.Args {
 		if arg == nil {
 			break
 		}
-		a := Operand{Text: arg.String(), Read: !zero && (i >= destinations || op == "MOVK" || accumulate), Write: i < destinations}
+		a := Operand{Text: arg.String(), Read: !e.Zero && (i >= destinations || op == "MOVK" || accumulate), Write: i < destinations}
 		switch v := arg.(type) {
 		case arm.Reg, arm.RegSP, arm.RegExtshiftAmount:
 			name, bits := armRegister(a.Text)
 			if bits == 0 {
 				return nil
 			}
-			a.Kind, a.Bits = OperandRegister, bits
+			a.Kind, a.Bits, a.Register = OperandRegister, bits, name
 			e.touch(name, when(a.Read, lowBytes(bits)), when(a.Write, allBytes))
 		case arm.RegisterWithArrangement, arm.RegisterWithArrangementAndIndex:
 			// The immediate forms insert bits in the old destination.
@@ -126,20 +126,33 @@ func armEffects(in arm.Inst) *Effects {
 			a.Kind, a.Bits = OperandRegister, width
 			vectorMemoryBits = mem
 		case arm.MemImmediate:
+			addr := &Address{Base: v.Base.String(), Writeback: v.Mode != arm.AddrOffset, PostIndex: v.Mode == arm.AddrPostIndex || v.Mode == arm.AddrPostReg}
 			if v.Mode == arm.AddrPostReg {
 				_, reg, ok := strings.Cut(a.Text, "], ")
 				if !ok {
 					return nil
 				}
+				addr.Index = reg
 				e.access(reg, true, false)
 			}
 			a.Kind, a.Read, a.Write = OperandMemory, e.Load, e.Store
-			e.access(v.Base.String(), true, v.Mode == arm.AddrPostIndex || v.Mode == arm.AddrPreIndex || v.Mode == arm.AddrPostReg)
+
+			// x/arch exposes the mode but keeps the displacement private.
+			if _, offset, ok := strings.Cut(a.Text, "#"); ok {
+				n, err := strconv.ParseInt(strings.TrimRight(offset, "]!"), 10, 64)
+				if err != nil {
+					return nil
+				}
+				addr.Disp = n
+			}
+			e.Address = addr
+			e.access(addr.Base, true, addr.Writeback)
 		case arm.MemExtend:
 			a.Kind, a.Read, a.Write = OperandMemory, e.Load, e.Store
 			e.access(v.Base.String(), true, false)
 			name, _ := armRegister(v.Index.String())
 			e.access(name, true, false)
+			e.Address = &Address{Base: v.Base.String(), Index: name}
 		case arm.Cond:
 			a.Kind = OperandCondition
 		case arm.PCRel:
@@ -147,7 +160,11 @@ func armEffects(in arm.Inst) *Effects {
 			if e.Load {
 				a.Kind = OperandMemory
 			}
-		case arm.Imm, arm.Imm64, arm.ImmShift, arm.Imm_fp:
+		case arm.Imm:
+			a.Kind, a.Immediate = OperandImmediate, int64(v.Imm)
+		case arm.Imm64:
+			a.Kind, a.Immediate = OperandImmediate, int64(v.Imm)
+		case arm.ImmShift, arm.Imm_fp:
 			a.Kind = OperandImmediate
 		default:
 			return nil

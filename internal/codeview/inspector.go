@@ -276,26 +276,26 @@ func (sel inspected) details(cpu string) []detail {
 
 // Examples illustrate the operation, independent of the program's values.
 func instructionExample(ix *disasm.Inst) string {
-	switch ix.Mnemonic {
-	case "LEA":
+	switch ix.Operation() {
+	case disasm.OpAddress:
 		return "An index of 3 with scale 4 and a base of 1000 gives 1012. A compiler can use this for either indexing or arithmetic."
-	case "ADD", "ADDS", "ADDSS", "ADDSD", "FADD":
+	case disasm.OpAdd:
 		return "A running total of 7 becomes 10 after adding 3. The next update needs this result."
-	case "SUB", "SUBS", "SUBSS", "SUBSD", "FSUB":
+	case disasm.OpSubtract:
 		return "A remaining count of 7 falls to 4 after subtracting 3."
-	case "MUL", "IMUL", "MULSD", "MULSS", "FMUL":
+	case disasm.OpMultiply:
 		return "In a dot product, a pair of elements 3 and 4 contributes 12 to the sum."
-	case "AND", "ANDS":
+	case disasm.OpAnd:
 		return "Masking 13 (1101) with 3 (0011) keeps the low two bits, giving 1."
-	case "XOR", "EOR", "PXOR", "XORPS", "XORPD":
+	case disasm.OpXor:
 		return "XOR sets bits where the inputs differ. Combining 1010 with 1010 gives 0000, a common way to clear a register."
-	case "CMP":
+	case disasm.OpCompare:
 		return "Comparing 7 with 7 sets the zero flag. A following equality branch can test that flag."
-	case "TEST", "TST":
+	case disasm.OpTest:
 		return "Testing 6 (110) against 1 (001) sets the zero flag because the low bit is clear."
-	case "CALL", "BL", "BLR":
+	case disasm.OpCall:
 		return "A call saves a return address so execution can resume at the next instruction when the callee returns."
-	case "SHL", "LSL":
+	case disasm.OpLeftShift:
 		return "Shifting 5 (101) left by two places gives 20 (10100). This can replace multiplication by four."
 	}
 	if ix.Effects.Load && ix.Effects.Flow == "" && !ix.Effects.Store {

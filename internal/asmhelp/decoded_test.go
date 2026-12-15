@@ -16,6 +16,8 @@ func TestDecodedHelpInBothSyntaxes(t *testing.T) {
 		{"amd64", "f20f10c1", "MOVSD_XMM", "MOVSD_XMM X1, X0", "movsd %xmm1,%xmm0", "low64(X0) := low64(X1)"},
 		{"amd64", "f30f1003", "MOVSS", "MOVSS 0(BX), X0", "movss (%rbx),%xmm0", "zeroExtend([RBX])"},
 		{"amd64", "c5f058c2", "VADDPS", "VADDPS X2, X1, X0", "vaddps %xmm2,%xmm1,%xmm0", ""},
+		{"arm64", "fd7bc1a8", "LDP", "LDP.P 16(RSP), (R29, R30)", "ldp x29, x30, [sp], #16", "X29, X30 := pair(memory[SP]); SP := SP + 16"},
+		{"arm64", "fd7bbfa9", "STP", "STP.W (R29, R30), -16(RSP)", "stp x29, x30, [sp, #-16]!", "SP := SP - 16; memory[SP] := pair(X29, X30)"},
 		{"arm64", "200c028b", "ADD", "ADD R2<<3, R1, R0", "add x0, x1, x2, lsl #3", "X1 + (X2 LSL #3)"},
 	} {
 		t.Run(tc.op, func(t *testing.T) {

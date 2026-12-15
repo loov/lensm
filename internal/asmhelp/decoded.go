@@ -1,6 +1,7 @@
 package asmhelp
 
 import (
+	"strconv"
 	"strings"
 
 	"loov.dev/lensm/internal/asmref"
@@ -51,6 +52,14 @@ func ForDecoded(cpu, arch string, ix disasm.Inst, native bool) (Help, bool) {
 		case "SBB":
 			h.Explanation = dst + " := " + dst + " - " + src + " - CF"
 		default:
+			if op := operators[ix.Operation()]; op != "" && a[0].Bits <= 64 && a[0].Kind == disasm.OperandRegister && a[1].Kind == disasm.OperandRegister {
+				if native {
+					dst, src = "%"+strings.ToLower(dst), "%"+strings.ToLower(src)
+				} else if _, names := asmref.SplitInstruction(ix.Text); len(names) == 2 {
+					src, dst = names[0], names[1]
+				}
+				h.Explanation = dst + " := " + dst + " " + op + " " + src
+			}
 			if strings.HasPrefix(ix.Mnemonic, "CMOV") && ix.Effects.Condition != "" {
 				h.Explanation = "if " + ix.Effects.Condition + " then " + dst + " := " + src
 			}
@@ -64,17 +73,28 @@ func ForDecoded(cpu, arch string, ix disasm.Inst, native bool) (Help, bool) {
 		case "SBC":
 			h.Explanation = dst + " := " + x + " - " + y + " - (1 - C)"
 		default:
-			if reg, shift, found := strings.Cut(y, ", "); found {
-				op := armOperators[ix.Mnemonic]
-				if op != "" {
-					h.Explanation = dst + " := " + x + " " + op + " (" + reg + " " + shift + ")"
+			if op := operators[ix.Operation()]; op != "" && a[0].Register != "" {
+				if reg, shift, found := strings.Cut(y, ", "); found {
+					y = "(" + reg + " " + shift + ")"
 				}
+				h.Explanation = dst + " := " + x + " " + op + " " + y
 			}
 		}
+	}
+	if addr := ix.Effects.Address; arch == "arm64" && addr != nil && addr.Writeback && len(a) >= 2 && (ix.Operation() == disasm.OpMove || ix.Mnemonic == "LDP" || ix.Mnemonic == "STP") {
+		regs := a[0].Text
+		if len(a) == 3 {
+			regs += ", " + a[1].Text
+		}
+		offset := addr.Index
+		if offset == "" {
+			offset = strconv.FormatInt(addr.Disp, 10)
+		}
+		h.Explanation = accessEffect(regs, ix.Effects.Store, len(a) == 3, addr.Base, addNativeOffset(addr.Base, offset), !addr.PostIndex, addr.PostIndex)
 	}
 	return h, ok
 }
 
-var armOperators = map[string]string{
-	"ADD": "+", "ADDS": "+", "SUB": "-", "SUBS": "-", "AND": "&", "ANDS": "&", "ORR": "|", "EOR": "^",
+var operators = map[disasm.Operation]string{
+	disasm.OpAdd: "+", disasm.OpSubtract: "-", disasm.OpAnd: "&", disasm.OpOr: "|", disasm.OpXor: "^",
 }

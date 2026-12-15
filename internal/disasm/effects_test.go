@@ -25,6 +25,8 @@ func TestEffects(t *testing.T) {
 		{"amd64", "f30f10c1", "X1", "X0", false, false, ""},
 		{"amd64", "f20f1003", "RBX", "X0", true, false, ""},
 		{"amd64", "f30f1103", "RBX X0", "", false, true, ""},
+		{"amd64", "c5f9ef00", "X0 RAX", "X0", true, false, ""},
+		{"amd64", "c5f1efc1", "", "X0", false, false, ""},
 		{"amd64", "c5f857c0", "", "X0", false, false, ""},
 		{"amd64", "c5f057c1", "", "X0", false, false, ""},
 		{"amd64", "c5f057c2", "X1 X2", "X0", false, false, ""},
@@ -113,6 +115,26 @@ func TestNEON(t *testing.T) {
 		}
 		if tc.memory > 0 && e.Operands[1].Bits != tc.memory {
 			t.Errorf("%s: %+v", tc.code, e.Operands)
+		}
+	}
+}
+
+func TestDecodedAddresses(t *testing.T) {
+	for _, tc := range []struct {
+		arch, encoding string
+		want           Address
+	}{
+		{"amd64", "488d44cb08", Address{Base: "RBX", Index: "RCX", Scale: 8, Disp: 8}},
+		{"arm64", "fd7bbfa9", Address{Base: "SP", Writeback: true, Disp: -16}},
+		{"arm64", "fd7bc1a8", Address{Base: "SP", Writeback: true, PostIndex: true, Disp: 16}},
+	} {
+		b, err := hex.DecodeString(tc.encoding)
+		if err != nil {
+			t.Fatal(err)
+		}
+		e := DecodeEffects(tc.arch, b)
+		if e == nil || e.Address == nil || *e.Address != tc.want {
+			t.Errorf("%s: %+v, want %+v", tc.encoding, e, tc.want)
 		}
 	}
 }
