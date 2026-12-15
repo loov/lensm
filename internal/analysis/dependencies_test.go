@@ -78,6 +78,7 @@ func TestRegisterOverlap(t *testing.T) {
 		{"read AH after AL", []string{"4889d8", "88c8", "0fb6d4"}, []int{0}},
 		{"read whole after AH and AL", []string{"4889d8", "88cc", "88c8", "4889c1"}, []int{0, 1, 2}},
 		{"read low word", []string{"4889d8", "88cc", "88c8", "0fb7c8"}, []int{1, 2}},
+		{"write AL after call", []string{"4889d8", "e800000000", "b001", "4889c1"}, []int{2}},
 		{"write AL only", []string{"4889d8", "b001"}, nil},
 		{"zero extend EAX", []string{"4889d8", "89c8", "4889c2"}, []int{1}},
 		{"read address and byte", []string{"4889d8", "b001", "8800"}, []int{0, 1}},
