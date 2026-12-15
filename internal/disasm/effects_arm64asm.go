@@ -253,6 +253,9 @@ func (e *Effects) armVector(a *Operand, replicate bool) (width, memoryBits int) 
 			return 0, 0
 		}
 	}
+	if !indexed {
+		a.LaneBits = uint8(bits)
+	}
 	width = lanes * bits
 	read, write := lowBytes(width), AllBytes
 	if indexed {

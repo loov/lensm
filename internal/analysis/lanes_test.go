@@ -1,0 +1,59 @@
+package analysis
+
+import (
+	"slices"
+	"testing"
+)
+
+func TestLaneFlow(t *testing.T) {
+	for _, tc := range []struct {
+		arch, hex, op, dst string
+		want               []Lane
+	}{
+		{"amd64", "660f70c11b", "PSHUFD", "X0", []Lane{{0, 3}, {0, 2}, {0, 1}, {0, 0}}},
+		{"amd64", "c5fd70c100", "VPSHUFD", "Y0", []Lane{{0, 0}, {0, 0}, {0, 0}, {0, 0}}},
+		{"amd64", "0fc6c11b", "SHUFPS", "X0", []Lane{{0, 3}, {0, 2}, {1, 1}, {1, 0}}},
+		{"amd64", "660f6ac1", "PUNPCKHDQ", "X0", []Lane{{0, 2}, {1, 2}, {0, 3}, {1, 3}}},
+		{"amd64", "f30f10c1", "MOVSS", "X0", []Lane{{0, 0}, {0, 1}, {0, 2}, {0, 3}}},
+		{"amd64", "88c4", "MOV", "AH", []Lane{{0, 0}}},
+		{"arm64", "357bd64e", "ZIP2", "V21", []Lane{{0, 1}, {1, 1}}},
+		{"arm64", "26189d4e", "UZP1", "V6", []Lane{{0, 0}, {0, 2}, {1, 0}, {1, 2}}},
+		{"arm64", "5568c34e", "TRN2", "V21", []Lane{{0, 1}, {1, 1}}},
+		{"arm64", "614d004c", "ST3", "Memory", []Lane{{0, 0}, {1, 0}, {2, 0}, {0, 1}, {1, 1}, {2, 1}}},
+		{"amd64", "660f3800c1", "PSHUFB", "", nil},
+		{"amd64", "62f1fe486f00", "VMOVDQU64", "", nil},
+	} {
+		ix := decodedRows(t, tc.arch, tc.hex)[0]
+		ix.Mnemonic = tc.op
+		f := (Instruction{Arch: tc.arch, Inst: &ix}).LaneFlow()
+		if tc.want == nil {
+			if len(f.Outputs) > 0 {
+				t.Errorf("%s unexpected flow %+v", tc.op, f)
+			}
+			continue
+		}
+		if len(f.Outputs) != 1 || f.Outputs[0].Name != tc.dst || !slices.Equal(f.Outputs[0].Lanes, tc.want) {
+			t.Errorf("%s got %+v, want %s %v", tc.op, f, tc.dst, tc.want)
+		}
+	}
+}
+
+func TestDeinterleave(t *testing.T) {
+	ix := decodedRows(t, "arm64", "6b4b404c")[0]
+	ix.Mnemonic = "LD3"
+	f := (Instruction{Arch: "arm64", Inst: &ix}).LaneFlow()
+	if len(f.Inputs) != 1 || len(f.Outputs) != 3 || f.Outputs[2].Name != "V13" || len(f.Inputs[0].Lanes) != 6 {
+		t.Fatal(f)
+	}
+	for i, lane := range f.Inputs[0].Lanes {
+		if lane != f.Outputs[i%3].Lanes[i/3] {
+			t.Fatal(f)
+		}
+	}
+	ix = decodedRows(t, "arm64", "1f03df0c")[0]
+	ix.Mnemonic = "LD4"
+	f = (Instruction{Arch: "arm64", Inst: &ix}).LaneFlow()
+	if len(f.Outputs) != 4 || f.Outputs[1].Name != "V0" {
+		t.Fatal(f)
+	}
+}

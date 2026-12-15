@@ -84,6 +84,7 @@ type Address struct {
 type Operand struct {
 	Register      Register // first containing register for a register operand
 	registerCount uint8    // for ARM64 vector lists
+	LaneBits      uint8    // element width of a full ARM64 vector arrangement
 	Immediate     int64    // integer immediate before applying the operation width
 	Kind          OperandKind
 	Text          string
