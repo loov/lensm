@@ -76,3 +76,33 @@ func TestReveal(t *testing.T) {
 		t.Errorf("source reveal line 70: offset %v", ui.src.Offset)
 	}
 }
+
+func TestClippedCallTargets(t *testing.T) {
+	theme := material.NewTheme()
+	theme.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	ix := disasm.Inst{Text: "JMP cmpbody(SB)", NativeText: "jmp 0x401000 <cmpbody>", Call: "internal/bytealg.cmpbody", PC: 16}
+	ui := Style{UI: &UI{Code: &disasm.Code{Name: "compare", Arch: "amd64", Insts: []disasm.Inst{ix}}}, Theme: gui.NewTheme(theme, false), ShowGo: true, ShowNative: true, TextHeight: 12, Comments: comments.NewMemory("")}
+	ui.hl.update(ui.Code, ui.Syntax)
+	gtx := layout.Context{Ops: new(op.Ops), Constraints: layout.Exact(image.Pt(1000, 200))}
+	col := columnSplit{textWidth: 400, codeWidth: 10, commentWidth: 390, commentLeft: 10}
+	c := codeColumns{goCol: col, nativeCol: col}
+	for _, view := range []View{ViewGoAsm, ViewNativeAsm} {
+		hit := func() bool {
+			for x := 11; x < 260; x += 3 {
+				if ui.callTargetHit(gtx, c, view, 0, float32(x)) {
+					return true
+				}
+			}
+			return false
+		}
+		if !hit() || ui.callTargetHit(gtx, c, view, 0, 1) {
+			t.Fatalf("missing target or linked opcode in %s", view)
+		}
+		if err := ui.Comments.SetAsm("compare", view, 16, "clip"); err != nil {
+			t.Fatal(err)
+		}
+		if hit() {
+			t.Fatalf("linked clipped text in %s", view)
+		}
+	}
+}

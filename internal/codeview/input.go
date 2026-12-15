@@ -2,21 +2,15 @@ package codeview
 
 import (
 	"fmt"
-	"image"
 	"math"
 	"strings"
 	"time"
 
 	"gioui.org/f32"
-	"gioui.org/font"
 	"gioui.org/io/event"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
-	"gioui.org/op"
-	"gioui.org/widget"
-
-	"loov.dev/lensm/internal/gui"
 )
 
 // handleInput processes pointer and keyboard events for the frame,
@@ -340,9 +334,10 @@ func (ui Style) selectAll() {
 func (ui Style) callTargetHit(gtx layout.Context, c codeColumns, view View, i int, x float32) bool {
 	ix := ui.Insts[i]
 	col, text, indent := c.goCol, ix.Text, ix.Indent*c.indentStep
-	f := font.Font{Typeface: gui.Monospace, Weight: font.Black, Style: font.Italic}
+	line := sourceLine{Spans: ui.hl.asm[i], TextHeight: ui.TextHeight, Bold: true, Italic: true}
 	if view == ViewNativeAsm {
-		col, text, f.Style = c.nativeCol, ui.hl.nativeText[i], font.Regular
+		col, text = c.nativeCol, ui.hl.nativeText[i]
+		line.Spans, line.Italic = ui.hl.native[i], false
 		if !ui.Code.Statements {
 			indent = 0
 		}
@@ -361,7 +356,20 @@ func (ui Style) callTargetHit(gtx layout.Context, c codeColumns, view View, i in
 		return false
 	}
 	left := col.textLeft + indent
-	return float32(left+ui.measureAsmTextWidth(gtx, f, text[:start])) <= x && x < float32(left+ui.measureAsmTextWidth(gtx, f, text[:end]))
+	prefix := func(n int) float32 {
+		width := 0
+		for _, span := range line.Spans {
+			if n == 0 {
+				break
+			}
+			span.Text = span.Text[:min(n, len(span.Text))]
+			line.Text, line.Italic = span.Text, view == ViewGoAsm || span.Italic
+			width += glyphWidth(gtx, ui.Theme.Theme, line)
+			n -= len(span.Text)
+		}
+		return float32(left + width)
+	}
+	return prefix(start) <= x && x < prefix(end)
 }
 
 // A local assembly symbol may omit the package supplied by the linker.
@@ -369,12 +377,12 @@ func targetSpan(text, name string) (int, int) {
 	if name == "" {
 		return -1, 0
 	}
-	if i := strings.Index(text, name); i >= 0 {
+	if i := strings.LastIndex(text, name); i >= 0 {
 		return i, i + len(name)
 	}
 	if i := strings.LastIndexByte(name, '.'); i >= 0 {
 		short := name[i+1:]
-		if j := strings.Index(text, short); short != "" && j >= 0 {
+		if j := strings.LastIndex(text, short); short != "" && j >= 0 {
 			return j, j + len(short)
 		}
 	}
@@ -382,19 +390,6 @@ func targetSpan(text, name string) (int, int) {
 		return i + 1, len(text)
 	}
 	return -1, 0
-}
-
-func (ui Style) measureAsmTextWidth(gtx layout.Context, f font.Font, text string) int {
-	if text == "" {
-		return 0
-	}
-	gtx.Constraints.Min = image.Point{}
-	gtx.Constraints.Max = image.Pt(gui.MaxLineWidth, gui.MaxLineWidth)
-
-	macro := op.Record(gtx.Ops)
-	dims := widget.Label{MaxLines: 1}.Layout(gtx, ui.Theme.Shaper, f, ui.TextHeight, text, op.CallOp{})
-	_ = macro.Stop()
-	return dims.Size.X
 }
 
 // alignCounterpart scrolls the other side so the counterpart of the row
