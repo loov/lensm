@@ -403,6 +403,13 @@ to earlier instructions that supply inputs. Teal arrows point to later
 instructions that use the result. For flags and implicit registers,
 the arrow points to the instruction name.
 
+Hover over a register in either assembly column to follow its chain
+through the visible instructions. The darker links touch the hovered
+row. Lighter links continue through intermediate results, including
+moves to other registers. Hover over the mnemonic for direct links only.
+These are instruction dependencies. An instruction with several outputs
+may not use every input for every output.
+
 The trace stays within one basic block on amd64, 386 and arm64.
 A read can have several sources. For example, writing AL replaces
 only the low byte of RAX. A later read of AH still uses the earlier

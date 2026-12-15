@@ -3,6 +3,7 @@ package codeview
 import (
 	"encoding/hex"
 	"image"
+	"slices"
 	"testing"
 
 	"gioui.org/f32"
@@ -29,7 +30,9 @@ func TestDependenciesFollowHover(t *testing.T) {
 	trace := func(x, y float32) dependencyTrace {
 		ui.mousePosition = f32.Pt(x, y)
 		hover := ui.resolveHover(layout.Context{Ops: new(op.Ops)}, c, false)
-		return ui.dependencies(c, hover, 0, len(insts))
+		trace := ui.dependencies(c, hover, 0, len(insts))
+		trace.edges = trace.links()
+		return trace
 	}
 	got := trace(50, 21)
 	if got.view != ViewGoAsm || len(got.edges) != 2 || got.edges[0].reg != disasm.RCX || got.edges[1].reg != disasm.RAX || ui.SelectedAsm != 2 {
@@ -150,5 +153,66 @@ func TestByteDependencyAnchors(t *testing.T) {
 	capture("AL", low)
 	if trace.edges[0].reader != high || trace.edges[1].reader != low {
 		t.Fatal(trace)
+	}
+}
+
+func TestRegisterHoverChain(t *testing.T) {
+	// AX -> CX -> DX -> BX -> SI. DI is an unrelated input to the ADD.
+	code := &disasm.Code{Arch: "amd64"}
+	for _, encoding := range []string{"4889c1", "4889ca", "4889f8", "4801c2", "4889d3", "4889de", "4889c7"} {
+		data, err := hex.DecodeString(encoding)
+		if err != nil {
+			t.Fatal(err)
+		}
+		code.Insts = append(code.Insts, disasm.Inst{Text: "instruction", Effects: disasm.DecodeEffects(code.Arch, data)})
+	}
+	ui := Style{UI: &UI{Code: code}, ShowDependencies: true}
+	c := codeColumns{asm: bounds{0, 180}}
+	for _, tc := range []struct {
+		x    int
+		want [][2]int
+	}{
+		{10, [][2]int{{1, 3}, {2, 3}, {3, 4}}},
+		{55, [][2]int{{2, 3}, {3, 4}, {4, 5}}},
+		{95, [][2]int{{0, 1}, {1, 3}, {3, 4}, {4, 5}}},
+	} {
+		tr := ui.dependencies(c, codeHover{asmIndex: 3, position: f32.Pt(float32(tc.x), 54)}, 0, len(code.Insts))
+		capture := tr.capture("amd64", ViewGoAsm, 3)
+		capture("ADDQ", image.Rect(0, 48, 40, 64))
+		capture("AX", image.Rect(50, 48, 70, 64))
+		capture("DX", image.Rect(90, 48, 110, 64))
+		var got [][2]int
+		for _, e := range tr.links() {
+			got = append(got, [2]int{e.from, e.to})
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("hover at %d: %v, want %v", tc.x, got, tc.want)
+		}
+	}
+}
+
+func TestRegisterHoverAliases(t *testing.T) {
+	for _, tc := range []struct {
+		arch          string
+		view          View
+		first, second string
+		reg, other    disasm.Register
+		mask, rest    disasm.ByteMask
+	}{
+		{"amd64", ViewNativeAsm, "%AH", "%AL", disasm.RAX, disasm.RAX, 2, 1},
+		{"arm64", ViewGoAsm, "V1.B8", "V8.B8", disasm.V0 + 1, disasm.V0 + 8, 255, 255},
+		{"arm64", ViewNativeAsm, "V1.8B", "V8.8B", disasm.V0 + 1, disasm.V0 + 8, 255, 255},
+	} {
+		tr := dependencyTrace{view: tc.view, row: 2, pointer: image.Pt(84, 4), effects: &disasm.Effects{Reads: disasm.Registers(tc.reg, tc.other)}, edges: []dependencyEdge{
+			{from: 0, to: 2, reg: tc.reg, mask: tc.mask},
+			{from: 1, to: 2, reg: tc.other, mask: tc.rest},
+		}}
+		capture := tr.capture(tc.arch, tc.view, 2)
+		capture("OP", image.Rect(0, 0, 20, 16))
+		capture(tc.first, image.Rect(40, 0, 90, 16))
+		capture(tc.second, image.Rect(100, 0, 150, 16))
+		if got := tr.links(); len(got) != 1 || got[0].from != 0 {
+			t.Errorf("%s matched %+v", tc.first, got)
+		}
 	}
 }
