@@ -1,17 +1,20 @@
 package main
 
 import (
+	"image"
+	"strings"
+	"testing"
+	"time"
+
+	"gioui.org/f32"
 	"gioui.org/io/input"
 	"gioui.org/io/key"
+	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/text"
 	"gioui.org/unit"
 	"gioui.org/widget/material"
-	"image"
-	"strings"
-	"testing"
-	"time"
 
 	"loov.dev/lensm/internal/codeview"
 	"loov.dev/lensm/internal/disasm"
@@ -54,8 +57,10 @@ func TestExampleSheet(t *testing.T) {
 	ui.SetFile(navigationTestFile{[]disasm.Func{navigationTestFunc("original")}})
 	defer ui.File.Close()
 	original := ui.activeTab()
-	for _, ex := range examples {
-		ui.examples.listings[0] = append(ui.examples.listings[0], &disasm.Code{Name: ex.name, Insts: []disasm.Inst{{Text: "ADDQ $1, AX", NativeText: "add $1,%rax"}}})
+	for i, arch := range exampleTargets {
+		for _, ex := range examples {
+			ui.examples.listings[i] = append(ui.examples.listings[i], &disasm.Code{Arch: arch, Name: ex.name, Insts: []disasm.Inst{{Text: "ADDQ $1, AX", NativeText: "add $1,%rax"}}})
+		}
 	}
 	var router input.Router
 	draw := func(open bool) {
@@ -81,6 +86,26 @@ func TestExampleSheet(t *testing.T) {
 	if text := code.SelectedText(); text != "ADD $1,%RAX\n" || code.SelectedView != codeview.ViewNativeAsm {
 		t.Errorf("copied %q in %s", text, code.SelectedView)
 	}
+	// Click the two architecture chips in the heading, including the
+	// active one, which must leave the instruction selection intact.
+	clickChip := func(x float32, arch string) {
+		t.Helper()
+		p := f32.Pt(x, 54)
+		router.Queue(pointer.Event{Source: pointer.Mouse, Kind: pointer.Press, Buttons: pointer.ButtonPrimary, Position: p},
+			pointer.Event{Source: pointer.Mouse, Kind: pointer.Release, Position: p})
+		draw(false)
+		if code.Code.Arch != arch || code.Code.Name != examples[1].name || !ui.examples.native.Value {
+			t.Fatalf("click at %v selected %s %s, native %v", p, code.Code.Arch, code.Code.Name, ui.examples.native.Value)
+		}
+	}
+	clickChip(860, "amd64")
+	if code.SelectedText() != "ADD $1,%RAX\n" {
+		t.Error("clicking the active chip cleared the selection")
+	}
+	clickChip(924, "arm64")
+	clickChip(860, "amd64")
+	code.Selection.Begin(codeview.ViewNativeAsm, 0, false)
+	code.SelectedView = codeview.ViewNativeAsm
 	ui.examples.native.Value = false
 	draw(false)
 	if text := code.SelectedText(); text != "ADDQ $1, AX\n" || code.SelectedView != codeview.ViewGoAsm {

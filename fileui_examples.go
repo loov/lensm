@@ -2,11 +2,15 @@ package main
 
 import (
 	"context"
+	"image"
 	"time"
 
 	"gioui.org/io/key"
+	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/op"
+	"gioui.org/op/clip"
+	"gioui.org/op/paint"
 	"gioui.org/widget"
 
 	"loov.dev/lensm/internal/codeview"
@@ -21,7 +25,7 @@ type exampleSheet struct {
 	open     bool
 	close    widget.Clickable
 	list     gui.SelectList
-	target   gui.Select
+	targets  [len(exampleTargets)]widget.Clickable
 	arch     int
 	native   widget.Bool
 	code     codeview.UI
@@ -52,9 +56,11 @@ func (s *exampleSheet) show(gtx layout.Context) {
 }
 
 func (s *exampleSheet) layout(gtx layout.Context, ui *FileUI) {
-	if i, ok := s.target.Update(gtx); ok && i != s.arch {
-		s.stop()
-		s.arch = i
+	for i := range s.targets {
+		if s.targets[i].Clicked(gtx) && i != s.arch {
+			s.stop()
+			s.arch = i
+		}
 	}
 	for s.native.Update(gtx) {
 	}
@@ -88,7 +94,9 @@ func (s *exampleSheet) layout(gtx layout.Context, ui *FileUI) {
 		Page: func(gtx layout.Context) layout.Dimensions {
 			ex := examples[s.list.Selected]
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-				layout.Rigid(th.Title(ex.title)),
+				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return s.layoutHeading(gtx, th, ex.title)
+				}),
 				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 					return layout.Inset{Bottom: 16}.Layout(gtx, th.Label(ex.guide, 1).Layout)
 				}),
@@ -100,20 +108,49 @@ func (s *exampleSheet) layout(gtx layout.Context, ui *FileUI) {
 			)
 		},
 		Footer: func(gtx layout.Context) layout.Dimensions {
-			gtx.Constraints.Max.Y = min(gtx.Constraints.Max.Y, gtx.Metric.Sp(th.TextSize)+gtx.Metric.Dp(16))
+			gtx.Constraints.Min.Y = 0
 			return layout.Flex{Alignment: layout.Middle}.Layout(gtx,
-				layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					gtx.Constraints.Max.X = min(gtx.Constraints.Max.X, gtx.Metric.Dp(100))
-					s.target.Menu.Up = true
-					return s.target.Layout(gtx, th, exampleTargets[:], s.arch)
-				}),
-				layout.Rigid(layout.Spacer{Width: 18}.Layout),
 				layout.Rigid(gui.Checkbox{Theme: th, Value: &s.native, Label: "Native syntax"}.Layout),
 				layout.Rigid(layout.Spacer{Width: 24}.Layout),
 				layout.Rigid(gui.Button{Theme: th, Clickable: &s.close, Text: "Close", Primary: true}.Layout),
 			)
 		},
 	}.Layout(gtx, s)
+}
+
+func (s *exampleSheet) layoutHeading(gtx layout.Context, th *gui.Theme, title string) layout.Dimensions {
+	children := []layout.FlexChild{layout.Flexed(1, th.Title(title))}
+	for i := range exampleTargets {
+		children = append(children, layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Left: 6, Bottom: 10}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+				return s.layoutTarget(gtx, th, i)
+			})
+		}))
+	}
+	return layout.Flex{Alignment: layout.Middle}.Layout(gtx, children...)
+}
+
+func (s *exampleSheet) layoutTarget(gtx layout.Context, th *gui.Theme, i int) layout.Dimensions {
+	click := &s.targets[i]
+	return click.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		semantic.RadioButton.Add(gtx.Ops)
+		semantic.SelectedOp(s.arch == i).Add(gtx.Ops)
+		label := th.Label(exampleTargets[i], 0.95)
+		label.MaxLines = 1
+		bg := th.Colors.Fill
+		if s.arch == i {
+			bg, label.Color = th.Colors.Accent, th.Colors.AccentText
+		} else if click.Hovered() {
+			bg = th.Colors.Hover
+		}
+		return layout.Background{}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+			size := gtx.Constraints.Min
+			paint.FillShape(gtx.Ops, bg, clip.UniformRRect(image.Rectangle{Max: size}, size.Y/2).Op(gtx.Ops))
+			return layout.Dimensions{Size: size}
+		}, func(gtx layout.Context) layout.Dimensions {
+			return layout.Inset{Top: 5, Bottom: 5, Left: 12, Right: 12}.Layout(gtx, label.Layout)
+		})
+	})
 }
 
 func (s *exampleSheet) layoutCode(gtx layout.Context, ui *FileUI) layout.Dimensions {
