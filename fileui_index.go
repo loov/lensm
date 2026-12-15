@@ -10,6 +10,7 @@ import (
 	"gioui.org/layout"
 	"gioui.org/op"
 
+	"loov.dev/lensm/internal/codeview"
 	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
 	"loov.dev/lensm/internal/pprof"
@@ -117,7 +118,7 @@ const (
 	sortName = iota
 	sortSize
 	sortFirstMark
-	sortProfile = sortFirstMark + len(markTitles)
+	sortProfile = sortFirstMark + len(codeview.MarkTitles)
 )
 
 // functionOrder identifies the data behind the current sort. The
@@ -129,7 +130,7 @@ type functionOrder struct {
 }
 
 func (ui *FileUI) functionSortKeys() []string {
-	keys := append([]string{"Name", "Size"}, markTitles[:]...)
+	keys := append([]string{"Name", "Size"}, codeview.MarkTitles[:]...)
 	if ui.Profile != nil {
 		keys = append(keys, "Profile")
 	}

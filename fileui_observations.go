@@ -82,7 +82,7 @@ func (ui *FileUI) layoutObservations(gtx layout.Context) layout.Dimensions {
 	if code == nil || !code.Loaded() {
 		return gui.PanelNote(th, "Open a function to inspect its instructions.")(gtx)
 	}
-	if ui.Compare.file != nil {
+	if ui.Compare.File != nil {
 		return gui.PanelNote(th, "Stop comparing builds to inspect individual instructions.")(gtx)
 	}
 	p := &ui.observations

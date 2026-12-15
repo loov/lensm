@@ -1,4 +1,4 @@
-package main
+package comparison
 
 import (
 	"fmt"
@@ -14,20 +14,20 @@ import (
 	"loov.dev/lensm/internal/gui"
 )
 
-type benchmarkSet struct {
+type BenchmarkSet struct {
 	file    string
 	medians map[string]float64
 }
 
 // Keep each sub-benchmark and GOMAXPROCS suffix separate. The Go
 // benchmark reader normalizes ns/op and similar units to sec/op.
-func readBenchmarks(r io.Reader, path string) (benchmarkSet, error) {
+func ReadBenchmarks(r io.Reader, path string) (BenchmarkSet, error) {
 	samples := map[string][]float64{}
 	reader := benchfmt.NewReader(r, path)
 	for reader.Scan() {
 		switch rec := reader.Result().(type) {
 		case *benchfmt.SyntaxError:
-			return benchmarkSet{}, rec
+			return BenchmarkSet{}, rec
 		case *benchfmt.Result:
 			value, ok := rec.Value("sec/op")
 			ns := value * 1e9
@@ -49,12 +49,12 @@ func readBenchmarks(r io.Reader, path string) (benchmarkSet, error) {
 		}
 	}
 	if err := reader.Err(); err != nil {
-		return benchmarkSet{}, err
+		return BenchmarkSet{}, err
 	}
 	if len(samples) == 0 {
-		return benchmarkSet{}, fmt.Errorf("%s has no positive benchmark times", filepath.Base(path))
+		return BenchmarkSet{}, fmt.Errorf("%s has no positive benchmark times", filepath.Base(path))
 	}
-	set := benchmarkSet{file: filepath.Base(path), medians: map[string]float64{}}
+	set := BenchmarkSet{file: filepath.Base(path), medians: map[string]float64{}}
 	for name, values := range samples {
 		slices.Sort(values)
 		l, r := values[(len(values)-1)/2], values[len(values)/2]
@@ -64,7 +64,7 @@ func readBenchmarks(r io.Reader, path string) (benchmarkSet, error) {
 }
 
 type benchmarkView struct {
-	before, after               benchmarkSet
+	before, after               BenchmarkSet
 	openBefore, openAfter, next widget.Clickable
 	matches                     []string
 	current                     int
@@ -72,19 +72,19 @@ type benchmarkView struct {
 }
 
 // Timings imported for the open binary expire on the next build.
-func (b *benchmarkView) clearAfter() {
-	b.after, b.matches, b.current, b.err = benchmarkSet{}, nil, 0, nil
+func (b *benchmarkView) ClearAfter() {
+	b.after, b.matches, b.current, b.err = BenchmarkSet{}, nil, 0, nil
 }
 
-func (b *benchmarkView) set(result pickerResult) {
-	b.err = result.err
-	if !result.ok {
+func (b *benchmarkView) Set(before bool, set BenchmarkSet, err error) {
+	b.err = err
+	if err != nil || set.file == "" {
 		return
 	}
-	if result.kind == pickBefore {
-		b.before = result.bench
+	if before {
+		b.before = set
 	} else {
-		b.after = result.bench
+		b.after = set
 	}
 	b.current = 0
 	b.matches = nil
@@ -118,13 +118,12 @@ func (b *benchmarkView) summary() string {
 	return fmt.Sprintf("%s   ·   %s\nMedian %.5g → %.5g ns/op   (%+.1f%%)", files, name, before, after, 100*(after/before-1))
 }
 
-func (ui *FileUI) layoutBenchmarks(gtx layout.Context) layout.Dimensions {
-	b := &ui.Compare.benchmarks
+func (b *benchmarkView) layout(gtx layout.Context, th *gui.Theme, pick func(before bool)) layout.Dimensions {
 	for b.openBefore.Clicked(gtx) {
-		ui.pick(pickBefore)
+		pick(true)
 	}
 	for b.openAfter.Clicked(gtx) {
-		ui.pick(pickAfter)
+		pick(false)
 	}
 	for b.next.Clicked(gtx) {
 		if len(b.matches) > 0 {
@@ -133,12 +132,12 @@ func (ui *FileUI) layoutBenchmarks(gtx layout.Context) layout.Dimensions {
 	}
 	button := func(click *widget.Clickable, text string) layout.FlexChild {
 		return layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-			return layout.Inset{Left: 6}.Layout(gtx, gui.Button{Theme: ui.Theme, Clickable: click, Text: text}.Layout)
+			return layout.Inset{Left: 6}.Layout(gtx, gui.Button{Theme: th, Clickable: click, Text: text}.Layout)
 		})
 	}
 	return layout.Inset{Left: 14, Right: 14, Bottom: 6}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		children := []layout.FlexChild{
-			layout.Flexed(1, ui.Theme.Label(b.summary(), 0.9).Layout),
+			layout.Flexed(1, th.Label(b.summary(), 0.9).Layout),
 			button(&b.openBefore, "Before…"),
 			button(&b.openAfter, "After…"),
 		}

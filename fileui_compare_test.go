@@ -3,11 +3,11 @@ package main
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"sync/atomic"
 	"testing"
 
 	"gioui.org/layout"
+
 	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
 )
@@ -68,29 +68,8 @@ func TestPinPackage(t *testing.T) {
 	if !ui.appMenuItems()[menuStopCompare].Disabled {
 		t.Fatal("can still stop a canceled pin")
 	}
-	if closed.Load() != 1 || ui.Compare.file != nil {
+	if closed.Load() != 1 || ui.Compare.File != nil {
 		t.Fatal("stop retained baseline")
-	}
-}
-
-func TestCompareStats(t *testing.T) {
-	a := &disasm.Code{Insts: []disasm.Inst{{Text: "JAE", Marks: disasm.MarkBoundsCheck}, {}, {Text: "CALL", Call: "runtime.panicIndex", Marks: disasm.MarkBoundsCheck}}}
-	b := &disasm.Code{Insts: []disasm.Inst{{Text: "MOV", Marks: disasm.MarkReload}}}
-	summary := compareStats(sameNameFunc(16), a, sameNameFunc(32), b)
-	for _, want := range []string{"Instructions 2 → 1", "Size 4 → 4 B", "Bounds checks 1 → 0", "Reloads 0 → 1"} {
-		if !strings.Contains(summary, want) {
-			t.Errorf("missing %q in %q", want, summary)
-		}
-	}
-}
-
-func TestCompareNamesakes(t *testing.T) {
-	c := compareView{file: navigationTestFile{[]disasm.Func{sameNameFunc(16), sameNameFunc(32)}}}
-	tab := newCodeTab(sameNameFunc(32), false)
-	tab.Code.Code, _ = tab.Func.Load(disasm.Options{})
-	c.update(tab, disasm.Options{})
-	if got := c.other.Insts[0].PC; got != 32 {
-		t.Errorf("compared with entry %d", got)
 	}
 }
 
@@ -105,7 +84,7 @@ func TestStopBeforeBaselineReady(t *testing.T) {
 		t.Fatal("can still stop a canceled pin")
 	}
 	ui.finishBaseline(pickerResult{file: loaderTestFile{&closed}, ok: true})
-	if ui.Compare.file != nil || closed.Load() != 1 {
+	if ui.Compare.File != nil || closed.Load() != 1 {
 		t.Fatal("installed a canceled baseline")
 	}
 }

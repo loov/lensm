@@ -90,7 +90,7 @@ func loopSummary(s analysis.LoopStats) string {
 			n++
 		}
 		if n > 0 {
-			lines = append(lines, fmt.Sprintf("%s  %d", markTitles[i], n))
+			lines = append(lines, fmt.Sprintf("%s  %d", codeview.MarkTitles[i], n))
 		}
 	}
 	return strings.Join(lines, "\n")
@@ -159,7 +159,7 @@ func (ui *FileUI) layoutLoopsPanel(gtx layout.Context) layout.Dimensions {
 		if code == nil || code.Code == nil {
 			return gui.PanelNote(th, "Open a function to see its loops.")(gtx)
 		}
-		if ui.Compare.file != nil {
+		if ui.Compare.File != nil {
 			return gui.PanelNote(th, "Stop comparing to select loops.")(gtx)
 		}
 		if !disasm.SupportsEffects(code.Code.Arch) {

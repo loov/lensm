@@ -13,12 +13,6 @@ import (
 	"loov.dev/lensm/internal/gui"
 )
 
-// markTitles name the marks in disasm.Marks order.
-var markTitles = [...]string{"Spills", "Reloads", "Bounds checks", "Allocations", "Write barriers"}
-
-// noteTitles name the compiler note kinds in disasm.NoteKinds order.
-var noteTitles = [...]string{"Escapes", "Leaking parameters", "Inlining", "Bounds checks", "Nil checks", "Copies"}
-
 // layoutPerformanceFilters shares the visibility settings with the code view.
 func (ui *FileUI) layoutPerformanceFilters(gtx layout.Context) layout.Dimensions {
 	if !ui.showFilters {
@@ -43,7 +37,7 @@ func (ui *FileUI) layoutPerformanceFilters(gtx layout.Context) layout.Dimensions
 			ui.applySetting(func(s *AppSettings) { s.HiddenNotes ^= k })
 		}
 	}
-	var noteCounts [len(noteTitles)]int
+	var noteCounts [len(codeview.NoteTitles)]int
 	hasNotes := false
 	if code != nil && code.Code != nil {
 		for _, src := range code.Code.Source {
@@ -62,7 +56,7 @@ func (ui *FileUI) layoutPerformanceFilters(gtx layout.Context) layout.Dimensions
 		}
 	}
 
-	var counts [len(markTitles)]int
+	var counts [len(codeview.MarkTitles)]int
 	if code != nil && code.Code != nil {
 		counts = code.Analysis().Stats().Marks
 	}
@@ -75,7 +69,7 @@ func (ui *FileUI) layoutPerformanceFilters(gtx layout.Context) layout.Dimensions
 			gtx.Constraints.Min.X = gtx.Constraints.Max.X
 			return layout.Inset{Left: 16, Right: 16}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Alignment: layout.Middle, Spacing: layout.SpaceBetween}.Layout(gtx,
-					layout.Rigid(gui.Checkbox{Theme: th, Value: &ui.MarkToggles[i], Label: markTitles[i]}.Layout),
+					layout.Rigid(gui.Checkbox{Theme: th, Value: &ui.MarkToggles[i], Label: codeview.MarkTitles[i]}.Layout),
 					layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 						// The letter is the legend for the code view.
 						glyph := th.Label(codeview.MarkGlyph(m)+" ", 0.95)
@@ -110,7 +104,7 @@ func (ui *FileUI) layoutPerformanceFilters(gtx layout.Context) layout.Dimensions
 					count := th.Muted(strconv.Itoa(noteCounts[i]), 0.9)
 					count.Alignment = text.End
 					return layout.Flex{Alignment: layout.Middle, Spacing: layout.SpaceBetween}.Layout(gtx,
-						layout.Rigid(gui.Checkbox{Theme: th, Value: &ui.NoteToggles[i], Label: noteTitles[i]}.Layout),
+						layout.Rigid(gui.Checkbox{Theme: th, Value: &ui.NoteToggles[i], Label: codeview.NoteTitles[i]}.Layout),
 						layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 							gtx.Constraints.Min.X = gtx.Metric.Dp(24)
 							return count.Layout(gtx)

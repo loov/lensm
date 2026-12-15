@@ -1,6 +1,8 @@
 package main
 
 import (
+	"loov.dev/lensm/internal/comparison"
+
 	"loov.dev/lensm/internal/graphs"
 
 	"errors"
@@ -116,8 +118,8 @@ type FileUI struct {
 	WatchButton  widget.Clickable
 	WatchTip     gui.Tooltip
 	CommentsList gui.ClickList
-	MarkToggles  [len(markTitles)]widget.Bool
-	NoteToggles  [len(noteTitles)]widget.Bool
+	MarkToggles  [len(codeview.MarkTitles)]widget.Bool
+	NoteToggles  [len(codeview.NoteTitles)]widget.Bool
 	filterButton widget.Clickable
 	showFilters  bool
 	markedOnly   widget.Bool
@@ -212,7 +214,7 @@ type pickerResult struct {
 	kind pickKind
 	path string
 
-	bench  benchmarkSet
+	bench  comparison.BenchmarkSet
 	origin *disasm.Shared
 	// file holds a comparison build or a pinned snapshot.
 	file disasm.File
@@ -372,8 +374,8 @@ func (ui *FileUI) Run(w *app.Window) error {
 		case res := <-pickerResults:
 			ui.pickerOpen = false
 			if res.kind == pickBefore || res.kind == pickAfter {
-				if ui.Compare.file != nil && (res.kind == pickBefore || ui.File == res.origin) {
-					ui.Compare.benchmarks.set(res)
+				if ui.Compare.File != nil && (res.kind == pickBefore || ui.File == res.origin) {
+					ui.Compare.Benchmarks.Set(res.kind == pickBefore, res.bench, res.err)
 				}
 			} else if res.kind == pickBaseline {
 				ui.finishBaseline(res)
@@ -452,7 +454,7 @@ func (ui *FileUI) SetFile(file disasm.File) {
 	if disk, ok := file.(diskFile); ok {
 		ui.loadedInfo = disk.info
 	}
-	ui.Compare.benchmarks.clearAfter()
+	ui.Compare.Benchmarks.ClearAfter()
 	ui.LoadError = nil
 	ui.Funcs.SetItems(file.Funcs())
 	ui.funcOrder = functionOrder{}
@@ -642,7 +644,7 @@ func (ui *FileUI) pick(kind pickKind) {
 				res.err = errors.New("file picker did not return a local file path")
 			}
 			if res.ok && (kind == pickBefore || kind == pickAfter) {
-				res.bench, res.err = readBenchmarks(file, res.path)
+				res.bench, res.err = comparison.ReadBenchmarks(file, res.path)
 				res.ok = res.err == nil
 			}
 			_ = file.Close()
@@ -743,7 +745,7 @@ func (ui *FileUI) layoutMain(gtx layout.Context, colors gui.UIColors) layout.Dim
 				if code == nil {
 					return layout.Dimensions{}
 				}
-				if ui.Compare.file != nil {
+				if ui.Compare.File != nil {
 					return ui.layoutCompare(gtx, ui.activeTab())
 				}
 
