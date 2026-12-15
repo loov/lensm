@@ -6,13 +6,23 @@ import (
 	"loov.dev/lensm/internal/disasm"
 )
 
+type LoopRole string
+
+const (
+	LoopAccumulator LoopRole = "Accumulator"
+	LoopFlags       LoopRole = "Flags"
+	LoopLoad        LoopRole = "Loaded value"
+	LoopIndex       LoopRole = "Index"
+	LoopCounter     LoopRole = "Counter"
+)
+
 // LoopValue groups the next pass's reads of one register definition.
 // All row numbers are relative to the loop header.
 type LoopValue struct {
 	Register    disasm.Register
 	Writer      int
 	Reads       []LoopRead
-	Role        string
+	Role        LoopRole
 	Path        []int // timed path from the previous value back to this writer
 	Cycles      int
 	Approximate bool
@@ -33,14 +43,14 @@ func addLoopRead(values []LoopValue, writer, reader int, in Dependency) []LoopVa
 	return append(values, LoopValue{Register: in.Register, Writer: writer, Reads: []LoopRead{{reader, in.Mask}}})
 }
 
-func (v LoopValue) role(body []disasm.Inst) string {
+func (v LoopValue) role(body []disasm.Inst) LoopRole {
 	if v.Register.IsFlag() {
-		return "Flags"
+		return LoopFlags
 	}
 	ix := body[v.Writer]
 	e := ix.Effects
 	if e.Load && (ix.Operation() == disasm.OpMove || ix.Mnemonic == "MOVSD_XMM" || ix.Mnemonic == "MOVSS") && !e.Reads.Has(v.Register) {
-		return "Loaded value"
+		return LoopLoad
 	}
 	if !slices.ContainsFunc(v.Reads, func(r LoopRead) bool { return r.Row == v.Writer }) {
 		return ""
@@ -55,20 +65,20 @@ func (v LoopValue) role(body []disasm.Inst) string {
 		for _, r := range v.Reads {
 			addr := body[r.Row].Effects.Address
 			if addr != nil && (addr.Index == v.Register || addr.Base == v.Register) {
-				return "Index"
+				return LoopIndex
 			}
 		}
-		return "Counter"
+		return LoopCounter
 	}
 	switch ix.Mnemonic {
 	case "FMADD", "MADD":
 		if len(a) == 4 && a[3].Register == v.Register {
-			return "Accumulator"
+			return LoopAccumulator
 		}
 	case "FMLA", "MLA", "ADD", "ADDS", "FADD", "ADDSS", "ADDSD", "ADDPS", "ADDPD", "VADDSS", "VADDSD", "VADDPS", "VADDPD":
 		for _, operand := range a {
 			if operand.Register == v.Register && operand.Read {
-				return "Accumulator"
+				return LoopAccumulator
 			}
 		}
 	}

@@ -68,7 +68,7 @@ func carriedText(s analysis.LoopStats, rows []carriedRow) string {
 			break
 		}
 		line := r.name + "  " + r.flow
-		for _, label := range []string{r.trace.Value.Role, r.cost} {
+		for _, label := range []string{string(r.trace.Value.Role), r.cost} {
 			if label != "" {
 				line += " · " + label
 			}

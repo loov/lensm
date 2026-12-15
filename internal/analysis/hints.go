@@ -49,19 +49,29 @@ func (f *Function) OptimizationHint(cpu string, row int) Hint {
 		}
 	}
 	for _, span := range f.Loops() {
-		t := f.LoopStats(cpu, span).Throughput
-		if t.Recurrence <= 1 || t.Recurrence < t.Cycles() || t.Register.IsFlag() {
+		stats := f.LoopStats(cpu, span)
+		t := stats.Throughput
+		if t.Recurrence <= 1 || t.Recurrence < t.Cycles() {
 			continue
 		}
-		i := span.From + t.Writer
-		h := f.hints[i]
-		check := fmt.Sprintf("%s carries a chain estimated at %.3g cycles per iteration on %s. Try independent accumulators where reordering is valid.", t.Register, t.Recurrence, t.CPU)
-		if h.Title == "" {
-			h = Hint{"Loop dependency", check}
-		} else {
-			h.Check += "\n\n" + check
+		for _, v := range stats.Carried {
+			// Multi-pass cycles have a representative writer but no one-pass path.
+			if v.Register.IsFlag() || !(v.Limiting(t) || v.Writer == t.Writer && v.Register == t.Register) {
+				continue
+			}
+			i := span.From + v.Writer
+			h := f.hints[i]
+			check := fmt.Sprintf("%s carries a chain estimated at %.3g cycles per iteration on %s.", v.Register, t.Recurrence, t.CPU)
+			if v.Role == LoopAccumulator {
+				check += " Try independent accumulators where reordering is valid."
+			}
+			if h.Title == "" {
+				h = Hint{"Loop dependency", check}
+			} else {
+				h.Check += "\n\n" + check
+			}
+			f.hints[i] = h
 		}
-		f.hints[i] = h
 	}
 	return f.hints[row]
 }

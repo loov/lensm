@@ -48,3 +48,19 @@ func TestLoopHintChangesCPU(t *testing.T) {
 		}
 	}
 }
+
+func TestTiedLoopHints(t *testing.T) {
+	r := decodedRows(t, "amd64", "f20f58c2", "f20f58cb", "75f6")
+	for i := range r {
+		r[i].Mnemonic = []string{"ADDSD", "ADDSD", "JNE"}[i]
+		r[i].NativeText = []string{"addsd %xmm2,%xmm0", "addsd %xmm3,%xmm1", "jne 0x10"}[i]
+	}
+	r[2].RefOffset = -2
+	f := New(&disasm.Code{Arch: "amd64", Insts: r})
+	for i, reg := range []string{"X0", "X1"} {
+		h := f.OptimizationHint("", i)
+		if h.Title != "Loop dependency" || !strings.Contains(h.Check, reg) || strings.Count(h.Check, "independent accumulators") != 1 {
+			t.Errorf("row %d: %+v", i, h)
+		}
+	}
+}

@@ -256,7 +256,7 @@ func (ui LoopStyle) Layout(gtx layout.Context) layout.Dimensions {
 				return p.details.Layout(gtx, 3+len(p.values), func(gtx layout.Context, i int) layout.Dimensions {
 					if i >= 2 && i < 2+len(p.values) {
 						row := &p.values[i-2]
-						return ui.valueRow(gtx, row, row.trace.Value.Role, row.flow)
+						return ui.valueRow(gtx, row, string(row.trace.Value.Role), row.flow)
 					}
 					var title, text string
 					switch i {

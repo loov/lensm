@@ -43,7 +43,7 @@ func TestBuildExamples(t *testing.T) {
 					stats := f.LoopStats("", f.Loops()[0])
 					n := 0
 					for _, v := range stats.Carried {
-						if v.Role == "Accumulator" && v.Cycles > 0 {
+						if v.Role == analysis.LoopAccumulator && v.Cycles > 0 {
 							n++
 						}
 					}
@@ -150,7 +150,7 @@ func testSumHover(t *testing.T, code *disasm.Code, names []string) {
 		for i, name := range names {
 			move(float32(800*i+400) / float32(len(names)))
 			trace := loops.Trace
-			if trace == nil || trace.Value.Role != "Accumulator" || writers[trace.Value.Writer] {
+			if trace == nil || trace.Value.Role != analysis.LoopAccumulator || writers[trace.Value.Writer] {
 				t.Fatalf("%s %s native=%v: hovering %s gave %v", code.Name, code.Arch, native, name, trace)
 			}
 			writers[trace.Value.Writer] = true

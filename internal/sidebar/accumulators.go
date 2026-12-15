@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"gioui.org/layout"
+
+	"loov.dev/lensm/internal/analysis"
 )
 
 // Match the example variables by source line. The compiler can issue
@@ -15,7 +17,7 @@ func (ui LoopStyle) accumulator(name string) *carriedRow {
 	for i := range ui.values {
 		row := &ui.values[i]
 		v := row.trace.Value
-		if v.Role != "Accumulator" {
+		if v.Role != analysis.LoopAccumulator {
 			continue
 		}
 		ix := ui.code.Insts[row.trace.Header+v.Writer]
