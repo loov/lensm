@@ -43,3 +43,31 @@ func BenchmarkCollatzSteps(b *testing.B) {
 		}
 	}
 }
+
+func TestAccumulatorSums(t *testing.T) {
+	xs := []int{3, -1, 4, 1, 5, -9, 2, 6, 5, 3, -5}
+	for n := 0; n <= len(xs); n++ {
+		part := xs[:n]
+		want := sumInts(part)
+		if a, b := sumPairs(part), sumQuads(part); a != want || b != want {
+			t.Errorf("length %d: pairs %d, quads %d, want %d", n, a, b, want)
+		}
+	}
+}
+
+func BenchmarkAccumulators(b *testing.B) {
+	var xs [1024]int
+	for i := range xs {
+		xs[i] = i + 1
+	}
+	for _, tc := range []struct {
+		name string
+		sum  func([]int) int
+	}{{"one", sumInts}, {"two", sumPairs}, {"four", sumQuads}} {
+		b.Run(tc.name, func(b *testing.B) {
+			for b.Loop() {
+				tc.sum(xs[:])
+			}
+		})
+	}
+}

@@ -105,7 +105,7 @@ func main() {
 	newBox(len(ints))
 
 	println(sumInts(ints), dot(floats, floats), popcountAll(words), collatzSteps(27), m[5])
-	println(tens(words[0]), weighted(1, 2, 3), sumPairs(ints), inlineSquare(7))
+	println(tens(words[0]), weighted(1, 2, 3), sumPairs(ints), sumQuads(ints), inlineSquare(7))
 	println(sliceParts(ints))
 }
 
@@ -132,15 +132,32 @@ func weighted(x, y, z int) int {
 //go:noinline
 func sumPairs(xs []int) int {
 	a, b := 0, 0
-	for len(xs) >= 2 {
-		a += xs[0]
-		b += xs[1]
-		xs = xs[2:]
+	i := 0
+	for ; i < len(xs)-1; i += 2 {
+		a += xs[i]
+		b += xs[i+1]
 	}
-	if len(xs) == 1 {
-		a += xs[0]
+	if i < len(xs) {
+		a += xs[i]
 	}
 	return a + b
+}
+
+//go:noinline
+func sumQuads(xs []int) int {
+	a, b := 0, 0
+	c, d := 0, 0
+	i := 0
+	for ; i < len(xs)-3; i += 4 {
+		a += xs[i]
+		b += xs[i+1]
+		c += xs[i+2]
+		d += xs[i+3]
+	}
+	for ; i < len(xs); i++ {
+		a += xs[i]
+	}
+	return (a + b) + (c + d)
 }
 
 func square(x int) int { return x * x }

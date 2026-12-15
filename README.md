@@ -145,6 +145,14 @@ between amd64 and arm64 to see how the same Go source compiles.
 Hover over instructions for explanations or right-click a source line
 to step through the matching instructions. Escape returns to your file.
 
+Compare **One accumulator**, **Two accumulators** and **Four accumulators**.
+They sum the same input with one, two or four independent running totals.
+Open `main.sumInts`, `main.sumPairs` and `main.sumQuads` with
+`make run/amd64` or `make run/arm64`. Compare the first loop in each.
+Divide cycles per iteration by the number of elements processed per pass.
+Run `make run/profile BENCH=BenchmarkAccumulators` to measure the same
+1,024 integers on the host.
+
 The first visit to each architecture uses the local Go toolchain on
 PATH to build the bundled example program for Linux. Lensm reads
 the code without running it, then deletes the temporary files.
