@@ -20,9 +20,10 @@ func (file *File) Index() *disasm.Index {
 		Callers: map[disasm.FuncRef][]disasm.FuncRef{},
 		Stats:   make([]disasm.FuncStats, len(file.funcs)),
 	}
+	var decoder disasm.IndexDecoder
 	for i, f := range file.funcs {
 		fn := f.(*Func)
-		calls, stats, ok := file.scan(fn)
+		calls, stats, ok := file.scan(fn, &decoder)
 		if !ok {
 			// The binary changed under the mapping.
 			return nil
@@ -41,7 +42,7 @@ func (file *File) Index() *disasm.Index {
 
 // scan decodes fn for the functions it calls and its stats. It
 // reports false when reading the binary faults, see File.disassemble.
-func (file *File) scan(fn *Func) (calls []disasm.FuncRef, stats disasm.FuncStats, ok bool) {
+func (file *File) scan(fn *Func, decoder *disasm.IndexDecoder) (calls []disasm.FuncRef, stats disasm.FuncStats, ok bool) {
 	file.mu.Lock()
 	defer file.mu.Unlock()
 	defer debug.SetPanicOnFault(debug.SetPanicOnFault(true))
@@ -51,7 +52,7 @@ func (file *File) scan(fn *Func) (calls []disasm.FuncRef, stats disasm.FuncStats
 		}
 	}()
 	stats.Size = fn.fn.Size
-	decoded, err := disasm.DecodeFunction(file.bin, fn.fn)
+	decoded, err := decoder.Decode(file.bin, fn.fn)
 	if err != nil {
 		return nil, stats, true
 	}

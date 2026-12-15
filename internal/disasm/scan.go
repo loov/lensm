@@ -1,0 +1,127 @@
+package disasm
+
+import (
+	"strings"
+
+	"github.com/loov/disasm/objfile"
+	arm "golang.org/x/arch/arm64/arm64asm"
+	x86 "golang.org/x/arch/x86/x86asm"
+)
+
+// IndexDecoder reuses a listing across functions. The caller index needs
+// only Go syntax for calls, jumps and possible stack accesses.
+// Other architectures use the same decoder as the code view.
+type IndexDecoder struct {
+	rows []objfile.Inst
+}
+
+func (d *IndexDecoder) Decode(bin *objfile.Binary, fn *objfile.Func) ([]objfile.Inst, error) {
+	if bin.Arch != "arm64" && bin.Arch != "amd64" && bin.Arch != "386" {
+		return DecodeFunction(bin, fn)
+	}
+	if bin.Arch == "arm64" {
+		armDecodeMu.Lock()
+		defer armDecodeMu.Unlock()
+	}
+	d.rows = d.rows[:0]
+	var ref uint64
+	resolve := func(addr uint64) (string, uint64) {
+		if ref == 0 && bin.Contains(addr) {
+			ref = addr
+		}
+		return bin.Lookup(addr)
+	}
+	// Once a register can hold a stack address, keep subsequent writes
+	// for StackAccesses to track the alias until a call clears it.
+	aliases := false
+	mode := 64
+	if bin.Arch == "386" {
+		mode = 32
+	}
+	code := fn.Code()
+	for off := 0; off < len(code); {
+		pc := fn.Addr + uint64(off)
+		var row objfile.Inst
+		if bin.Arch == "arm64" {
+			in, err := arm.Decode(code[off:])
+			off += 4
+			if err != nil || in.Op == 0 {
+				continue
+			}
+			if !aliases && !armIndexRow(in, &aliases) {
+				continue
+			}
+			row.Len, row.Op = 4, in.Op.String()
+			row.Text = arm.GoSyntax(in, pc, resolve, nil)
+		} else {
+			in, err := x86.Decode(code[off:], mode)
+			if err != nil || in.Op == 0 || in.Len == 0 {
+				off++
+				continue
+			}
+			off += in.Len
+			if !aliases && !x86IndexRow(in, &aliases) {
+				continue
+			}
+			row.Len, row.Op = in.Len, in.Op.String()
+			row.Text = x86.GoSyntax(in, pc, resolve)
+		}
+		row.Addr, row.Ref = pc, ref
+		ref = 0
+		row.Call = strings.HasPrefix(row.Text, "CALL ")
+		if row.Op == "CALL" {
+			aliases = false
+		}
+		d.rows = append(d.rows, row)
+	}
+	return d.rows, nil
+}
+
+func armIndexRow(in arm.Inst, aliases *bool) bool {
+	switch in.Op {
+	case arm.BL, arm.B:
+		return true
+	case arm.ADD, arm.SUB, arm.MOV:
+		if isSP(in.Args[1]) && !isSP(in.Args[0]) {
+			*aliases = true
+			return true
+		}
+	}
+	for _, a := range in.Args {
+		if a == nil {
+			break
+		}
+		if mem, ok := a.(arm.MemImmediate); ok && isSP(mem.Base) {
+			return true
+		}
+	}
+	return false
+}
+
+func isSP(arg arm.Arg) bool {
+	r, ok := arg.(arm.RegSP)
+	return ok && (arm.Reg(r) == arm.SP || arm.Reg(r) == arm.WSP)
+}
+
+func x86IndexRow(in x86.Inst, aliases *bool) bool {
+	if in.Op == x86.CALL || in.Op == x86.JMP {
+		return true
+	}
+	for _, a := range in.Args {
+		switch v := a.(type) {
+		case nil:
+			return false
+		case x86.Reg:
+			if (in.Op == x86.MOV || in.Op == x86.ADD || in.Op == x86.SUB) && (v == x86.RSP || v == x86.ESP || v == x86.SP || v == x86.SPB) && in.Args[0] != v {
+				*aliases = true
+				return true
+			}
+		case x86.Mem:
+			if v.Base == x86.RSP || v.Base == x86.ESP || v.Base == x86.SP {
+				*aliases = in.Op == x86.LEA
+				return true
+			}
+		}
+	}
+	return false
+}

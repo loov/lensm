@@ -40,7 +40,7 @@ func TestInstructionCoverage(t *testing.T) {
 				entries[disasm.Ref(fn).Entry] = true
 			}
 			var rows, goHelp, nativeHelp, complete, links, forms, latencies, targets int
-			for _, fn := range file.Funcs() {
+			for pos, fn := range file.Funcs() {
 				code, err := fn.Load(disasm.Options{})
 				if err != nil {
 					t.Fatalf("%s: %v", fn.Name(), err)
@@ -48,6 +48,9 @@ func TestInstructionCoverage(t *testing.T) {
 				if code.Arch != arch {
 					t.Fatalf("fixture is %s", code.Arch)
 				}
+				// The index skips display work. Check every function
+				// against the complete decoder used for the listing.
+				var marks [len(disasm.Marks)]int
 				f := analysis.New(code)
 				costs := f.Costs("ADL-P")
 				inputs := f.Dependencies()
@@ -56,6 +59,11 @@ func TestInstructionCoverage(t *testing.T) {
 						continue
 					}
 					rows++
+					for k, m := range disasm.Marks {
+						if ix.CountedMarks()&m != 0 {
+							marks[k]++
+						}
+					}
 					for _, native := range []bool{false, true} {
 						h, ok := asmhelp.ForDecoded("ADL-P", arch, ix, native)
 						if ok && h.Description != "" && h.Note == "" {
@@ -101,6 +109,9 @@ func TestInstructionCoverage(t *testing.T) {
 					if disasm.Ref(disasm.Resolve(file, ref)) != ref {
 						t.Fatalf("%s: wrong target for %s", fn.Name(), ix.Text)
 					}
+				}
+				if got := index.Stats[pos].Marks; got != marks {
+					t.Fatalf("%s: index marks %v, listing %v", fn.Name(), got, marks)
 				}
 			}
 			if rows == 0 || targets == 0 {
