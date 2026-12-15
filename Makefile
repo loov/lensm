@@ -21,6 +21,7 @@ help:
 	@echo 'make fixtures             Build all Linux and Go WASI samples without opening Lensm'
 	@echo 'make profile              Record the profile without opening Lensm'
 	@echo 'make coverage             Check instruction coverage on the Linux samples'
+	@echo 'make bench                Benchmark Lensm on its own executable'
 	@echo 'make test                 Run the full Go test suite'
 	@echo 'Options: ARGS="-filter dot"  BENCH=BenchmarkDot  BENCHTIME=2s'
 
@@ -33,6 +34,11 @@ run/watch:
 
 test:
 	go test ./...
+
+.PHONY: bench
+bench: | tmp
+	go build -o tmp/lensm-bench .
+	LENSM_BENCH_BINARY="$(abspath tmp/lensm-bench)" go test -run '^$$' -bench 'BenchmarkListing/$(BENCH)' -benchmem -benchtime=$(BENCHTIME) ./internal/codeview
 
 .PHONY: coverage
 coverage: $(addprefix build/,$(arches))

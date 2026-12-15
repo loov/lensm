@@ -86,6 +86,16 @@ and opens the matching test binary. Try
 To prepare the inputs in `tmp/` without opening a window, run
 `make fixtures` and `make profile`.
 
+Run `make coverage` to check instruction help, dependency links, CPU
+measurements and navigation on five Linux targets. CI checks the rates
+per 100 instructions against minimums in `internal/goobj/coverage_test.go`
+and verifies sample totals on amd64.
+
+`make bench` builds Lensm and measures opening and indexing the binary,
+then exercises dependency tracking, sample attribution and scrolling in
+`runtime.schedinit`. Use `make bench BENCH=Scroll BENCHTIME=2s` to
+measure just the layout work for scrolling without a GPU or window.
+
 ### Where to change the code
 
 The root command parses flags and starts the desktop app or MCP server.
