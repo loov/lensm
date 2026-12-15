@@ -34,7 +34,7 @@ func (ui Style) sourceCoord(file string, line int) comments.Coord {
 	if ui.Code != nil {
 		name = ui.Code.Name
 	}
-	return comments.Coord{Function: name, View: comments.ViewSource, File: file, Line: line}
+	return comments.Coord{Function: name, Entry: ui.Entry, View: comments.ViewSource, File: file, Line: line}
 }
 
 // CommentEditor is the inline comment editor, shared by every row and

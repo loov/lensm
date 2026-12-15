@@ -163,23 +163,6 @@ func lineRangesDTO(ranges []disasm.LineRange) []LineRangeDTO {
 	return out
 }
 
-func sourceLineExists(code *disasm.Code, file string, line int) bool {
-	if code == nil || file == "" || line <= 0 {
-		return false
-	}
-	for _, src := range code.Source {
-		if src.File != file && comments.CleanPath(src.File) != comments.CleanPath(file) {
-			continue
-		}
-		for _, block := range src.Blocks {
-			if block.From <= line && line < block.From+len(block.Lines) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 func asmPCExists(code *disasm.Code, view comments.View, pc uint64) bool {
 	if code == nil {
 		return false

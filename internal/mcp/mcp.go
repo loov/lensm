@@ -345,12 +345,13 @@ func (server *mcpServer) toolGetFunction(args json.RawMessage) (any, error) {
 
 func (server *mcpServer) toolSetComment(args json.RawMessage) (any, error) {
 	var req struct {
-		Name string          `json:"name"`
-		View comments.View   `json:"view"`
-		File string          `json:"file"`
-		Line int             `json:"line"`
-		PC   json.RawMessage `json:"pc"`
-		Text *string         `json:"text"`
+		Entry json.RawMessage `json:"entry"`
+		Name  string          `json:"name"`
+		View  comments.View   `json:"view"`
+		File  string          `json:"file"`
+		Line  int             `json:"line"`
+		PC    json.RawMessage `json:"pc"`
+		Text  *string         `json:"text"`
 	}
 	if err := decodeArgs(args, &req); err != nil {
 		return nil, err
@@ -368,6 +369,17 @@ func (server *mcpServer) toolSetComment(args json.RawMessage) (any, error) {
 	switch req.View {
 	case comments.ViewSource:
 		coord.File, coord.Line = req.File, req.Line
+		entry, specified, err := parsePC(req.Entry)
+		if err != nil {
+			return nil, fmt.Errorf("entry: %w", err)
+		}
+		if specified {
+			coord.Entry = entry
+			ref := disasm.FuncRef{Name: req.Name, Entry: entry}
+			if disasm.Ref(disasm.Resolve(server.session.File, ref)) != ref {
+				return nil, fmt.Errorf("no function %q at %#x", req.Name, entry)
+			}
+		}
 	case comments.ViewGoAsm, comments.ViewNativeAsm:
 		pc, ok, err := parsePC(req.PC)
 		if err != nil {
@@ -384,7 +396,7 @@ func (server *mcpServer) toolSetComment(args json.RawMessage) (any, error) {
 	// A rebuild can remove the instruction or even the entire function.
 	deleting := strings.TrimSpace(*req.Text) == ""
 	if !deleting || server.session.Comments.Get(coord) == "" {
-		if err := server.session.checkCommentPosition(coord); err != nil {
+		if err := server.session.checkCommentPosition(&coord); err != nil {
 			return nil, err
 		}
 	}
@@ -414,28 +426,27 @@ func (server *mcpServer) toolSetComment(args json.RawMessage) (any, error) {
 	}, nil
 }
 
-func (s *Session) checkCommentPosition(c comments.Coord) error {
-	context := defaultMCPSourceContext
+func (s *Session) checkCommentPosition(c *comments.Coord) error {
 	if c.View == comments.ViewSource {
-		// Accept every line get_function can return, even with extra context.
-		context = maxMCPSourceContext
+		fn, err := comments.SourceBody(s.File, *c, disasm.Options{Context: maxMCPSourceContext})
+		if err != nil {
+			return err
+		}
+		if fn != nil {
+			c.Entry = disasm.Ref(fn).Entry
+			return nil
+		}
+		if c.Entry == 0 && s.Comments.Get(*c) != "" {
+			return nil
+		}
+		return fmt.Errorf("source line %s:%d is not present in function %q", c.File, c.Line, c.Function)
 	}
-	var fn disasm.Func
-	if c.View == comments.ViewSource {
-		fn = disasm.FindFunc(s.File, c.Function)
-	} else {
-		fn = disasm.FindFuncAt(s.File, c.Function, c.PC)
-	}
-	code, err := loadCode(fn, c.Function, context)
+	fn := disasm.FindFuncAt(s.File, c.Function, c.PC)
+	code, err := loadCode(fn, c.Function, defaultMCPSourceContext)
 	if err != nil {
 		return err
 	}
-	if c.View == comments.ViewSource {
-		// The GUI can leave a comment in a wider context.
-		if !sourceLineExists(code, c.File, c.Line) && s.Comments.Get(c) == "" {
-			return fmt.Errorf("source line %s:%d is not present in function %q", c.File, c.Line, c.Function)
-		}
-	} else if !asmPCExists(code, c.View, c.PC) {
+	if !asmPCExists(code, c.View, c.PC) {
 		return fmt.Errorf("pc %s is not present in %s for function %q", comments.FormatPC(c.PC), c.View, c.Function)
 	}
 	return nil
@@ -582,7 +593,8 @@ func mcpTools() []mcpTool {
 			Title:       "Set Comment",
 			Description: "Set or delete a comment on a source line or an instruction of a function. Comments are saved beside the binary and shown in the lensm window. Empty text deletes the comment.",
 			InputSchema: objectSchema(map[string]any{
-				"name": stringSchema("Exact function name."),
+				"name":  stringSchema("Exact function name."),
+				"entry": pcSchema("Function entry from list_functions to select a source comment body."),
 				"view": enumSchema("Code view for the comment.", []string{
 					string(comments.ViewSource),
 					string(comments.ViewGoAsm),

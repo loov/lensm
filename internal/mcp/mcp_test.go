@@ -365,7 +365,7 @@ func (namesakeFile) Funcs() []disasm.Func   { return []disasm.Func{namesake(16),
 func (namesake) Name() string               { return "f" }
 func (fn namesake) Range() (uint64, uint64) { return uint64(fn), 8 }
 func (fn namesake) Load(disasm.Options) (*disasm.Code, error) {
-	return &disasm.Code{Name: "f", Insts: []disasm.Inst{{PC: uint64(fn) + 4, Text: "RET"}}}, nil
+	return &disasm.Code{Name: "f", Source: []disasm.Source{{File: "f.go", Blocks: []disasm.SourceBlock{{From: int(fn), To: int(fn) + 1, Lines: []string{"return"}}}}}, Insts: []disasm.Inst{{PC: uint64(fn) + 4, Text: "RET"}}}, nil
 }
 
 func TestMCPNamesake(t *testing.T) {
@@ -394,5 +394,25 @@ func TestMCPNamesake(t *testing.T) {
 	}
 	if _, err := s.toolGetFunction(json.RawMessage(`{"name":"f","entry":"0x30"}`)); err == nil {
 		t.Error("accepted a missing entry")
+	}
+}
+
+func TestSourceCommentBody(t *testing.T) {
+	store, err := comments.Open(filepath.Join(t.TempDir(), "comments.json"), "bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := mcpServer{session: &Session{File: namesakeFile{}, Comments: store}}
+	for _, tc := range []struct {
+		entry string
+		valid bool
+	}{{"", true}, {`"entry":16,`, false}, {`"entry":"0x20",`, true}} {
+		_, err := s.toolSetComment(json.RawMessage(`{` + tc.entry + `"name":"f","view":"source","file":"f.go","line":32,"text":"second"}`))
+		if (err == nil) != tc.valid {
+			t.Fatal(tc, err)
+		}
+	}
+	if got := store.All()[0].Entry; got != 32 {
+		t.Fatal(got)
 	}
 }

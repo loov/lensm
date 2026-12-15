@@ -27,6 +27,8 @@ const (
 )
 
 type Coord struct {
+	// Entry hints which body to reopen. Source comments still follow a line across builds.
+	Entry    uint64 `json:"entry,omitempty"`
 	Binary   string `json:"binary,omitempty"`
 	Function string `json:"function"`
 	View     View   `json:"view"`
@@ -179,7 +181,7 @@ func (store *Store) set(coord Coord, text string, persist bool, old *string) err
 		delete(store.records, key)
 	} else {
 		coord = store.Normalize(coord)
-		if exists && existing.Text == text {
+		if exists && existing.Text == text && existing.Entry == coord.Entry {
 			if !persist || store.path == "" {
 				return nil
 			}

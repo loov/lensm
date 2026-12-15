@@ -303,6 +303,7 @@ func (ui *UI) applyReveal(gtx layout.Context, lineHeight int) {
 
 type Style struct {
 	*UI
+	Entry uint64 // selected function entry for source comment navigation
 
 	// Inspector receives assembly hovers and double clicks while visible.
 	Inspector *Inspector

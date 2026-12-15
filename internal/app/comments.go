@@ -60,7 +60,16 @@ func (ui *FileUI) layoutCommentsPanel(gtx layout.Context) layout.Dimensions {
 	return ui.side.Comments.Layout(gtx, ui.Theme, ui.Comments, func(c comments.Coord) {
 		var fn disasm.Func
 		if c.View == comments.ViewSource {
-			fn = ui.findFunc(c.Function)
+			fn = disasm.Resolve(ui.File, disasm.FuncRef{Name: c.Function, Entry: c.Entry})
+			if fn != nil && (c.Entry == 0 || disasm.Ref(fn).Entry != c.Entry) {
+				c.Entry = 0
+				if match, err := comments.SourceBody(ui.File, c, ui.loadOptions()); err != nil {
+					ui.LoadError = err
+					return
+				} else if match != nil {
+					fn = match
+				}
+			}
 		} else {
 			fn = disasm.FindFuncAt(ui.File, c.Function, c.PC)
 		}
