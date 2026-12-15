@@ -789,6 +789,10 @@ func (ui *FileUI) graphBelow() bool {
 // layoutMain draws the sidebar and the code, with the call graph, when
 // shown, right of the code.
 func (ui *FileUI) layoutMain(gtx layout.Context, colors gui.UIColors) layout.Dimensions {
+	var inspector *codeview.Inspector
+	if ui.Panel == panelInspector && !ui.Settings.HideSidebar {
+		inspector = &ui.Inspector
+	}
 	content := ui.withGraph(func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
@@ -848,6 +852,7 @@ func (ui *FileUI) layoutMain(gtx layout.Context, colors gui.UIColors) layout.Dim
 							CPU:  ui.Settings.CPU,
 							Cost: ui.Settings.Cost,
 
+							Inspector:  inspector,
 							Open:       &ui.openCall,
 							OnInteract: ui.keepActiveTab,
 							CopyText: func(gtx layout.Context, text string) {

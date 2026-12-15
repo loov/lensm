@@ -78,10 +78,13 @@ the source files.
 | `Enter` | comment on the selected line |
 | `Escape` | close the find bar, clear the selection or leave a comment |
 
-Double-click a line to comment on it. Right-click an instruction to
-bring its source line beside it, or a source line to bring its
-instructions; when a line compiled into several runs, each right-click
-steps to the next.
+Double-click a line to comment on it. With the inspector open, a
+double-click on an instruction pins it. Press Enter to edit the comment
+on the selected instruction.
+
+Right-click an instruction to bring its source line beside it, or a
+source line to bring its instructions. When a line compiled into
+several runs, each right-click steps to the next.
 
 ## Instruction costs
 
@@ -103,9 +106,11 @@ Select **Profile only** to hide the extra column.
 ## Instruction inspector
 
 Open the **Instruction inspector** with the circled i in the sidebar.
-Click an instruction in Go or native syntax and step with Up and Down.
-**Pin** holds the instruction while you explore other rows or functions.
-Opening or rebuilding a binary clears the pin.
+Hover over an instruction in Go or native syntax, or step with Up and
+Down. Double-click an instruction to pin it while you explore other rows
+or functions. Double-click another instruction to move the pin, or clear
+**Pin** to follow the pointer again. Opening or rebuilding a binary
+clears the pin.
 
 Decoded operands use the decoder's order and register names. Reads
 and writes include implicit registers and address inputs, with aliases
@@ -119,8 +124,8 @@ available.
 Hover over an instruction in Go asm or Native to see what the compiler
 is doing. For example, hovering over either `TEST RAX, RAX` or the
 following `JE` shows that the pair branches when RAX is zero. Timings
-refer to the instruction under the pointer. Select an instruction to
-see the full explanation in the inspector.
+refer to the instruction under the pointer. The inspector shows the
+full explanation.
 
 Lensm recognizes a subset of x86 and ARM64 patterns, including register
 clearing, scaled arithmetic on x86, zero tests and Go runtime helpers.

@@ -253,7 +253,8 @@ func (ui Style) editComment(gtx layout.Context) {
 func (ui Style) resolveHover(gtx layout.Context, c codeColumns, mouseClicked bool) codeHover {
 	lineHeight := c.lineHeight
 	mousePosition := ui.mousePosition
-	mouseInAsm := c.assemblyView(mousePosition.X) != ViewNone
+	view := c.assemblyView(mousePosition.X)
+	mouseInAsm := view != ViewNone
 	mouseInSource := c.source.Contains(mousePosition.X)
 	if mouseInAsm || mouseInSource {
 		pointer.CursorText.Add(gtx.Ops)
@@ -271,6 +272,7 @@ func (ui Style) resolveHover(gtx layout.Context, c codeColumns, mouseClicked boo
 	if 0 <= highlightAsmIndex && highlightAsmIndex < len(ui.Code.Insts) {
 		activateClicked := mouseClicked && ui.SelectedAsm == highlightAsmIndex
 		ix := &ui.Code.Insts[highlightAsmIndex]
+		pin := false
 		callTargetHovered := ui.Open != nil &&
 			ix.Call != "" &&
 			c.asm.Contains(mousePosition.X) &&
@@ -292,18 +294,21 @@ func (ui Style) resolveHover(gtx layout.Context, c codeColumns, mouseClicked boo
 			ui.SelectedAsm = highlightAsmIndex
 			ui.SelectedFile = ""
 			ui.SelectedLine = 0
-			if c.assemblyView(mousePosition.X) == ViewNativeAsm {
-				ui.SelectedView = ViewNativeAsm
-			} else {
-				ui.SelectedView = ViewGoAsm
+			ui.SelectedView = view
+			if ui.doubleClicked(gtx, fmt.Sprint(view, highlightAsmIndex)) {
+				if ui.Inspector != nil {
+					pin = true
+				} else {
+					ui.editComment(gtx)
+				}
 			}
-			if ui.doubleClicked(gtx, fmt.Sprint(ui.SelectedView, highlightAsmIndex)) {
-				ui.editComment(gtx)
-			}
+		}
+		if ui.Inspector != nil && !ui.keyboardRow && !ui.selecting && ix.Text != "" {
+			ui.Inspector.follow(gtx, ui, highlightAsmIndex, view, pin)
 		}
 		if ix.Call == "" && ix.RefOffset != 0 {
 			pointer.CursorPointer.Add(gtx.Ops)
-			if activateClicked {
+			if activateClicked && !pin {
 				// TODO: smooth scroll
 				// highlightAsmIndex -= ix.RefOffset
 				ui.asm.Anim.Start(gtx, ui.asm.Offset, ui.asm.Offset-float32(ix.RefOffset*lineHeight), 150*time.Millisecond)

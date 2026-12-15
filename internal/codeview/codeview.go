@@ -49,8 +49,7 @@ type UI struct {
 	selectionStart   f32.Point
 	selectionMoved   bool
 
-	// lastClickRow and lastClickAt detect a double click, which opens
-	// the comment editor on the row.
+	// A double click pins an instruction or opens the comment editor.
 	lastClickRow string
 	lastClickAt  time.Time
 
@@ -347,6 +346,9 @@ func (ui *UI) applyReveal(gtx layout.Context, lineHeight int) {
 
 type Style struct {
 	*UI
+
+	// Inspector receives assembly hovers and double clicks while visible.
+	Inspector *Inspector
 
 	// CPU selects the reference measurements for x86 instructions.
 	CPU string

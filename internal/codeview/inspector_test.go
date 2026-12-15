@@ -6,8 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"gioui.org/f32"
 	"gioui.org/io/input"
 	"gioui.org/io/key"
+	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/text"
@@ -15,6 +17,7 @@ import (
 	"gioui.org/widget/material"
 
 	"loov.dev/lensm/internal/asmhelp"
+	"loov.dev/lensm/internal/comments"
 	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
 	"loov.dev/lensm/internal/syntax"
@@ -46,7 +49,7 @@ func TestInspectEffects(t *testing.T) {
 	}
 }
 
-func TestInspectorFollowsSelection(t *testing.T) {
+func TestInspectorFollowsKeyboard(t *testing.T) {
 	base := material.NewTheme()
 	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
 	th := gui.NewTheme(base, false)
@@ -84,6 +87,94 @@ func TestInspectorFollowsSelection(t *testing.T) {
 	draw()
 	if len(s.rows) != 0 {
 		t.Fatal("stale instruction after reload")
+	}
+}
+
+func TestInspectorHoverAndDoubleClick(t *testing.T) {
+	base := material.NewTheme()
+	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	code := &disasm.Code{Arch: "amd64", Insts: []disasm.Inst{
+		{PC: 1, Text: "JMP 0x4", NativeText: "jmp 0x4", RefOffset: 2},
+		{},
+		{PC: 4, Text: "RET", NativeText: "ret"},
+	}}
+	var s Inspector
+	ui := Style{
+		UI: &UI{Code: code, SelectedAsm: -1}, Inspector: &s,
+		ShowGo: true, ShowNative: true, Theme: gui.NewTheme(base, false), TextHeight: 12,
+		Comments: comments.NewMemory("test"), CommentEditor: new(CommentEditor), OnComment: func(error) {},
+	}
+	var router input.Router
+	gtx := layout.Context{Now: time.Now(), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Constraints: layout.Exact(image.Pt(900, 400))}
+	draw := func() {
+		gtx.Now = gtx.Now.Add(16 * time.Millisecond)
+		gtx.Source, gtx.Ops = router.Source(), new(op.Ops)
+		s.Layout(gtx, ui)
+		ui.Layout(gtx)
+		router.Frame(gtx.Ops)
+	}
+	draw()
+	draw()
+	c := ui.columns(gtx)
+	point := func(x float32, row int) f32.Point {
+		return f32.Pt(x+5, ui.asm.Offset+float32(row*c.lineHeight+c.lineHeight/2))
+	}
+	move := func(p f32.Point) {
+		router.Queue(pointer.Event{Source: pointer.Mouse, Kind: pointer.Move, Position: p})
+		draw()
+		draw()
+	}
+	click := func(p f32.Point) {
+		router.Queue(pointer.Event{Source: pointer.Mouse, Kind: pointer.Press, Buttons: pointer.ButtonPrimary, Position: p},
+			pointer.Event{Source: pointer.Mouse, Kind: pointer.Release, Position: p})
+		draw()
+	}
+	jump, ret := point(c.native.Min, 0), point(c.asm.Min, 2)
+	move(ret)
+	if s.shown.inst != &code.Insts[2] || s.shown.native || ui.SelectedAsm != -1 || ui.Selection.Active {
+		t.Fatal("hover must inspect the Go row without selecting it")
+	}
+	move(jump)
+	move(point(c.asm.Min, 1))
+	move(f32.Pt(-1, -1))
+	if s.shown.inst != &code.Insts[0] || !s.shown.native {
+		t.Fatal("the native instruction should stay visible across spacers and pointer leave")
+	}
+	click(jump)
+	if s.pin.Value {
+		t.Fatal("a single click pinned the instruction")
+	}
+	click(jump)
+	move(ret)
+	if !s.pin.Value || s.shown.inst != &code.Insts[0] || gtx.Focused(&ui.CommentEditor.Editor) || ui.asm.Anim.active {
+		t.Fatal("double click should pin without editing or following the jump")
+	}
+	click(ret)
+	click(ret)
+	move(jump)
+	if !s.pin.Value || s.shown.inst != &code.Insts[2] || s.shown.native {
+		t.Fatal("double click did not move the pin")
+	}
+	s.pin.Value = false
+	draw()
+	if s.shown.inst != &code.Insts[0] || !s.shown.native {
+		t.Fatal("unpin did not resume hover")
+	}
+	router.Queue(key.Event{Name: key.NameReturn, State: key.Press})
+	draw()
+	draw()
+	if !gtx.Focused(&ui.CommentEditor.Editor) || ui.CommentEditor.coord.PC != 4 {
+		t.Fatal("Enter should edit the selected instruction while hovering another one")
+	}
+	router.Queue(key.Event{Name: key.NameEscape, State: key.Press})
+	draw()
+	draw()
+	ui.Inspector = nil
+	click(ret)
+	click(ret)
+	draw()
+	if !gtx.Focused(&ui.CommentEditor.Editor) {
+		t.Fatal("double click should edit the comment when Inspect is closed")
 	}
 }
 

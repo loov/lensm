@@ -6,6 +6,7 @@ import (
 
 	"gioui.org/font"
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 
@@ -14,13 +15,18 @@ import (
 	"loov.dev/lensm/internal/gui"
 )
 
-// Inspector follows the selected assembly row, or holds one for comparison.
+// Inspector follows the pointer or keyboard, or holds a pinned instruction.
 type Inspector struct {
 	pin   widget.Bool
 	list  widget.List
 	shown inspected
 	cpu   string
 	rows  []detail
+
+	// Keep the last instruction while the pointer crosses into the panel.
+	hoverCode *disasm.Code
+	hoverRow  int
+	hoverView View
 }
 
 type inspected struct {
@@ -36,38 +42,68 @@ type detail struct {
 	mono         bool
 }
 
-func (ui Style) inspected() inspected {
-	if ui.UI == nil || ui.Code == nil || ui.SelectedView == ViewSource || ui.SelectedAsm < 0 || ui.SelectedAsm >= len(ui.Code.Insts) {
+func (s *Inspector) follow(gtx layout.Context, ui Style, row int, view View, pin bool) {
+	if !pin && s.hoverCode == ui.Code && s.hoverRow == row && s.hoverView == view {
+		return
+	}
+	s.hoverCode, s.hoverRow, s.hoverView = ui.Code, row, view
+	if pin {
+		// The panel has already drawn. Pin the clicked row even when both
+		// clicks arrived before it could show the new hover.
+		s.pin.Value = true
+		s.show(s.inspected(ui), ui.CPU)
+	}
+	if pin || !s.pin.Value {
+		gtx.Execute(op.InvalidateCmd{})
+	}
+}
+
+func (s *Inspector) inspected(ui Style) inspected {
+	if ui.UI == nil || ui.Code == nil {
 		return inspected{}
 	}
-	ix := &ui.Code.Insts[ui.SelectedAsm]
+	row, view := ui.SelectedAsm, ui.SelectedView
+	if s.hoverCode == ui.Code && !ui.keyboardRow {
+		row, view = s.hoverRow, s.hoverView
+	}
+	if view == ViewSource || row < 0 || row >= len(ui.Insts) {
+		return inspected{}
+	}
+	ix := &ui.Insts[row]
 	if ix.Text == "" {
 		return inspected{}
 	}
-	native := ui.ShowNative && (!ui.ShowGo || ui.SelectedView == ViewNativeAsm) && ix.NativeText != "" && !ui.Code.Statements
-	m, sequence := ui.idiomAt(ui.SelectedAsm)
+	native := ui.ShowNative && (!ui.ShowGo || view == ViewNativeAsm) && ix.NativeText != "" && !ui.Code.Statements
+	m, sequence := ui.idiomAt(row)
 	return inspected{inst: ix, arch: ui.Code.Arch, function: ui.Code.Name, native: native, idiom: m, sequence: sequence}
+}
+
+func (s *Inspector) show(item inspected, cpu string) {
+	if item != s.shown || s.cpu != cpu {
+		s.shown, s.cpu = item, cpu
+		s.rows = item.details(cpu)
+		s.list.Position = layout.Position{}
+	}
 }
 
 func (s *Inspector) Layout(gtx layout.Context, ui Style) layout.Dimensions {
 	th := ui.Theme
 	s.pin.Update(gtx)
-	selected := ui.inspected()
-	if s.pin.Value {
-		selected = s.shown
+	if ui.UI == nil || ui.Code != s.hoverCode || ui.keyboardRow {
+		s.hoverCode = nil
 	}
-	if selected != s.shown || s.cpu != ui.CPU {
-		s.shown, s.cpu = selected, ui.CPU
-		s.rows = selected.details(ui.CPU)
-		s.list.Position = layout.Position{}
+	if s.pin.Value {
+		s.show(s.shown, ui.CPU)
+	} else {
+		s.show(s.inspected(ui), ui.CPU)
 	}
 	panel := gui.PanelFrame{Theme: th, Title: "INSPECT"}
-	if selected.inst != nil {
+	if s.shown.inst != nil {
 		panel.Action = gui.Checkbox{Theme: th, Value: &s.pin, Label: "Pin"}.Layout
 	}
 	return panel.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		if selected.inst == nil {
-			return gui.PanelNote(th, "Click an instruction, then use ↑ and ↓ to step through the assembly. From a source line, press Tab to find its instructions.")(gtx)
+		if s.shown.inst == nil {
+			return gui.PanelNote(th, "Hover over an instruction to inspect it. Double-click to pin it. Use ↑ and ↓ to step through the assembly.")(gtx)
 		}
 		s.list.Axis = layout.Vertical
 		list := material.List(th.Theme, &s.list)
