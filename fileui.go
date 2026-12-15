@@ -113,7 +113,10 @@ type FileUI struct {
 	CommentsList gui.ClickList
 	MarkToggles  [len(markTitles)]widget.Bool
 	NoteToggles  [len(noteTitles)]widget.Bool
-	MarksList    gui.ClickList
+	filterButton widget.Clickable
+	showFilters  bool
+	markedOnly   widget.Bool
+	filterList   widget.List
 	observations observationPanel
 	// ClearComments deletes every comment on its second click in a row.
 	ClearComments      widget.Clickable
@@ -924,7 +927,7 @@ func (ui *FileUI) layoutMain(gtx layout.Context, colors gui.UIColors) layout.Dim
 		return content(gtx)
 	}
 	sidebar := unit.Dp(120)
-	if ui.Panel == panelInspector || ui.Panel == panelFunctions && ui.funcSortKey != sortName {
+	if ui.Panel == panelInspector || ui.Panel == panelPerformance || ui.Panel == panelFunctions && ui.funcSortKey != sortName {
 		sidebar = 216
 	}
 	width := gtx.Constraints.Max.X

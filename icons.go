@@ -14,14 +14,13 @@ func mustIcon(data []byte) *widget.Icon {
 }
 
 var (
-	ObservationsIcon   = mustIcon(icons.ActionLightbulbOutline)
+	PerformanceIcon    = mustIcon(icons.ActionLightbulbOutline)
 	SettingsIcon       = mustIcon(icons.ImageTune)
 	InspectorIcon      = mustIcon(icons.ActionInfoOutline)
 	FunctionsIcon      = mustIcon(icons.EditorFormatListBulleted)
 	CommentsIcon       = mustIcon(icons.CommunicationComment)
 	HistoryIcon        = mustIcon(icons.ActionHistory)
 	WatchIcon          = mustIcon(icons.ActionVisibility)
-	MarksIcon          = mustIcon(icons.ActionAssessment)
 	ProfileGraphIcon   = mustIcon(icons.EditorBubbleChart)
 	FullscreenIcon     = mustIcon(icons.NavigationFullscreen)
 	FullscreenExitIcon = mustIcon(icons.NavigationFullscreenExit)

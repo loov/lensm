@@ -30,10 +30,9 @@ const (
 	panelFunctions = iota
 	panelComments
 	panelHistory
-	panelMarks
+	panelPerformance
 	panelCallers
 	panelLoops
-	panelObservations
 	panelGraph
 	panelInspector
 	panelCount
@@ -370,8 +369,7 @@ func (ui *FileUI) layoutStrip(gtx layout.Context) layout.Dimensions {
 			th.StripDivider,
 			tool(panelInspector, InspectorIcon, "Instruction inspector"),
 			tool(panelLoops, LoopsIcon, "Loops"),
-			tool(panelMarks, MarksIcon, "Diagnostics"),
-			tool(panelObservations, ObservationsIcon, "Areas to investigate"),
+			tool(panelPerformance, PerformanceIcon, "Performance"),
 
 			// Follow calls between functions.
 			th.StripDivider,
@@ -395,14 +393,12 @@ func (ui *FileUI) layoutPanel(gtx layout.Context) layout.Dimensions {
 		return ui.layoutCommentsPanel(gtx)
 	case panelHistory:
 		return ui.layoutHistoryPanel(gtx)
-	case panelMarks:
-		return ui.layoutMarksPanel(gtx)
+	case panelPerformance:
+		return ui.layoutPerformancePanel(gtx)
 	case panelGraph:
 		return ui.layoutGraphPanel(gtx)
 	case panelLoops:
 		return ui.layoutLoopsPanel(gtx)
-	case panelObservations:
-		return ui.layoutObservations(gtx)
 	case panelCallers:
 		return ui.layoutCallersPanel(gtx)
 	}

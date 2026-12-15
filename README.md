@@ -230,12 +230,16 @@ lensm -profile testprog.pprof -filter dot testprog_profile.exe
 Use `-test.bench=BenchmarkDot` to sample just the dot product, or add
 `-test.benchtime=5s` for more samples per benchmark.
 
-### Areas to investigate
+### Performance
 
 Click the light bulb in the sidebar for the open function's spills,
 bounds checks, allocations, indirect calls and other candidates. The
 panel flags x86 instructions with a reference latency of at least eight
 cycles. Use this threshold to find instructions worth measuring.
+
+Open Filters to see counts and choose which cost marks and compiler
+notes appear in the code. Marked instructions only narrows the list to
+the enabled cost marks.
 
 With a profile, the panel includes sampled instructions and ranks rows
 by their largest share of the selected profile value, either at the
