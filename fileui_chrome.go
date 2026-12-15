@@ -60,6 +60,7 @@ func (ui *FileUI) showSidebar(show bool) {
 // the function list first.
 func (ui *FileUI) focusFilter(gtx layout.Context) {
 	ui.Panel = panelFunctions
+	ui.panelStrip.Position = layout.Position{}
 	ui.showSidebar(true)
 	gtx.Execute(key.FocusCmd{Tag: &ui.Funcs.Filter})
 	ui.Funcs.Filter.SetCaret(ui.Funcs.Filter.Len(), 0)
@@ -358,18 +359,26 @@ func (ui *FileUI) layoutStrip(gtx layout.Context) layout.Dimensions {
 		watch = "Stop watching for changes"
 	}
 	return gui.IconStrip{
-		Theme: th,
+		Theme:  th,
+		Scroll: &ui.panelStrip,
 		Top: []layout.Widget{
+			// Find or revisit a function.
 			tool(panelFunctions, FunctionsIcon, "Functions"),
-			tool(panelInspector, InspectorIcon, "Instruction inspector"),
-			tool(panelComments, CommentsIcon, "Comments"),
+			tool(panelSummary, SummaryIcon, "Function summary"),
 			tool(panelHistory, HistoryIcon, "History"),
-			tool(panelCallers, CallersIcon, "Callers"),
-			tool(panelMarks, MarksIcon, "Diagnostics"),
+			tool(panelComments, CommentsIcon, "Comments"),
+
+			// Inspect the open function.
+			th.StripDivider,
+			tool(panelInspector, InspectorIcon, "Instruction inspector"),
 			tool(panelLoops, LoopsIcon, "Loops"),
-			tool(panelSummary, SummaryIcon, "Summary"),
+			tool(panelMarks, MarksIcon, "Diagnostics"),
 			tool(panelObservations, ObservationsIcon, "Areas to investigate"),
-			tool(panelGraph, GraphIcon, "Call graph"),
+
+			// Follow calls between functions.
+			th.StripDivider,
+			tool(panelCallers, CallersIcon, "Callers"),
+			tool(panelGraph, GraphIcon, "Call graph for this function"),
 		},
 		Bottom: []layout.Widget{
 			gui.ToolButton{Theme: th, Clickable: &ui.WatchButton, Tip: &ui.WatchTip, Icon: WatchIcon, Description: watch, Selected: ui.Config.Watch}.Layout,

@@ -5,8 +5,10 @@ import (
 	"testing"
 	"time"
 
+	"gioui.org/f32"
 	"gioui.org/io/input"
 	"gioui.org/io/key"
+	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/text"
@@ -292,6 +294,48 @@ func TestPreviewAcrossWatchReload(t *testing.T) {
 	ui.navigateBack()
 	if got := ui.activeTab().Name; got != "a" {
 		t.Fatalf("watch reload pinned an intermediate preview: %q", got)
+	}
+}
+
+func TestShortSidebar(t *testing.T) {
+	ui := FileUI{Theme: gui.NewTheme(material.NewTheme(), false), Funcs: gui.NewFilterList[disasm.Func]()}
+	var router input.Router
+	const height = 260
+	draw := func(focusFilter bool) {
+		gtx := layout.Context{
+			Source: router.Source(), Ops: new(op.Ops), Now: time.Now(),
+			Constraints: layout.Exact(image.Pt(40, height)),
+		}
+		if focusFilter {
+			ui.focusFilter(gtx)
+		}
+		ui.layoutStrip(gtx)
+		router.Frame(gtx.Ops)
+	}
+	click := func(y float32) {
+		p := f32.Pt(20, y)
+		router.Queue(pointer.Event{Source: pointer.Mouse, Kind: pointer.Press, Buttons: pointer.ButtonPrimary, Position: p},
+			pointer.Event{Source: pointer.Mouse, Kind: pointer.Release, Position: p})
+		draw(false)
+	}
+	draw(false)
+	router.Queue(pointer.Event{Source: pointer.Mouse, Kind: pointer.Scroll, Position: f32.Pt(20, 100), Scroll: f32.Pt(0, 1000)})
+	draw(false)
+	draw(false)
+	// At the end of the list, Call graph sits just above Watch.
+	const button = 34 // 30 dp button with 2 dp padding above and below
+	const watchY = height - 6 - button/2
+	click(watchY - button)
+	if ui.Panel != panelGraph || ui.Settings.HideSidebar {
+		t.Fatal("could not reach the call graph in a short window")
+	}
+	click(watchY)
+	if !ui.Config.Watch || ui.Panel != panelGraph {
+		t.Fatal("Watch should stay at the bottom and leave the panel alone")
+	}
+	draw(true)
+	if ui.Panel != panelFunctions || ui.panelStrip.Position.First != 0 || ui.panelStrip.Position.Offset != 0 {
+		t.Fatal("focusing the filter should reveal Functions")
 	}
 }
 

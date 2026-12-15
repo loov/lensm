@@ -105,6 +105,7 @@ type FileUI struct {
 	SettingsButton widget.Clickable
 	// Panel is the sidebar panel picked in the icon strip.
 	Panel        int
+	panelStrip   widget.List
 	PanelButtons [panelCount]widget.Clickable
 	PanelTips    [panelCount]gui.Tooltip
 	WatchButton  widget.Clickable

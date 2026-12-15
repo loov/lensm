@@ -10,6 +10,7 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/widget"
+	"gioui.org/widget/material"
 )
 
 // IconStrip is the narrow column of tool buttons at the window edge.
@@ -18,6 +19,8 @@ type IconStrip struct {
 	Theme  *Theme
 	Top    []layout.Widget
 	Bottom []layout.Widget
+	// Scroll lets the top buttons scroll while the bottom ones stay put.
+	Scroll *widget.List
 	// Right puts the strip at the window's right edge, with its border
 	// on the left.
 	Right bool
@@ -34,24 +37,46 @@ func (s IconStrip) Layout(gtx layout.Context) layout.Dimensions {
 	}
 	paint.FillShape(gtx.Ops, c.Splitter, border.Op())
 
-	stack := func(widgets []layout.Widget) layout.Widget {
+	stack := func(widgets []layout.Widget, scroll *widget.List) layout.Widget {
 		return func(gtx layout.Context) layout.Dimensions {
-			children := make([]layout.FlexChild, len(widgets))
-			for i, w := range widgets {
-				children[i] = layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-					return layout.Inset{Top: 2, Bottom: 2}.Layout(gtx, w)
+			padding := layout.Inset{Top: 2, Bottom: 2}
+			if scroll != nil {
+				scroll.Axis = layout.Vertical
+				list := material.List(s.Theme.Theme, scroll)
+				s.Theme.StyleScrollbar(&list.ScrollbarStyle)
+				list.AnchorStrategy = material.Overlay
+				list.Track.MinorPadding, list.Indicator.MinorWidth = 1, 2
+				gtx.Constraints.Min.X = gtx.Constraints.Max.X
+				return list.Layout(gtx, len(widgets), func(gtx layout.Context, i int) layout.Dimensions {
+					return layout.Center.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+						return padding.Layout(gtx, widgets[i])
+					})
 				})
 			}
 			gtx.Constraints.Min.X = 0
+			children := make([]layout.FlexChild, len(widgets))
+			for i, w := range widgets {
+				children[i] = layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+					return padding.Layout(gtx, w)
+				})
+			}
 			return layout.Flex{Axis: layout.Vertical}.Layout(gtx, children...)
 		}
 	}
 	return inset.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle, Spacing: layout.SpaceBetween}.Layout(gtx,
-			layout.Rigid(stack(s.Top)),
-			layout.Rigid(stack(s.Bottom)),
+		return layout.Flex{Axis: layout.Vertical, Alignment: layout.Middle}.Layout(gtx,
+			layout.Flexed(1, stack(s.Top, s.Scroll)),
+			layout.Rigid(stack(s.Bottom, nil)),
 		)
 	})
+}
+
+// StripDivider separates related groups of tool buttons.
+func (th *Theme) StripDivider(gtx layout.Context) layout.Dimensions {
+	size := image.Pt(gtx.Dp(24), gtx.Dp(9))
+	y := gtx.Dp(4)
+	paint.FillShape(gtx.Ops, th.Colors.Splitter, clip.Rect(image.Rect(0, y, size.X, y+gtx.Dp(1))).Op())
+	return layout.Dimensions{Size: size}
 }
 
 // ToolButton is a square icon button for an IconStrip. Selected tints
