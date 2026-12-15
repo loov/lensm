@@ -91,6 +91,13 @@ measurements and navigation on five Linux targets. CI checks the rates
 per 100 instructions against minimums in `internal/goobj/coverage_test.go`
 and verifies sample totals on amd64.
 
+Run `make audit` for the five most frequent gaps per category and
+measurements for every selectable processor. The read/write count
+isolates non-branch instructions with complete effects that both read
+and write registers or flags. The audit also checks register inputs
+against a backwards search for the last writer of each byte in the
+block. The counts describe these fixtures, not the entire ISA.
+
 `make bench` builds Lensm and measures opening and indexing the binary,
 then exercises dependency tracking, sample attribution and scrolling in
 `runtime.schedinit`. Use `make bench BENCH=Scroll BENCHTIME=2s` to

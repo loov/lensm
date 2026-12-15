@@ -54,6 +54,12 @@ func TestInstructionCoverage(t *testing.T) {
 			if arch == "arm64" {
 				cpu = cpucost.Firestorm
 			}
+			audit := os.Getenv("LENSM_AUDIT") != ""
+			gaps := gapCounts{}
+			var processors []cpuAudit
+			if audit {
+				processors = auditCPUs(arch)
+			}
 			var rows, goHelp, nativeHelp int
 			var complete, links, targets int
 			var forms, latencies int
@@ -71,6 +77,12 @@ func TestInstructionCoverage(t *testing.T) {
 				f := analysis.New(code)
 				costs := f.Costs(cpu)
 				inputs := f.Dependencies()
+				if audit && disasm.SupportsEffects(arch) {
+					checkInputs(t, code, inputs)
+					for j := range processors {
+						processors[j].count(t, f)
+					}
+				}
 				for i, ix := range code.Insts {
 					if ix.Text == "" {
 						continue
@@ -81,6 +93,8 @@ func TestInstructionCoverage(t *testing.T) {
 						if flow := f.Instruction(i).LaneFlow(); len(flow.Outputs) > 0 {
 							diagrams++
 							checkLaneSources(t, ix.Text, flow)
+						} else if audit {
+							gaps.add("diagram", ix)
 						}
 					}
 					for k, m := range disasm.Marks {
@@ -96,6 +110,19 @@ func TestInstructionCoverage(t *testing.T) {
 							} else {
 								goHelp++
 							}
+						} else if audit {
+							if native {
+								gaps.add("native help", ix)
+							} else {
+								gaps.add("Go help", ix)
+							}
+						}
+					}
+					if audit && disasm.SupportsEffects(arch) {
+						if ix.Effects == nil {
+							gaps.add("unknown effects", ix)
+						} else if ix.Effects.Partial != "" {
+							gaps.add("partial effects", ix)
 						}
 					}
 					if e := ix.Effects; e != nil {
@@ -182,6 +209,12 @@ func TestInstructionCoverage(t *testing.T) {
 			check("links", links, min.links)
 			check(cpu+" forms", forms, min.forms)
 			check("latencies", latencies, min.latency)
+			if audit {
+				gaps.report(t)
+				for _, p := range processors {
+					p.report(t, rows)
+				}
+			}
 			if arch == "amd64" {
 				checkAttribution(t, file)
 			}

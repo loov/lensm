@@ -20,6 +20,7 @@ help:
 	@echo 'make run/<board>          Open a TinyGo board sample ($(boards))'
 	@echo 'make fixtures             Build all Linux and Go WASI samples without opening Lensm'
 	@echo 'make profile              Record the profile without opening Lensm'
+	@echo 'make audit                Rank instruction gaps and check all CPU models'
 	@echo 'make coverage             Check instruction coverage on the Linux samples'
 	@echo 'make bench                Benchmark Lensm on its own executable'
 	@echo 'make test                 Run the full Go test suite'
@@ -39,6 +40,10 @@ test:
 bench: | tmp
 	go build -o tmp/lensm-bench .
 	LENSM_BENCH_BINARY="$(abspath tmp/lensm-bench)" go test -run '^$$' -bench 'BenchmarkListing/$(BENCH)' -benchmem -benchtime=$(BENCHTIME) ./internal/codeview
+
+.PHONY: audit
+audit: $(addprefix build/,$(arches))
+	LENSM_AUDIT=1 LENSM_COVERAGE="$(arches)" go test -count=1 -v -run '^TestInstructionCoverage$$' ./internal/goobj
 
 .PHONY: coverage
 coverage: $(addprefix build/,$(arches))
