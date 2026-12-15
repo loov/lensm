@@ -791,6 +791,7 @@ func (ui *FileUI) graphBelow() bool {
 // shown, right of the code.
 func (ui *FileUI) layoutMain(gtx layout.Context, colors gui.UIColors) layout.Dimensions {
 	var inspector *codeview.Inspector
+	var sidebarWidth int
 	if ui.Panel == panelInspector && !ui.Settings.HideSidebar {
 		inspector = &ui.Inspector
 	}
@@ -879,6 +880,7 @@ func (ui *FileUI) layoutMain(gtx layout.Context, colors gui.UIColors) layout.Dim
 							ProfileTotal:     profileTotal(ui.Profile),
 							ProfileCalls:     profileCalls(ui.Profile),
 							LoopInfo:         ui.loopInfo,
+							SidebarWidth:     sidebarWidth,
 						}.Layout(gtx)
 					}),
 				)
@@ -892,7 +894,11 @@ func (ui *FileUI) layoutMain(gtx layout.Context, colors gui.UIColors) layout.Dim
 	if ui.Panel == panelInspector {
 		sidebar = 216
 	}
-	dims, moved := ui.split.Layout(gtx, ui.Theme, sidebar, 240, ui.layoutPanel, content)
+	width := gtx.Constraints.Max.X
+	dims, moved := ui.split.Layout(gtx, ui.Theme, sidebar, 240, ui.layoutPanel, func(gtx layout.Context) layout.Dimensions {
+		sidebarWidth = width - gtx.Constraints.Max.X
+		return content(gtx)
+	})
 	if moved {
 		ui.saveSetting(func(s *AppSettings) { s.SidebarRatio = ui.split.Ratio })
 	}

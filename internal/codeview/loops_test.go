@@ -4,7 +4,31 @@ import (
 	"testing"
 
 	"gioui.org/f32"
+	"gioui.org/layout"
 )
+
+func TestLoopTipPlacement(t *testing.T) {
+	line := loopLine{top: f32.Pt(18, 30), bottom: f32.Pt(38, 350)}
+	var gtx layout.Context
+	gtx.Constraints.Max.X = 640
+	for _, tc := range []struct {
+		y             float32
+		sidebar, edge int
+		left          bool
+	}{
+		{35, 200, 10, true},  // top stub
+		{345, 200, 30, true}, // bottom stub
+		{345, 120, 30, true}, // wrap over the narrow sidebar
+		{345, 0, 46, false},  // sidebar hidden
+	} {
+		tip := line.tooltip(tc.y, "loop")
+		edge, width, left := tip.column(gtx, tc.sidebar)
+		if edge != tc.edge || left != tc.left || width <= 0 ||
+			left && edge-width < -tc.sidebar || !left && edge+width > gtx.Constraints.Max.X {
+			t.Errorf("%+v: got edge %d width %d left %t", tc, edge, width, left)
+		}
+	}
+}
 
 func TestLoopLineHit(t *testing.T) {
 	c := codeColumns{jump: bounds{16, 48}, lineHeight: 18, pad: 18, jumpStep: 10}

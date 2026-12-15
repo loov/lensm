@@ -21,7 +21,7 @@ type loopLine struct {
 }
 
 type loopLines struct {
-	tip    string
+	tip    loopTip
 	labels map[int]loopLine
 	ends   []f32.Point // horizontal jump segments start here and run to the right
 }
@@ -106,10 +106,39 @@ func (ui Style) layoutLoopLabels(gtx layout.Context, c codeColumns, loops loopLi
 	}
 }
 
-func (ui Style) layoutLoopTip(gtx layout.Context, c codeColumns, position f32.Point, tip string) {
+type loopTip struct {
+	at   image.Point
+	text string
+}
+
+func (l loopLine) tooltip(y float32, text string) loopTip {
+	// Anchor even a horizontal arm to its vertical line. The two
+	// stubs of a long jump can occupy different columns.
+	x := l.top.X
+	if y > (l.top.Y+l.bottom.Y)/2 {
+		x = l.bottom.X
+	}
+	return loopTip{at: f32.Pt(x, y).Round(), text: text}
+}
+
+// column chooses the edge nearest the line and how much room the text
+// has to wrap. Prefer the sidebar unless it leaves too little room.
+func (tip loopTip) column(gtx layout.Context, sidebarWidth int) (edge, width int, onLeft bool) {
+	gap := gtx.Dp(8)
+	left := sidebarWidth + tip.at.X - gap - 4
+	right := gtx.Constraints.Max.X - tip.at.X - gap - 4
+	if left < gtx.Dp(128) && right > left {
+		return tip.at.X + gap, max(0, right), false
+	}
+	return tip.at.X - gap, max(0, left), true
+}
+
+func (ui Style) layoutLoopTip(gtx layout.Context, tip loopTip) {
+	edge, width, onLeft := tip.column(gtx, ui.SidebarWidth)
+	height := gtx.Constraints.Max.Y
 	content := gtx
-	content.Constraints = layout.Constraints{Max: image.Pt(min(gtx.Dp(340), max(0, gtx.Constraints.Max.X-8)), max(0, gtx.Constraints.Max.Y-8))}
-	title, body, _ := strings.Cut(tip, "\n")
+	content.Constraints = layout.Constraints{Max: image.Pt(min(gtx.Dp(340), width), max(0, height-8))}
+	title, body, _ := strings.Cut(tip.text, "\n")
 	header := ui.Theme.Label(title, 0.95)
 	header.Font.Weight = font.Bold
 	macro := op.Record(gtx.Ops)
@@ -120,5 +149,14 @@ func (ui Style) layoutLoopTip(gtx layout.Context, c codeColumns, position f32.Po
 			layout.Rigid(ui.Theme.Label(body, 0.9).Layout),
 		)
 	})
-	ui.drawTooltip(gtx, position, bounds{c.jump.Min, c.gutter.Min}, dims, macro.Stop())
+	call := macro.Stop()
+	at := image.Pt(edge, tip.at.Y-dims.Size.Y/2)
+	if onLeft {
+		at.X -= dims.Size.X
+	}
+	at.Y = max(4, min(at.Y, height-dims.Size.Y-4))
+	// Draw outside the code view's clip so the tip can sit over the sidebar.
+	popup := op.Record(gtx.Ops)
+	ui.paintTooltip(gtx, at, dims, call)
+	op.Defer(gtx.Ops, popup.Stop())
 }

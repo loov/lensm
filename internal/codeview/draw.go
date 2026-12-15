@@ -109,7 +109,7 @@ func (ui Style) layoutRelations(gtx layout.Context, c codeColumns, hover codeHov
 
 // layoutAssembly draws the Go and native assembly columns: selection
 // highlights, instruction text, inline comments, and jump lines.
-func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHover, highlightRanges []disasm.LineRange) string {
+func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHover, highlightRanges []disasm.LineRange) loopTip {
 	hl := &ui.UI.hl
 	lineHeight := c.lineHeight
 	pad, jumpStep := c.pad, c.jumpStep
@@ -258,7 +258,7 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 			if hit || labels && !ix.RefFar {
 				flat, text := ui.LoopInfo(target, i, hit)
 				if text != "" {
-					loops.tip = text
+					loops.tip = line.tooltip(hover.position.Y, text)
 					hovered = true
 				}
 				if labels && !ix.RefFar && flat > 0 {

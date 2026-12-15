@@ -187,7 +187,11 @@ func (ui Style) drawTooltip(gtx layout.Context, position f32.Point, avoid bounds
 	left = max(4, left)
 	top = max(4, top)
 
-	stack := op.Offset(image.Pt(left, top)).Push(gtx.Ops)
+	ui.paintTooltip(gtx, image.Pt(left, top), dims, call)
+}
+
+func (ui Style) paintTooltip(gtx layout.Context, at image.Point, dims layout.Dimensions, call op.CallOp) {
+	stack := op.Offset(at).Push(gtx.Ops)
 	paint.FillShape(gtx.Ops, ui.Theme.Colors.SecondaryBackground, clip.UniformRRect(image.Rectangle{Max: dims.Size}, 5).Op(gtx.Ops))
 	paint.FillShape(gtx.Ops, ui.Theme.Colors.Splitter, clip.Stroke{
 		Path:  clip.UniformRRect(image.Rectangle{Max: dims.Size}, 5).Path(gtx.Ops),

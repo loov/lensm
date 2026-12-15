@@ -391,6 +391,9 @@ type Style struct {
 	// LoopInfo returns the flat samples for a backward jump and, on
 	// hover, a description of its loop. Non-loop jumps return zero and "".
 	LoopInfo func(header, branch int, hovered bool) (int64, string)
+	// SidebarWidth is the space in pixels to the left of the code view
+	// that a loop tooltip can cover.
+	SidebarWidth int
 	// ProfileCalls are the samples passing through each call, sorted
 	// by the address inside the call that the stacks hold.
 	ProfileCalls []pprof.Sample
@@ -452,9 +455,9 @@ func (ui Style) Layout(gtx layout.Context) layout.Dimensions {
 	if ui.ShowSource && (ui.ShowGo || ui.ShowNative) {
 		highlightRanges = ui.layoutRelations(gtx, c, hover)
 	}
-	var loopTip string
+	var tip loopTip
 	if ui.ShowGo || ui.ShowNative {
-		loopTip = ui.layoutAssembly(gtx, c, hover, highlightRanges)
+		tip = ui.layoutAssembly(gtx, c, hover, highlightRanges)
 	}
 	sourceContentHeight := 0
 	if ui.ShowSource {
@@ -462,8 +465,8 @@ func (ui Style) Layout(gtx layout.Context) layout.Dimensions {
 	}
 	ui.layoutScrollbars(gtx, c, sourceContentHeight)
 	ui.layoutSelectionPerf(gtx, c)
-	if loopTip != "" {
-		ui.layoutLoopTip(gtx, c, hover.position, loopTip)
+	if tip.text != "" {
+		ui.layoutLoopTip(gtx, tip)
 	} else {
 		ui.layoutHelp(gtx, c, hover)
 	}
