@@ -22,6 +22,7 @@ help:
 	@echo 'make profile              Record the profile without opening Lensm'
 	@echo 'make audit                Rank instruction gaps and check all CPU models'
 	@echo 'make coverage             Check instruction coverage on the Linux samples'
+	@echo 'make validate/loops       Compare loop estimates and host benchmarks (CPU=... BENCHTIME=...)'
 	@echo 'make bench                Benchmark Lensm on its own executable'
 	@echo 'make test                 Run the full Go test suite'
 	@echo 'Options: ARGS="-filter dot"  BENCH=BenchmarkDot  BENCHTIME=2s'
@@ -35,6 +36,10 @@ run/watch:
 
 test:
 	go test ./...
+
+.PHONY: validate/loops
+validate/loops:
+	LENSM_LOOP_TIME="$(BENCHTIME)" LENSM_LOOP_CPU="$(CPU)" go test -count=1 -v -run '^TestValidateLoops$$' ./internal/app
 
 .PHONY: bench
 bench: | tmp

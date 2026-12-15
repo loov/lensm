@@ -68,6 +68,7 @@ func BenchmarkAccumulators(b *testing.B) {
 			for b.Loop() {
 				tc.sum(xs[:])
 			}
+			b.ReportMetric(float64(len(xs)), "elements/op")
 		})
 	}
 }

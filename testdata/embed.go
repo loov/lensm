@@ -5,3 +5,6 @@ import _ "embed"
 
 //go:embed testprog/main.go
 var ExampleSource []byte
+
+//go:embed testprog/main_test.go
+var ExampleBenchmarks []byte
