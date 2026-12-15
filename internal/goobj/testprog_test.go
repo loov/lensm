@@ -4,10 +4,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
 
+	"loov.dev/lensm/internal/analysis"
 	"loov.dev/lensm/internal/disasm"
 )
 
@@ -64,6 +66,9 @@ func TestLoadCrossCompiledTestprog(t *testing.T) {
 			checkMarks(t, file)
 			checkIndex(t, file)
 			checkQualified(t, file)
+			if target.os == "linux" {
+				checkVectorDependencies(t, file, arch)
+			}
 
 			for _, fn := range file.Funcs() {
 				if !strings.Contains(fn.Name(), "main.sumInts") {
@@ -88,6 +93,47 @@ func TestLoadCrossCompiledTestprog(t *testing.T) {
 			t.Fatal("main.sumInts not found in binary")
 		})
 	}
+}
+
+// Exercise the real Go assembler, symbol resolution and decoder together.
+// These routines use vector operations even with the default GOAMD64.
+func checkVectorDependencies(t *testing.T, file *File, arch string) {
+	t.Helper()
+	vector := regexp.MustCompile("(?i)%[xyz]mm[0-9]+")
+	prefix := "X"
+	if arch == "arm64" {
+		vector = regexp.MustCompile("(?i)\\bv[0-9]+\\.")
+		prefix = "V"
+	}
+	rows, edges := 0, 0
+	for _, fn := range file.Funcs() {
+		if !strings.HasPrefix(fn.Name(), "internal/bytealg.") && !strings.HasPrefix(fn.Name(), "internal/chacha8rand.") {
+			continue
+		}
+		code, err := fn.Load(disasm.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, inputs := range analysis.Dependencies(code.Insts) {
+			ix := code.Insts[i]
+			if !vector.MatchString(ix.NativeText) {
+				continue
+			}
+			rows++
+			if ix.Effects == nil {
+				t.Errorf("%s: no effects for %s", fn.Name(), ix.NativeText)
+			}
+			for _, in := range inputs {
+				if strings.HasPrefix(in.Name, prefix) {
+					edges++
+				}
+			}
+		}
+	}
+	if edges == 0 {
+		t.Errorf("no vector dependencies across %d vector instructions", rows)
+	}
+	t.Logf("%d vector instructions, %d vector dependencies", rows, edges)
 }
 
 // checkMarks checks that bounds checks and heap allocations are found.
