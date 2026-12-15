@@ -41,7 +41,8 @@ func Dependencies(insts []disasm.Inst) [][]Dependency {
 		for _, name := range e.Writes {
 			last[name] = i
 		}
-		if e.Flow != "" || ix.Call != "" || ix.RefOffset != 0 {
+		// Call also links data symbols in the listing.
+		if e.Flow != "" {
 			clear(last)
 		}
 	}

@@ -283,8 +283,18 @@ func x86Effects(in x86.Inst) *Effects {
 			// A zero count leaves flags intact. With a variable
 			// count we cannot tell which instruction supplied them.
 			n, ok := in.Args[1].(x86.Imm)
-			if !ok || n < 1 || n > 31 {
+			if !ok {
 				return nil
+			}
+			mask := x86.Imm(31)
+			if in.DataSize == 64 {
+				mask = 63
+			}
+			n &= mask
+			if n == 0 {
+				e.Writes = nil
+				flags = false
+				break
 			}
 			e.Undefined = []string{"AF"}
 			if n == 1 {
@@ -295,7 +305,7 @@ func x86Effects(in x86.Inst) *Effects {
 		default:
 			e.Writes = append(e.Writes, "OF", "AF")
 		}
-		if op != "INC" && op != "DEC" {
+		if flags && op != "INC" && op != "DEC" {
 			e.Writes = append(e.Writes, "CF")
 		}
 	}

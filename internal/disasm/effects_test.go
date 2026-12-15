@@ -2,6 +2,7 @@ package disasm
 
 import (
 	"encoding/hex"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -51,5 +52,20 @@ func TestEffects(t *testing.T) {
 	}
 	if DecodeEffects("amd64", []byte{0x48}) != nil || DecodeEffects("arm64", nil) != nil || DecodeEffects("wasm", []byte{1}) != nil {
 		t.Fatal("guessed effects for an unsupported encoding")
+	}
+}
+
+func TestShiftCount(t *testing.T) {
+	for _, tc := range []struct {
+		code  string
+		carry bool
+	}{
+		{"48c1e83f", true}, {"48c1e840", false}, {"c1e820", false}, {"c1e821", true},
+	} {
+		b, _ := hex.DecodeString(tc.code)
+		e := DecodeEffects("amd64", b)
+		if e == nil || slices.Contains(e.Writes, "CF") != tc.carry {
+			t.Errorf("%s: %+v", tc.code, e)
+		}
 	}
 }
