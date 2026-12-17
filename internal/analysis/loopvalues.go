@@ -16,7 +16,7 @@ const (
 	LoopCounter     LoopRole = "Counter"
 )
 
-// LoopValue groups the next pass's reads of one register definition.
+// LoopValue groups reads of a register or fixed stack slot on the next pass.
 // All row numbers are relative to the loop header.
 type LoopValue struct {
 	Register    disasm.Register
@@ -44,6 +44,9 @@ func addLoopRead(values []LoopValue, writer, reader int, in Dependency) []LoopVa
 }
 
 func (v LoopValue) role(body []disasm.Inst) LoopRole {
+	if v.Register == disasm.NoRegister {
+		return ""
+	}
 	if v.Register.IsFlag() {
 		return LoopFlags
 	}

@@ -104,11 +104,11 @@ func inspectLoop(body []disasm.Inst, costs []Measurement) LoopStats {
 func loopLinks(body []disasm.Inst, costs []Measurement) ([]LoopValue, LoopThroughput) {
 	var timing LoopThroughput
 	var edges []loopEdge
-	last := registerWriters{}
+	var last writers
 	// Negative positions distinguish previous-pass writers.
 	for i, ix := range body {
 		if ix.Text != "" {
-			last.write(ix.Effects, i-len(body), nil)
+			last.step(ix.Effects, i-len(body), nil)
 		}
 	}
 	var values []LoopValue
@@ -117,14 +117,14 @@ func loopLinks(body []disasm.Inst, costs []Measurement) ([]LoopValue, LoopThroug
 		if ix.Text == "" {
 			continue
 		}
-		inputs = last.inputs(ix.Effects, inputs[:0])
+		inputs = last.step(ix.Effects, i, inputs[:0])
 		for _, in := range inputs {
 			if costs != nil {
 				p := costs[i]
 				if p.Known && p.HasLatency {
 					cycles, upper, exact := p.InputLatency(ix.Effects, in.Register, in.Mask)
 					edges = append(edges, loopEdge{in.From, i, cycles, in.Register, upper || !exact})
-				} else if !ix.Effects.Writes.Empty() {
+				} else if ix.Effects.Store || !ix.Effects.Writes.Empty() {
 					timing.Incomplete = true
 				}
 			}
@@ -132,7 +132,6 @@ func loopLinks(body []disasm.Inst, costs []Measurement) ([]LoopValue, LoopThroug
 				values = addLoopRead(values, len(body)+in.From, i, in)
 			}
 		}
-		last.write(ix.Effects, i, nil)
 	}
 	if costs != nil {
 		timing.estimate(body, costs, edges)

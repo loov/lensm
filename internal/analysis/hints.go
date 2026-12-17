@@ -62,6 +62,9 @@ func (f *Function) OptimizationHint(cpu string, row int) Hint {
 			i := span.From + v.Writer
 			h := f.hints[i]
 			name := v.Register.NameForBytes(v.Dependency(span.From).Mask)
+			if v.Register == disasm.NoRegister {
+				name = "The stack slot"
+			}
 			check := fmt.Sprintf("%s carries a chain estimated at %.3g cycles per iteration on %s.", name, t.Recurrence, t.CPU)
 			if v.Role == LoopAccumulator {
 				check += " Try independent accumulators where reordering is valid."

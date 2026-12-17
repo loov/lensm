@@ -312,8 +312,8 @@ assembly from the backward branch's target through its last nested
 loop or the branch itself, whichever comes later. Try
 `lensm ./testdata/testprog` and open `main.dot`. The sidebar counts
 instructions, bytes, decoded memory accesses, branches and cost marks.
-For a single path around the loop, each register row shows its writer
-and the first instruction that reads the value on the next pass. A
+For a single path around the loop, each row shows the writer of a
+register or fixed stack slot and the first read on the next pass. A
 `+N` counts additional reads. Hover over the row to trace all of them
 in pink. A small return arrow marks a register read and written by
 the same operand. With **Dependencies** on, hovering over a register
@@ -326,8 +326,8 @@ own writer in one pass and latency data is available. Amber marks
 every such chain tied for the estimated limit. Calls, internal
 branches and missing effects prevent this analysis.
 
-The throughput estimate combines register dependencies across iterations,
-pressure on measured port groups and the busiest instruction form. These
+The throughput estimate combines register and stack dependencies across
+iterations, measured port pressure and the busiest instruction form. These
 limits overlap, so the largest sets the estimated cycles per iteration.
 A partial estimate omits missing costs. The ≈ sign on the chain line
 indicates an upper bound or instruction-wide latency. This model assumes

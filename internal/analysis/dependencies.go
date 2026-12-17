@@ -31,26 +31,19 @@ func buildGraph(insts []disasm.Inst) dependencyGraph {
 			targets[j] = true
 		}
 	}
-	var last registerWriters
-	stack := stackBytes{}
+	var last writers
 	for i, ix := range insts {
 		e := ix.Effects
 		if targets[i] || e == nil {
-			last.live = disasm.RegisterSet{}
-			clear(stack)
+			last.reset()
 		}
 		if e == nil {
 			continue
 		}
-		if e.Load || e.Store {
-			inputs[i] = stack.track(e, i, inputs[i])
-		}
-		inputs[i] = last.inputs(e, inputs[i])
-		last.write(e, i, stack)
+		inputs[i] = last.step(e, i, nil)
 		// Call also links data symbols in the listing.
 		if e.Flow != "" {
-			last.live = disasm.RegisterSet{}
-			clear(stack)
+			last.reset()
 		}
 	}
 	return dependencyGraph{inputs, targets}
@@ -90,7 +83,7 @@ func (stack stackBytes) track(e *disasm.Effects, row int, inputs []Dependency) [
 		return inputs
 	}
 	prev := stack[off]
-	intact := e.Load && prev.start == off && prev.size == size
+	intact := row >= 0 && e.Load && prev.start == off && prev.size == size
 	for j := range size {
 		intact = intact && stack[off+j] == prev
 		if e.Store {
@@ -109,13 +102,34 @@ type writer struct {
 	mask disasm.ByteMask
 }
 
-type registerWriters struct {
+type writers struct {
+	stack stackBytes
 	// Reset membership at block boundaries but reuse the writer slices.
 	live disasm.RegisterSet
 	last [disasm.RegisterCount][]writer
 }
 
-func (w *registerWriters) inputs(e *disasm.Effects, inputs []Dependency) []Dependency {
+func (w *writers) reset() {
+	w.live = disasm.RegisterSet{}
+	clear(w.stack)
+}
+
+// A negative row seeds the state with writes from the previous pass.
+func (w *writers) step(e *disasm.Effects, row int, inputs []Dependency) []Dependency {
+	if e.Store || e.Load {
+		if e.Store && w.stack == nil {
+			w.stack = make(stackBytes)
+		}
+		inputs = w.stack.track(e, row, inputs)
+	}
+	if row >= 0 {
+		inputs = w.inputs(e, inputs)
+	}
+	w.write(e, row)
+	return inputs
+}
+
+func (w *writers) inputs(e *disasm.Effects, inputs []Dependency) []Dependency {
 	for reg := range e.ReadRegisters {
 		if !w.live.Has(reg) {
 			continue
@@ -131,13 +145,13 @@ func (w *registerWriters) inputs(e *disasm.Effects, inputs []Dependency) []Depen
 	return inputs
 }
 
-func (w *registerWriters) write(e *disasm.Effects, row int, stack stackBytes) {
+func (w *writers) write(e *disasm.Effects, row int) {
 	for reg := range e.Undefined.All {
 		w.live.Remove(reg)
 	}
 	for reg := range e.Writes.All {
 		if stackPointer(reg) {
-			clear(stack)
+			clear(w.stack)
 		}
 		written := e.WriteMask(reg)
 		keep := w.last[reg][:0]

@@ -182,3 +182,27 @@ func TestTiedLoopPathsSharingWriter(t *testing.T) {
 		t.Fatal(s)
 	}
 }
+
+func TestLoopStackFeedback(t *testing.T) {
+	// Load, increment, store. On the next pass the load reads the result.
+	rows := decodedRows(t, "amd64", "488b0424", "48ffc0", "48890424")
+	costs := make([]Measurement, len(rows))
+	for i := range rows {
+		costs[i] = Measurement{Known: true, Perf: cpucost.Perf{Latency: 1, HasLatency: true, NoTP: true}}
+	}
+	s := inspectLoop(rows, costs)
+	if len(s.Carried) != 1 || s.Carried[0].Register != disasm.NoRegister || s.Throughput.Recurrence != 3 || !slices.Equal(s.Throughput.LimitingRows, []int{0, 1, 2}) {
+		t.Fatal(s)
+	}
+	costs[2].HasLatency = false
+	if s := inspectLoop(rows, costs); !s.Throughput.Incomplete {
+		t.Fatal("ignored missing store latency", s)
+	}
+	// A possible alias or a stack pointer change breaks the link.
+	for _, code := range []string{"488903", "4883c408"} {
+		body := append(rows, decodedRows(t, "amd64", code)...)
+		if s := inspectLoop(body, nil); slices.ContainsFunc(s.Carried, func(v LoopValue) bool { return v.Register == disasm.NoRegister }) {
+			t.Fatalf("%s: %+v", code, s)
+		}
+	}
+}
