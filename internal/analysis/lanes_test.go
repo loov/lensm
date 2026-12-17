@@ -2,6 +2,7 @@ package analysis
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -272,6 +273,20 @@ func TestLaneExamples(t *testing.T) {
 		}
 		if !slices.Equal(values, tc.values) {
 			t.Errorf("%s: %v, want %v", tc.op, values, tc.values)
+		}
+	}
+}
+
+func TestComparisonOutputs(t *testing.T) {
+	for _, tc := range []struct{ hex, op, yes string }{{"62f1754876ca", "VPCMPEQD", "1"}, {"660f76ca", "PCMPEQD", "all 1s"}} {
+		ix := decodedRows(t, "amd64", tc.hex)[0]
+		ix.Mnemonic = tc.op
+		f := (Instruction{Arch: "amd64", Inst: &ix}).LaneFlow()
+		if len(f.Results) != 4 || f.Example[f.Outputs[0].Lanes[0]] != tc.yes || f.Example[f.Outputs[0].Lanes[1]] != "0" {
+			t.Fatalf("%s: %+v", tc.op, f)
+		}
+		if tc.yes == "1" && !strings.Contains(f.Caption, "16 mask bits") {
+			t.Fatal(f.Caption)
 		}
 	}
 }

@@ -35,7 +35,7 @@ func (f *LaneFlow) transferExample() {
 
 // Use small positive values that are exact in integer and floating-point
 // lanes. Keep examples independent of the text used to draw expressions.
-func (f *LaneFlow) arithmeticExample(symbol string) {
+func (f *LaneFlow) arithmeticExample(symbol string, maskResult bool) {
 	if symbol == "join" || len(f.Inputs) == 0 {
 		return
 	}
@@ -85,7 +85,11 @@ func (f *LaneFlow) arithmeticExample(symbol string) {
 			result = j + 2
 		case "=", ">":
 			if symbol == "=" && x == y || symbol == ">" && x > y {
-				result = -1
+				if maskResult {
+					result = 1
+				} else {
+					result = -1
+				}
 			}
 		default:
 			return

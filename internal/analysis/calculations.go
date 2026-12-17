@@ -134,6 +134,11 @@ func calculationFlow(op string, e *disasm.Effects) LaneFlow {
 	default:
 		return specialCalculation(op, a, bits)
 	}
+	maskResult := dst.Register >= disasm.K0 && dst.Register < disasm.K0+8 && (symbol == "=" || symbol == ">")
+	if maskResult && len(args) == 2 {
+		total = args[0].Bits
+		f.Title = "One mask bit per comparison"
+	}
 	if !dst.Write || total < bits || len(args) == 0 || len(args) > 2 || (len(args) == 1) != unary {
 		return LaneFlow{}
 	}
@@ -167,7 +172,10 @@ func calculationFlow(op string, e *disasm.Effects) LaneFlow {
 			f.result(label, left, Lane{1, j})
 		}
 	}
-	f.arithmeticExample(symbol)
+	if maskResult {
+		f.Caption = fmt.Sprintf("%d-bit inputs · showing %d of %d mask bits", bits, n, total/bits)
+	}
+	f.arithmeticExample(symbol, maskResult)
 	return f
 }
 
