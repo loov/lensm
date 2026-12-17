@@ -237,3 +237,16 @@ func TestRestoreEmptySession(t *testing.T) {
 		t.Errorf("restored %d tabs after closing every tab", len(ui.CodeTabs))
 	}
 }
+
+func TestReloadEmptyTabs(t *testing.T) {
+	ui := NewPreview()
+	defer ui.Close()
+	ui.Config.Path = t.TempDir() + "/a"
+	file := navigationTestFile{[]disasm.Func{sameNameFunc(16)}}
+	ui.SetFile(file)
+	ui.closeTab(0)
+	ui.SetFile(file)
+	if len(ui.CodeTabs) != 0 {
+		t.Fatal("reload reopened a closed tab")
+	}
+}

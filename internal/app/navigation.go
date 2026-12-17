@@ -130,6 +130,9 @@ func (n *Navigation) restore(file disasm.File, session Session, reload bool, fal
 	}
 	if reload && len(n.entries) != 0 {
 		n.reconcile(file)
+		if len(old) == 0 {
+			return
+		}
 		if len(n.entries) != 0 {
 			if t := n.activeTab(); t == nil || disasm.Ref(t.Func) != n.entries[n.index] {
 				n.goTo(file, n.index)
