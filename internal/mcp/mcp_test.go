@@ -416,3 +416,24 @@ func TestSourceCommentBody(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestDeleteMovedSourceComment(t *testing.T) {
+	store, err := comments.Open(t.TempDir()+"/comments.json", "bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := mcpServer{session: &Session{File: namesakeFile{}, Comments: store}}
+	if err := store.Set(comments.Coord{Function: "f", File: "f.go", Line: 32, Entry: 48, View: comments.ViewSource}, "old"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.toolSetComment(json.RawMessage(`{"name":"f","view":"source","file":"f.go","line":32,"entry":48,"text":""}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(store.All()) != 0 {
+		t.Fatal("comment still present")
+	}
+	if _, err = s.toolSetComment(json.RawMessage(`{"name":"f","view":"source","file":"f.go","line":32,"entry":48,"text":"new"}`)); err == nil {
+		t.Fatal("accepted a new comment at a stale entry")
+	}
+}

@@ -139,3 +139,7 @@ type SourceBlock struct {
 	// instructions `for _, r := range Related[5] { draw(Insts[r.From:r.To]) }`
 	Related [][]LineRange
 }
+
+// IsSpacer distinguishes layout gaps from instructions that contribute
+// to a later Wasm statement and have no native text of their own.
+func (ix Inst) IsSpacer() bool { return ix.Text == "" && ix.NativeText == "" }

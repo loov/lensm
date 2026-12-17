@@ -366,6 +366,7 @@ func (server *mcpServer) toolSetComment(args json.RawMessage) (any, error) {
 		return nil, errors.New("comments sidecar is unavailable; the comment would not be persisted")
 	}
 	coord := comments.Coord{Function: req.Name, View: req.View}
+	var entrySpecified bool
 	switch req.View {
 	case comments.ViewSource:
 		coord.File, coord.Line = req.File, req.Line
@@ -373,12 +374,10 @@ func (server *mcpServer) toolSetComment(args json.RawMessage) (any, error) {
 		if err != nil {
 			return nil, fmt.Errorf("entry: %w", err)
 		}
+		entrySpecified = specified
 		if specified {
 			coord.Entry = entry
-			ref := disasm.FuncRef{Name: req.Name, Entry: entry}
-			if disasm.Ref(disasm.Resolve(server.session.File, ref)) != ref {
-				return nil, fmt.Errorf("no function %q at %#x", req.Name, entry)
-			}
+
 		}
 	case comments.ViewGoAsm, comments.ViewNativeAsm:
 		pc, ok, err := parsePC(req.PC)
@@ -396,6 +395,12 @@ func (server *mcpServer) toolSetComment(args json.RawMessage) (any, error) {
 	// A rebuild can remove the instruction or even the entire function.
 	deleting := strings.TrimSpace(*req.Text) == ""
 	if !deleting || server.session.Comments.Get(coord) == "" {
+		if entrySpecified {
+			ref := disasm.FuncRef{Name: req.Name, Entry: coord.Entry}
+			if disasm.Ref(disasm.Resolve(server.session.File, ref)) != ref {
+				return nil, fmt.Errorf("no function %q at %#x", req.Name, coord.Entry)
+			}
+		}
 		if err := server.session.checkCommentPosition(&coord); err != nil {
 			return nil, err
 		}

@@ -106,7 +106,7 @@ func BuildFunctionCodeDTO(binary string, code *disasm.Code, store *comments.Stor
 	}
 
 	for i, inst := range code.Insts {
-		if inst.Text == "" && inst.NativeText == "" {
+		if inst.IsSpacer() {
 			continue
 		}
 		dto.AsmTotal++
@@ -174,7 +174,7 @@ func asmPCExists(code *disasm.Code, view comments.View, pc uint64) bool {
 				return true
 			}
 		case comments.ViewNativeAsm:
-			if inst.PC == pc && inst.NativeText != "" {
+			if inst.PC == pc && !inst.IsSpacer() {
 				return true
 			}
 		}

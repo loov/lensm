@@ -194,7 +194,7 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 				tip = t
 			}
 		}
-		if ui.ShowNative && (ix.Text != "" || hl.nativeText[i] != "") {
+		if ui.ShowNative && !ix.IsSpacer() {
 			left := c.nativeCol.textLeft
 			if ui.Code.Statements {
 				left += indent
