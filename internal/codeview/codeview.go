@@ -231,6 +231,9 @@ func (ui *UI) KeepView(prev *UI) {
 	ui.asm.Offset, ui.src.Offset = prev.asm.Offset, prev.src.Offset
 	ui.SelectedAsm, ui.SelectedView = prev.SelectedAsm, prev.SelectedView
 	ui.SelectedFile, ui.SelectedLine = prev.SelectedFile, prev.SelectedLine
+	if prev.reveal != nil {
+		ui.Reveal(*prev.reveal)
+	}
 }
 
 // Reveal selects the row at c and scrolls it to the middle of the view
@@ -291,7 +294,7 @@ func (ui *UI) applyReveal(gtx layout.Context, lineHeight int) {
 	// trace points past the start of the call's successor.
 	at := -1
 	for i, ix := range ui.Code.Insts {
-		if ix.Text != "" && ix.PC <= c.PC {
+		if ix.Text != "" && ix.PC <= c.PC && (ui.Arch != "wasm" || ix.PC == c.PC) {
 			at = i
 		}
 	}

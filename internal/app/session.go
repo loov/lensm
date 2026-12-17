@@ -106,6 +106,10 @@ func selectedRow(tab *CodeTab) (TabSession, bool) {
 func (s TabSession) matches(fn disasm.Func) bool {
 	if r, ok := fn.(disasm.Ranged); ok && s.View != codeview.ViewSource {
 		entry, size := r.Range()
+		// Wasm uses instruction indices. Validate them when the listing loads.
+		if entry == 0 && size == 0 {
+			return s.Entry == 0
+		}
 		return (s.Entry == 0 || s.Entry == entry) && s.PC >= entry && s.PC-entry < size
 	}
 	return true

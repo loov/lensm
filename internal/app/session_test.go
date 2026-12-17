@@ -164,3 +164,14 @@ func TestNamesakeSession(t *testing.T) {
 		t.Fatal("accepted a stale selection")
 	}
 }
+
+type wasmSessionFunc struct{ navigationTestFunc }
+
+func (wasmSessionFunc) Range() (uint64, uint64) { return 0, 0 }
+
+func TestWasmSession(t *testing.T) {
+	s := TabSession{PC: 1, View: codeview.ViewNativeAsm}
+	if !s.matches(wasmSessionFunc{}) {
+		t.Fatal("rejected wasm index before loading")
+	}
+}

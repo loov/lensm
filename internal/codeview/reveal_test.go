@@ -106,3 +106,23 @@ func TestClippedCallTargets(t *testing.T) {
 		}
 	}
 }
+
+func TestKeepPendingWasmSelection(t *testing.T) {
+	code := &disasm.Code{Arch: "wasm", Insts: []disasm.Inst{{Text: "local.get"}, {PC: 1, Text: "local.set"}}}
+	for _, view := range []comments.View{ViewGoAsm, ViewNativeAsm} {
+		var old UI
+		old.Reveal(comments.Coord{View: view, PC: 1})
+		ui := UI{Code: code, SelectedAsm: -1}
+		ui.KeepView(&old)
+		ui.applyReveal(layout.Context{}, 12)
+		if ui.SelectedAsm != 1 || ui.SelectedView != view {
+			t.Fatalf("lost %s selection", view)
+		}
+		ui.SelectedAsm = -1
+		ui.Reveal(comments.Coord{View: view, PC: 2})
+		ui.applyReveal(layout.Context{}, 12)
+		if ui.SelectedAsm != -1 {
+			t.Fatal("selected stale index")
+		}
+	}
+}
