@@ -429,8 +429,14 @@ func TestMCPNamesake(t *testing.T) {
 	if row := got.(FunctionCodeDTO).Asm[0]; row.GoComment != "second" {
 		t.Fatalf("wrong listing %+v", row)
 	}
-	if _, err := s.toolGetFunction(json.RawMessage(`{"name":"f","entry":"0x30"}`)); err == nil {
-		t.Error("accepted a missing entry")
+	for _, entry := range []string{"0", "48"} {
+		if _, err := s.toolGetFunction(json.RawMessage(`{"name":"f","entry":` + entry + `}`)); err == nil {
+			t.Errorf("accepted a missing entry %s", entry)
+		}
+	}
+	ref := disasm.FuncRef{Name: "f", Entry: 48}
+	if disasm.Resolve(s.session.File, ref) != namesake(16) || disasm.ResolveExact(s.session.File, ref) != nil {
+		t.Error("only best-effort resolution should return the first match")
 	}
 }
 

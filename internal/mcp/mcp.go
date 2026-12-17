@@ -331,10 +331,14 @@ func (server *mcpServer) toolGetFunction(args json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, fmt.Errorf("entry: %w", err)
 	}
-	ref := disasm.FuncRef{Name: req.Name, Entry: entry}
-	fn := disasm.Resolve(server.session.File, ref)
-	if specified && (fn == nil || disasm.Ref(fn) != ref) {
-		return nil, fmt.Errorf("no function %q at %#x", req.Name, entry)
+	var fn disasm.Func
+	if specified {
+		fn = disasm.ResolveExact(server.session.File, disasm.FuncRef{Name: req.Name, Entry: entry})
+		if fn == nil {
+			return nil, fmt.Errorf("no function %q at %#x", req.Name, entry)
+		}
+	} else {
+		fn = disasm.FindFunc(server.session.File, req.Name)
 	}
 	code, err := loadCode(fn, req.Name, context)
 	if err != nil {

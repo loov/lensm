@@ -10,8 +10,7 @@ type File interface {
 	Funcs() []Func
 }
 
-// FuncRef identifies a body within a build. A name alone denotes
-// the first match, as does a saved address that moved after a rebuild.
+// FuncRef identifies a body within a build.
 type FuncRef struct {
 	Name  string
 	Entry uint64
@@ -39,16 +38,27 @@ func FindAll(file File, name string) iter.Seq[Func] {
 	}
 }
 
+// Resolve prefers the saved entry but falls back to the first namesake
+// for a name alone or when a rebuild moved the function.
 func Resolve(file File, ref FuncRef) Func {
+	return resolve(file, ref, false)
+}
+
+// ResolveExact requires both name and entry to match, even for entry zero.
+func ResolveExact(file File, ref FuncRef) Func {
+	return resolve(file, ref, true)
+}
+
+func resolve(file File, ref FuncRef, exact bool) Func {
 	if file == nil {
 		return nil
 	}
 	var first Func
 	for fn := range FindAll(file, ref.Name) {
-		if ref.Entry == 0 || Ref(fn).Entry == ref.Entry {
+		if !exact && ref.Entry == 0 || Ref(fn).Entry == ref.Entry {
 			return fn
 		}
-		if first == nil {
+		if !exact && first == nil {
 			first = fn
 		}
 	}
