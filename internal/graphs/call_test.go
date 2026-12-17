@@ -97,3 +97,21 @@ func TestComparisonGraphLabels(t *testing.T) {
 		t.Fatal(diff.Label(-10), diff.Share(-10), pprof.Percent(0, 100))
 	}
 }
+
+func TestResetProfile(t *testing.T) {
+	p := &pprof.Profile{Total: 10, Stacks: []pprof.Stack{{Funcs: []string{"f"}, Value: 10}}}
+	ui := Style{View: &View{}, Profile: p, BaseProfile: p}
+	ui.Tools.HideRuntime.Value = true
+	ui.Tools.Flame = true
+	prof := ui.graphProfile()
+	ui.flame.tree(prof)
+	ui.profileGraph.index(prof)
+	ui.calls.index(prof)
+	ui.ResetProfile()
+	if ui.flame.of != nil || ui.calls.callsOf != nil || ui.profileGraph.callsOf != nil || ui.Tools.diffBase != nil || ui.Tools.diffOf != nil || ui.Tools.viewOf != nil || ui.Tools.view != nil || ui.Tools.diff != nil {
+		t.Fatal("retained profile")
+	}
+	if !ui.Tools.Flame || !ui.Tools.HideRuntime.Value {
+		t.Fatal("lost graph preferences")
+	}
+}

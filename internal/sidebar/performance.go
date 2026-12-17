@@ -152,3 +152,5 @@ func (ui PerformanceStyle) layoutObservations(gtx layout.Context) layout.Dimensi
 		}),
 	)
 }
+
+func (p *Performance) ResetProfile() { p.observations = observationPanel{} }

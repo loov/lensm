@@ -71,6 +71,7 @@ func (ui *FileUI) SetFile(file disasm.File) {
 		}
 	}
 
+	ui.Graphs.ResetProfile()
 	previous := ui.Document
 	ui.loadCommentsForPath(path)
 	ui.side.resetDocument()

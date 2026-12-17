@@ -12,6 +12,7 @@ import (
 	"loov.dev/lensm/internal/fileinfo"
 	"loov.dev/lensm/internal/gui"
 	"loov.dev/lensm/internal/pprof"
+	"loov.dev/lensm/internal/sidebar"
 )
 
 type profileState struct {
@@ -19,6 +20,21 @@ type profileState struct {
 	ProfileFlat             []int64 // in File.Funcs order
 	profileInfo, baseInfo   os.FileInfo
 	profileError, baseError error
+}
+
+func (ui *FileUI) resetProfileViews() {
+	ui.Graphs.ResetProfile()
+	ui.side.Loops = sidebar.Loops{}
+	ui.side.Performance.ResetProfile()
+	ui.side.Inspector.ResetProfile()
+	for _, tab := range ui.CodeTabs {
+		if tab.Code.Code != nil {
+			tab.Code.Analysis().Samples(nil)
+		}
+	}
+	if ui.Funcs != nil {
+		ui.functionsStyle().SortFunctions()
+	}
 }
 
 // loadProfile reads Config.ProfilePath for the open binary, or drops
@@ -32,6 +48,7 @@ func (ui *FileUI) setProfile(path, sample string) {
 	defer ui.saveSessionState()
 	if path == "" || ui.File == nil {
 		ui.profileState = profileState{}
+		ui.resetProfileViews()
 		return
 	}
 	stamp := profileStat(path)
@@ -56,6 +73,7 @@ func (ui *FileUI) setProfile(path, sample string) {
 		ui.BaseProfile = nil
 	}
 	ui.Profile, ui.ProfileFlat = prof, flat
+	ui.resetProfileViews()
 	ui.setBaseProfile(ui.Config.BaseProfilePath)
 }
 
@@ -67,6 +85,7 @@ func (ui *FileUI) setBaseProfile(path string) {
 		ui.Config.BaseProfilePath = path
 		ui.BaseProfile = nil
 		ui.baseInfo = nil
+		ui.Graphs.ResetProfile()
 		return
 	}
 	stamp := profileStat(path)
@@ -86,6 +105,7 @@ func (ui *FileUI) setBaseProfile(path string) {
 		return
 	}
 	ui.BaseProfile = base
+	ui.Graphs.ResetProfile()
 }
 
 func profileStat(path string) os.FileInfo {

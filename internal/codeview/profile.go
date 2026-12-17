@@ -82,3 +82,10 @@ func (ui Style) layoutSourceHeat(gtx layout.Context, c codeColumns, rows *analys
 		ui.layoutHeat(gtx, c.sourceProfile, rowTop, c.lineHeight, v, rows.MaxLine, ui.Theme.Colors.Marks.Alloc, "")
 	}
 }
+
+// A pinned instruction can outlive its tab.
+func (s *Inspector) ResetProfile() {
+	if s.shown.fn != nil {
+		s.shown.fn.Samples(nil)
+	}
+}

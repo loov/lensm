@@ -99,11 +99,13 @@ func (ui FunctionsStyle) SortFunctions() {
 		}
 	case SortSize:
 		compare = func(a, b int) int { return cmp.Compare(ui.Index.Stats[b].Size, ui.Index.Stats[a].Size) }
-		ui.Funcs.Value = func(i int) string { return fmt.Sprintf("%d B", ui.Index.Stats[i].Size) }
+		stats := ui.Index.Stats
+		ui.Funcs.Value = func(i int) string { return fmt.Sprintf("%d B", stats[i].Size) }
 	default:
 		m := order.key - SortFirstMark
 		compare = func(a, b int) int { return cmp.Compare(ui.Index.Stats[b].Marks[m], ui.Index.Stats[a].Marks[m]) }
-		ui.Funcs.Value = func(i int) string { return fmt.Sprint(ui.Index.Stats[i].Marks[m]) }
+		stats := ui.Index.Stats
+		ui.Funcs.Value = func(i int) string { return fmt.Sprint(stats[i].Marks[m]) }
 	}
 	slices.SortStableFunc(indices, compare)
 	ui.Funcs.SetOrder(indices)

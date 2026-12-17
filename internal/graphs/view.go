@@ -25,3 +25,12 @@ type Style struct {
 	Below, FlameUp       bool
 	Open                 func(string)
 }
+
+// ResetProfile releases graph data while keeping display preferences.
+func (v *View) ResetProfile() {
+	v.calls, v.profileGraph, v.flame = callGraph{}, callGraph{}, flameGraph{}
+	t := &v.Tools
+	t.matches, t.focus = nil, ""
+	t.diff, t.diffOf, t.diffBase = nil, nil, nil
+	t.view, t.viewOf, t.viewFocus = nil, nil, ""
+}

@@ -49,8 +49,7 @@ func TestSortFunctions(t *testing.T) {
 	if ui.Funcs.Filtered[0] != b {
 		t.Fatal("stale profile order", ui.Funcs.Filtered)
 	}
-	ui.Profile = nil
-	ui.functionsStyle().SortFunctions()
+	ui.loadProfile()
 	if ui.Funcs.Value != nil || !slices.Equal(ui.Funcs.Filtered, []disasm.Func{a, b, other}) {
 		t.Fatal("failed to restore file order")
 	}
