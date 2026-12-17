@@ -50,11 +50,10 @@ func calculationFlow(op string, e *disasm.Effects) LaneFlow {
 	total := dst.Bits
 	scalar := false
 	if bits == 0 {
-		switch {
-		case strings.HasSuffix(op, "SS"):
-			bits, total, scalar = 32, 32, true
-		case strings.HasSuffix(op, "SD"):
-			bits, total, scalar = 64, 64, true
+		switch precision := disasm.ScalarFloatBits(op); {
+		case precision > 0:
+			bits = precision
+			total, scalar = bits, true
 		case strings.HasSuffix(op, "PS"):
 			bits = 32
 		case strings.HasSuffix(op, "PD"):

@@ -161,36 +161,73 @@ func x86Masks(in x86.Inst, op string, reg x86.Reg, bits, i int, vectorPrefix boo
 		}
 	}
 	scalar := ScalarMoveBits(op)
-	switch op {
-	case "CVTSD2SS":
-		return lowBytes(64), lowBytes(32)
-	case "CVTSS2SD":
-		return lowBytes(32), lowBytes(64)
-	case "VDIVSS", "VMINSS", "VMAXSS", "VCOMISS", "VUCOMISS", "MINSS", "MAXSS", "SQRTSS", "ROUNDSS", "RCPSS", "RSQRTSS", "CVTTSS2SI", "CVTSS2SI", "CVTSI2SS", "ADDSS", "SUBSS", "MULSS", "DIVSS", "UCOMISS", "COMISS", "VADDSS", "VSUBSS", "VMULSS":
-		scalar = 32
-	case "VDIVSD", "VMINSD", "VMAXSD", "VCOMISD", "VUCOMISD", "MINSD", "MAXSD", "SQRTSD", "ROUNDSD", "CVTTSD2SI", "CVTSD2SI", "CVTSI2SD", "ADDSD", "SUBSD", "MULSD", "DIVSD", "UCOMISD", "COMISD", "VADDSD", "VSUBSD", "VMULSD":
-		scalar = 64
+	base := strings.TrimPrefix(op, "V")
+	if scalar == 0 {
+		scalar = ScalarFloatBits(base)
 	}
-	if scalar != 0 {
-		// VEX scalar arithmetic copies the upper XMM lanes from source 1.
-		merge := 1
-		if mask, ok := in.Args[1].(x86.Reg); ok && mask >= x86.K1 && mask <= x86.K7 {
-			merge++
+	if scalar == 0 {
+		return read, write
+	}
+	input := scalar
+	switch base {
+	case "CVTSD2SS":
+		input = 64
+	case "CVTSS2SD":
+		input = 32
+	}
+	if !vectorPrefix {
+		_, load := in.Args[1].(x86.Mem)
+		if op != "MOVD" && op != "MOVQ" && !(load && (op == "MOVSS" || op == "MOVSD_XMM")) {
+			write = lowBytes(scalar)
 		}
-		if !vectorPrefix || i != merge || in.Args[merge+1] == nil {
-			read = lowBytes(scalar)
-		} else if op == "VMOVSS" || op == "VMOVSD" {
-			// A move replaces the low lane instead of using it in arithmetic.
-			read &^= lowBytes(scalar)
+		return lowBytes(input), write
+	}
+	if strings.HasPrefix(base, "FM") || strings.HasPrefix(base, "FNM") {
+		// Scalar FMA3 preserves the high lanes from its old destination.
+		if i > 0 {
+			read = lowBytes(input)
 		}
-		if !vectorPrefix && op != "MOVD" && op != "MOVQ" {
-			_, load := in.Args[1].(x86.Mem)
-			if !load || op != "MOVSS" && op != "MOVSD_XMM" {
-				write = lowBytes(scalar)
-			}
-		}
+		return read, write
+	}
+	first := 1
+	if mask, ok := in.Args[1].(x86.Reg); ok && mask >= x86.K1 && mask <= x86.K7 {
+		first++
+	}
+	dst, _ := in.Args[0].(x86.Reg)
+	if i != first || in.Args[first+1] == nil || dst < x86.X0 || dst > x86.Z31 {
+		return lowBytes(input), write
+	}
+	// Source one also supplies the low lane for binary arithmetic.
+	switch base {
+	case "MOVSS", "MOVSD", "SQRTSS", "SQRTSD", "RSQRTSS", "RCPSS", "ROUNDSS", "ROUNDSD",
+		"CVTSD2SS", "CVTSS2SD", "CVTSI2SS", "CVTSI2SD", "CVTUSI2SS", "CVTUSI2SD":
+		read &^= lowBytes(scalar)
 	}
 	return read, write
+}
+
+// ScalarFloatBits gives the scalar precision of a floating-point
+// operation without its VEX prefix. Conversions use the result precision.
+func ScalarFloatBits(op string) int {
+	switch op {
+	case "DIVSS", "MINSS", "MAXSS", "SQRTSS", "ROUNDSS", "RCPSS", "RSQRTSS",
+		"CVTTSS2SI", "CVTSS2SI", "CVTTSS2USI", "CVTSS2USI", "CVTSI2SS", "CVTUSI2SS", "CVTSD2SS",
+		"ADDSS", "SUBSS", "MULSS", "UCOMISS", "COMISS", "CMPSS":
+		return 32
+	case "DIVSD", "MINSD", "MAXSD", "SQRTSD", "ROUNDSD",
+		"CVTTSD2SI", "CVTSD2SI", "CVTTSD2USI", "CVTSD2USI", "CVTSI2SD", "CVTUSI2SD", "CVTSS2SD",
+		"ADDSD", "SUBSD", "MULSD", "UCOMISD", "COMISD", "CMPSD_XMM", "CMPSD":
+		return 64
+	}
+	if strings.HasPrefix(op, "FM") || strings.HasPrefix(op, "FNM") {
+		switch {
+		case strings.HasSuffix(op, "SS"):
+			return 32
+		case strings.HasSuffix(op, "SD"):
+			return 64
+		}
+	}
+	return 0
 }
 
 // IndexedLaneBits returns the width selected by an insert or extract immediate.
