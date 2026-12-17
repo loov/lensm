@@ -44,6 +44,15 @@ func BenchmarkCollatzSteps(b *testing.B) {
 	}
 }
 
+func TestNewBox(t *testing.T) {
+	newBox(3)
+	first := boxed
+	newBox(7)
+	if *first != 3 || *boxed != 7 {
+		t.Fatal("each call must preserve its own value")
+	}
+}
+
 func TestAccumulatorSums(t *testing.T) {
 	xs := []int{3, -1, 4, 1, 5, -9, 2, 6, 5, 3, -5}
 	for n := 0; n <= len(xs); n++ {
