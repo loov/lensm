@@ -465,3 +465,26 @@ func TestSimultaneousFlush(t *testing.T) {
 		t.Errorf("saved %d of %d comments", n, writers)
 	}
 }
+
+func TestClearRejectsChangedComments(t *testing.T) {
+	store := NewMemory("bin")
+	set := func(line int, text string) {
+		t.Helper()
+		if err := store.SetSource("f", "f.go", line, text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(1, "keep")
+	set(2, "initial")
+	shown := store.All()
+	set(2, "changed")
+	if err := store.ClearBuffered(shown); err == nil {
+		t.Fatal("cleared a stale list")
+	}
+	if got := store.All(); len(got) != 2 || got[1].Text != "changed" {
+		t.Fatalf("lost comments on conflict: %v", got)
+	}
+	if err := store.ClearBuffered(store.All()); err != nil || len(store.All()) != 0 {
+		t.Fatalf("clear failed: %v, %v", err, store.All())
+	}
+}

@@ -14,7 +14,7 @@ import (
 type Comments struct {
 	list  gui.ClickList
 	clear widget.Clickable
-	armed bool
+	armed []comments.Record
 }
 
 func (p *Comments) Layout(gtx layout.Context, th *gui.Theme, store *comments.Store, open func(comments.Coord), changed func(error)) layout.Dimensions {
@@ -25,21 +25,21 @@ func (p *Comments) Layout(gtx layout.Context, th *gui.Theme, store *comments.Sto
 	}
 	// Clearing takes two clicks; moving off the button cancels.
 	if !p.clear.Hovered() {
-		p.armed = false
+		p.armed = nil
 	}
 	for p.clear.Clicked(gtx) {
-		if p.armed {
-			for _, rec := range records {
-				changed(store.SetBuffered(rec.Coord, ""))
-			}
-			records = nil
+		if p.armed == nil {
+			p.armed = records
+		} else {
+			changed(store.ClearBuffered(p.armed))
+			records = store.All()
+			p.armed = nil
 		}
-		p.armed = !p.armed
 	}
 	var clear layout.Widget
 	if len(records) > 0 {
 		text := "Clear all"
-		if p.armed {
+		if p.armed != nil {
 			text = "Click again to clear"
 		}
 		clear = gui.Button{Theme: th, Clickable: &p.clear, Text: text}.Layout

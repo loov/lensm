@@ -265,12 +265,31 @@ func (store *Store) Flush() error {
 	return store.saveLocked()
 }
 
+// ClearBuffered clears the list only if it still matches what the
+// user saw when they asked to clear it.
+func (store *Store) ClearBuffered(shown []Record) error {
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if !slices.Equal(store.allLocked(), shown) {
+		return errors.New("comments changed before clearing")
+	}
+	for key := range store.records {
+		store.touched[key] = true
+	}
+	clear(store.records)
+	return nil
+}
+
 func (store *Store) All() []Record {
 	if store == nil {
 		return nil
 	}
 	store.mu.RLock()
 	defer store.mu.RUnlock()
+	return store.allLocked()
+}
+
+func (store *Store) allLocked() []Record {
 	out := make([]Record, 0, len(store.records))
 	for _, rec := range store.records {
 		out = append(out, rec)
@@ -402,11 +421,7 @@ func (store *Store) saveLocked() error {
 		clear(store.touched)
 		return nil
 	}
-	records := make([]Record, 0, len(store.records))
-	for _, rec := range store.records {
-		records = append(records, rec)
-	}
-	sortCommentRecords(records)
+	records := store.allLocked()
 
 	// Don't create a file just to record that nothing exists, e.g. after
 	// deleting a comment that was never saved.
