@@ -72,3 +72,15 @@ func TestCarriedLabelsFollowSyntax(t *testing.T) {
 		}
 	}
 }
+
+func TestLimitingByte(t *testing.T) {
+	listing := &disasm.Code{Arch: "amd64"}
+	for i, enc := range [][]byte{{0xfe, 0xc0}, {0xfe, 0xc0}, {0xfe, 0xc4}, {0x75, 0xf8}} {
+		listing.Insts = append(listing.Insts, disasm.Inst{Text: []string{"INCB AL", "INCB AL", "INCB AH", "JNE 0"}[i], Mnemonic: []string{"INC", "INC", "INC", "JNE"}[i], Effects: disasm.DecodeEffects("amd64", enc)})
+	}
+	listing.Insts[3].RefOffset = -3
+	style := LoopStyle{CPU: "SKL", Loops: new(Loops), Listing: Listing{Code: &codeview.UI{Code: listing}}}
+	if tip := style.Info(0, 3, true).Tip; !strings.Contains(tip, "Chain 2c · AL") {
+		t.Fatal(tip)
+	}
+}

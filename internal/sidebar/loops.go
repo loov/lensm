@@ -153,7 +153,7 @@ func throughputText(s analysis.LoopStats, values []carriedRow) string {
 		name := t.Register.String()
 		count := 0
 		for _, row := range values {
-			if row.trace.Value.Register == t.Register {
+			if row.trace.Value.Register == t.Register && row.trace.Value.Writer == t.Writer {
 				name = row.name
 			}
 			if float64(row.trace.Value.Cycles) == t.Recurrence {

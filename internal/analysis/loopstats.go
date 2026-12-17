@@ -123,8 +123,7 @@ func loopLinks(body []disasm.Inst, costs []Measurement) ([]LoopValue, LoopThroug
 				p := costs[i]
 				if p.Known && p.HasLatency {
 					cycles, upper, exact := p.InputLatency(ix.Effects, in.Register)
-					edges = append(edges, loopEdge{in.From, i, cycles, in.Register})
-					timing.Approximate = timing.Approximate || upper || !exact
+					edges = append(edges, loopEdge{in.From, i, cycles, in.Register, upper || !exact})
 				} else if !ix.Effects.Writes.Empty() {
 					timing.Incomplete = true
 				}
@@ -138,10 +137,13 @@ func loopLinks(body []disasm.Inst, costs []Measurement) ([]LoopValue, LoopThroug
 	if costs != nil {
 		timing.estimate(body, costs, edges)
 	}
-	describeLoopValues(body, values, edges, costs)
+	describeLoopValues(body, values, edges)
 	// Independent accumulators often share the same limiting rate.
 	extra := false
 	for _, v := range values {
+		if float64(v.Cycles) == timing.Recurrence && v.Approximate {
+			timing.Approximate = true
+		}
 		if v.Limiting(timing) && v.Writer != timing.Writer {
 			extra = true
 			timing.LimitingRows = append(timing.LimitingRows, v.Path...)

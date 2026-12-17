@@ -79,9 +79,10 @@ func (t *LoopThroughput) estimate(body []disasm.Inst, costs []Measurement, edges
 }
 
 type loopEdge struct {
-	from, to int // negative from refers to the previous pass
-	latency  int
-	reg      disasm.Register
+	from, to    int // negative from refers to the previous pass
+	latency     int
+	reg         disasm.Register
+	approximate bool
 }
 
 const maxCarried = 256
@@ -167,9 +168,11 @@ func (t *LoopThroughput) recurrence(rows int, edges []loopEdge) {
 	// The maximizing walk may end downstream of the limiting cycle.
 	// Only the segment between two visits to a carried writer repeats.
 	var path []int
+	lastApproximate := -1
 	visited := map[int]int{}
 	for k := n; k >= 0; k-- {
 		if start, ok := visited[endRow]; ok {
+			t.Approximate = lastApproximate >= start
 			if t.Recurrence == t.Cycles() {
 				t.LimitingRows = path[start:]
 				slices.Sort(t.LimitingRows)
@@ -185,6 +188,9 @@ func (t *LoopThroughput) recurrence(rows int, edges []loopEdge) {
 		for {
 			path = append(path, endRow)
 			e := edges[via[endRow]]
+			if e.approximate {
+				lastApproximate = len(path) - 1
+			}
 			if e.from < 0 {
 				endRow = rows + e.from
 				t.Writer, t.Register = endRow, e.reg

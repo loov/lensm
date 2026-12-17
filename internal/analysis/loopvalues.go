@@ -87,7 +87,7 @@ func (v LoopValue) role(body []disasm.Inst) LoopRole {
 
 // Isolate each one-pass recurrence. A value used on the next pass
 // need not feed back into its own writer (for example a preload).
-func describeLoopValues(body []disasm.Inst, values []LoopValue, edges []loopEdge, costs []Measurement) {
+func describeLoopValues(body []disasm.Inst, values []LoopValue, edges []loopEdge) {
 	var scores, via []int
 	if len(edges) > 0 && len(values) <= maxCarried {
 		scores = make([]int, len(body))
@@ -112,8 +112,7 @@ func describeLoopValues(body []disasm.Inst, values []LoopValue, edges []loopEdge
 		for row := v.Writer; row >= 0; {
 			v.Path = append(v.Path, row)
 			e := edges[via[row]]
-			_, upper, exact := costs[row].InputLatency(body[row].Effects, e.reg)
-			v.Approximate = v.Approximate || upper || !exact
+			v.Approximate = v.Approximate || e.approximate
 			row = e.from
 		}
 		slices.Reverse(v.Path)

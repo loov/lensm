@@ -72,7 +72,7 @@ func TestLoopRecurrence(t *testing.T) {
 	// A takes the previous B and B takes the previous A. A long unrelated
 	// dependency going only one way must not set the steady-state rate.
 	var got LoopThroughput
-	got.recurrence(4, []loopEdge{{-3, 0, 2, disasm.RBX}, {-4, 1, 3, disasm.RAX}, {-1, 2, 20, disasm.RDX}})
+	got.recurrence(4, []loopEdge{{-3, 0, 2, disasm.RBX, false}, {-4, 1, 3, disasm.RAX, false}, {-1, 2, 20, disasm.RDX, false}})
 	if got.Recurrence != 2.5 || !slices.Equal(got.LimitingRows, []int{0, 1}) {
 		t.Fatal(got)
 	}
@@ -101,7 +101,7 @@ func TestLoopCycleExcludesDownstreamWriter(t *testing.T) {
 	// Row 0 has a long path from row 1 and feeds row 2 on the next pass.
 	// Only row 1 carries a dependency back to itself.
 	var got LoopThroughput
-	got.recurrence(3, []loopEdge{{-2, 0, 9, disasm.RBX}, {-2, 1, 2, disasm.RBX}, {-3, 2, 1, disasm.RAX}})
+	got.recurrence(3, []loopEdge{{-2, 0, 9, disasm.RBX, false}, {-2, 1, 2, disasm.RBX, false}, {-3, 2, 1, disasm.RAX, false}})
 	if got.Writer != 1 || got.Register != disasm.RBX || got.Recurrence != 2 || !slices.Equal(got.LimitingRows, []int{1}) {
 		t.Fatal(got)
 	}
@@ -150,5 +150,22 @@ func TestCarriedValues(t *testing.T) {
 	costs[1].Known = false
 	if v := inspectLoop(rows, costs).Carried[0]; len(v.Path) > 0 {
 		t.Fatal(v)
+	}
+}
+
+func TestLoopTimingConfidence(t *testing.T) {
+	rows := decodedRows(t, "amd64", "f20f58c1", "48ffc3", "480f45d9", "75f3")
+	for i, op := range []string{"ADDSD", "INC", "CMOVNE", "JNE"} {
+		rows[i].Mnemonic = op
+	}
+	rows[3].RefOffset = -3
+	s := New(&disasm.Code{Arch: "amd64", Insts: rows}).LoopStats("SKL", disasm.LineRange{From: 0, To: len(rows)})
+	if s.Throughput.Recurrence != 4 || s.Throughput.Approximate {
+		t.Fatal(s.Throughput)
+	}
+	for _, v := range s.Carried {
+		if v.Register == disasm.RBX && !v.Approximate || v.Register == disasm.X0 && v.Approximate {
+			t.Fatal(v)
+		}
 	}
 }
