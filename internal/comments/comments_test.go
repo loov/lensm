@@ -432,3 +432,36 @@ func TestCleanPathSymlinkParent(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestSimultaneousFlush(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "comments.json")
+	const writers = 8
+	start := make(chan struct{})
+	done := make(chan error, writers)
+	for i := range writers {
+		store, err := Open(path, "app")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := store.SetBuffered(Coord{Function: "f", View: ViewSource, File: "f.go", Line: i + 1}, "note"); err != nil {
+			t.Fatal(err)
+		}
+		go func() {
+			<-start
+			done <- store.Flush()
+		}()
+	}
+	close(start)
+	for range writers {
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}
+	store, err := Open(path, "app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(store.All()); n != writers {
+		t.Errorf("saved %d of %d comments", n, writers)
+	}
+}

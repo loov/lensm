@@ -60,8 +60,6 @@ type Store struct {
 	// process writing the same sidecar loses only conflicting edits to
 	// the same record, not its whole set of comments.
 	touched map[string]bool
-	// dirty marks in-memory changes not yet written by Flush.
-	dirty bool
 	// preserved holds records this version doesn't understand (e.g. views
 	// added by a newer lensm), kept verbatim so saving doesn't destroy them.
 	preserved []json.RawMessage
@@ -101,7 +99,7 @@ func (store *Store) Reopen(path, binaryPath string) (*Store, error) {
 	}
 	store.mu.Lock()
 	defer store.mu.Unlock()
-	if store.dirty {
+	if len(store.touched) != 0 {
 		return store, store.mergeExternalLocked()
 	}
 	fresh, err := Open(path, binaryPath)
@@ -168,6 +166,13 @@ func (store *Store) set(coord Coord, text string, persist bool, old *string) err
 
 	store.mu.Lock()
 	defer store.mu.Unlock()
+	if persist && store.path != "" {
+		lock, err := store.lockAndMerge()
+		if err != nil {
+			return err
+		}
+		defer lock.Close()
+	}
 	return store.setLocked(coord, text, persist, old)
 }
 
@@ -180,9 +185,11 @@ func (store *Store) DeleteStored(coord Coord, entrySpecified bool) (bool, error)
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	if store.path != "" {
-		if err := store.mergeExternalLocked(); err != nil {
+		lock, err := store.lockAndMerge()
+		if err != nil {
 			return false, err
 		}
+		defer lock.Close()
 	}
 	rec, ok := store.records[store.key(coord)]
 	if !ok || entrySpecified && rec.Entry != coord.Entry {
@@ -207,18 +214,10 @@ func (store *Store) setLocked(coord Coord, text string, persist bool, old *strin
 	} else {
 		coord = store.Normalize(coord)
 		if exists && existing.Text == text && existing.Entry == coord.Entry {
-			if !persist || store.path == "" {
-				return nil
+			if persist && len(store.touched) != 0 {
+				return store.saveLocked()
 			}
-			// A buffered edit or another writer can leave the file out of sync.
-			disk, err := Open(store.path, store.binary)
-			if err != nil {
-				return err
-			}
-			saved := disk.records[key]
-			if !store.dirty && saved.Text == text && saved.Entry == coord.Entry {
-				return nil
-			}
+			return nil
 		}
 		store.records[key] = Record{
 			Coord:     coord,
@@ -228,8 +227,6 @@ func (store *Store) setLocked(coord Coord, text string, persist bool, old *strin
 	}
 	wasTouched := store.touched[key]
 	store.touched[key] = true
-	wasDirty := store.dirty
-	store.dirty = true
 	if !persist {
 		return nil
 	}
@@ -243,10 +240,8 @@ func (store *Store) setLocked(coord Coord, text string, persist bool, old *strin
 		if !wasTouched {
 			delete(store.touched, key)
 		}
-		store.dirty = wasDirty
 		return err
 	}
-	store.dirty = false
 	return nil
 }
 
@@ -257,14 +252,17 @@ func (store *Store) Flush() error {
 	}
 	store.mu.Lock()
 	defer store.mu.Unlock()
-	if !store.dirty {
+	if len(store.touched) == 0 {
 		return nil
 	}
-	if err := store.saveLocked(); err != nil {
-		return err
+	if store.path != "" {
+		lock, err := store.lockAndMerge()
+		if err != nil {
+			return err
+		}
+		defer lock.Close()
 	}
-	store.dirty = false
-	return nil
+	return store.saveLocked()
 }
 
 func (store *Store) All() []Record {
@@ -387,12 +385,22 @@ func (store *Store) decodeRecords(disk commentsDiskFile) iter.Seq2[string, Recor
 	}
 }
 
-func (store *Store) saveLocked() error {
-	if store.path == "" {
-		return nil
+func (store *Store) lockAndMerge() (*os.File, error) {
+	lock, err := atomicfile.Lock(store.path)
+	if err != nil {
+		return nil, err
 	}
 	if err := store.mergeExternalLocked(); err != nil {
-		return err
+		lock.Close()
+		return nil, err
+	}
+	return lock, nil
+}
+
+func (store *Store) saveLocked() error {
+	if store.path == "" {
+		clear(store.touched)
+		return nil
 	}
 	records := make([]Record, 0, len(store.records))
 	for _, rec := range store.records {
@@ -429,9 +437,6 @@ func (store *Store) saveLocked() error {
 	}
 	data = append(data, '\n')
 
-	if err := os.MkdirAll(filepath.Dir(store.path), 0o755); err != nil {
-		return err
-	}
 	if err := atomicfile.Write(store.path, data, 0o644); err != nil {
 		return err
 	}

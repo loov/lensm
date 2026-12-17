@@ -23,4 +23,5 @@ lensm
 /dist/
 /tmp/
 *.lensm-comments.json
+*.lensm-comments.json.lock
 data/arm32/

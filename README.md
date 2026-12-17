@@ -528,8 +528,8 @@ the machine can read the code and write comments while it runs.
 Comments are saved next to the binary in
 `<executable>.lensm-comments.json`, keyed by function name. When the app
 and `lensm mcp` save the same file, each keeps the other's changes, and
-only two edits of the same comment go to the last writer. The merge takes
-no lock, so two saves at the same instant can still lose one side.
+only two edits of the same comment go to the last writer. Both use a
+.lock file beside the comments file to take turns merging and saving.
 Share one comments file only between builds of the same program.
 
 ## Other compilers
