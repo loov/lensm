@@ -65,6 +65,12 @@ type Inst struct {
 
 func (ix Inst) CallTarget() FuncRef { return FuncRef{Name: ix.Call, Entry: ix.TargetPC} }
 
+// HasRef reports a resolved jump within the listing. Only a jump to
+// itself can have a zero row offset.
+func (ix *Inst) HasRef() bool {
+	return ix.RefOffset != 0 || ix.RefPC != 0 && ix.RefPC == ix.PC
+}
+
 // CountedMarks are the marks of ix that count towards totals. A bounds
 // check marks its branches and its failure call, but counts once, at
 // the call.

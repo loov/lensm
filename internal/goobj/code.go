@@ -175,14 +175,14 @@ func markBoundsChecks(code *disasm.Code) {
 		for start > 0 {
 			prev := &code.Insts[start-1]
 			// A spacer, branch or call ends the block.
-			if prev.PC == 0 || prev.RefOffset != 0 || prev.Call != "" {
+			if prev.PC == 0 || prev.HasRef() || prev.Call != "" {
 				break
 			}
 			start--
 		}
 		for i := range code.Insts {
 			ix := &code.Insts[i]
-			if target := i + ix.RefOffset; ix.RefOffset != 0 && start <= target && target <= c {
+			if target := i + ix.RefOffset; ix.HasRef() && start <= target && target <= c {
 				ix.Marks |= disasm.MarkBoundsCheck
 			}
 		}

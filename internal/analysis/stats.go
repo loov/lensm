@@ -18,7 +18,7 @@ func (f *Function) Stats() Stats {
 			continue
 		}
 		s.Instructions++
-		if inst.RefOffset != 0 {
+		if inst.HasRef() {
 			s.Jumps++
 		}
 		marks := inst.CountedMarks()

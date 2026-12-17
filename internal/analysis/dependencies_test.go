@@ -242,3 +242,16 @@ func TestLaneSemantics(t *testing.T) {
 		})
 	}
 }
+
+func TestSelfJump(t *testing.T) {
+	rows := decodedRows(t, "amd64", "4839d8", "74fe") // CMP, JE to itself
+	rows[1].PC, rows[1].RefPC = 11, 11
+	f := New(&disasm.Code{Arch: "amd64", Insts: rows})
+	if len(f.Loops()) != 1 || f.Stats().Jumps != 1 || len(f.Dependencies()[1]) != 0 {
+		t.Errorf("self jump: loops %v, stats %+v, inputs %v", f.Loops(), f.Stats(), f.Dependencies())
+	}
+	rows[1].RefPC = 15 // target trimmed from the listing
+	if len(Loops(rows)) != 0 || len(Dependencies(rows)[1]) == 0 {
+		t.Error("unresolved target treated as a self jump")
+	}
+}

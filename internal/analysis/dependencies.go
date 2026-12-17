@@ -27,7 +27,7 @@ func buildGraph(insts []disasm.Inst) dependencyGraph {
 	inputs := make([][]Dependency, len(insts))
 	targets := make([]bool, len(insts))
 	for i, ix := range insts {
-		if j := i + ix.RefOffset; ix.RefOffset != 0 && j >= 0 && j < len(insts) {
+		if j := i + ix.RefOffset; ix.HasRef() && j >= 0 && j < len(insts) {
 			targets[j] = true
 		}
 	}

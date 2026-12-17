@@ -16,7 +16,7 @@ func Loops(insts []disasm.Inst) []disasm.LineRange {
 		if ix.Effects == nil || ix.Effects.Flow != disasm.FlowBranch && ix.Effects.Flow != disasm.FlowJump {
 			return -1
 		}
-		if ix.RefOffset == 0 && (ix.RefPC == 0 || ix.RefPC != ix.PC) {
+		if !ix.HasRef() {
 			return -1
 		}
 		return i + ix.RefOffset
