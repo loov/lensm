@@ -294,7 +294,10 @@ func x86Effects(in x86.Inst) *Effects {
 		dst, _ := x86Reg(x86.EDI, in.Mode)
 		e.access(dst, true, true)
 		return e
-	case "MOV", "MOVZX", "MOVSX", "MOVSXD", "LEA", "MOVSS", "MOVSD_XMM", "CVTSI2SD", "CVTSI2SS", "CVTSS2SD", "CVTSD2SS", "SQRTSD", "SQRTSS", "ROUNDSS", "ROUNDSD", "RSQRTSS", "RCPSS":
+	case "MOV", "MOVZX", "MOVSX", "MOVSXD", "LEA", "MOVSS", "MOVSD_XMM",
+		"MOVLPS", "MOVHPS", "MOVLPD", "MOVHPD",
+		"CVTSI2SD", "CVTSI2SS", "CVTSS2SD", "CVTSD2SS",
+		"SQRTSD", "SQRTSS", "ROUNDSS", "ROUNDSD", "RSQRTSS", "RCPSS":
 		read, write = false, true
 	case "XCHG", "XADD":
 		write = true

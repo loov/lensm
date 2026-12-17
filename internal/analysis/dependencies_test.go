@@ -90,6 +90,8 @@ func TestRegisterOverlap(t *testing.T) {
 		{"zero above VEX XMM", []string{"c5fc1000", "c5f81002", "c5fc1101"}, []int{1}},
 		{"masked store", []string{"c4e2752e1424", "c5fc101c24"}, nil},
 		{"masked integer store", []string{"c4e2758e1424", "c5fc101c24"}, nil},
+		{"MOVHLPS keeps high", []string{"0f28c2", "0f12c1", "660f3a16c003"}, []int{0}},
+		{"MOVLHPS keeps low", []string{"0f28c2", "0f16c1", "660f3a16c000"}, []int{0}},
 		{"preserved after CMPSS", []string{"0f28c2", "f30fc2c101", "660f3a16c003"}, []int{0}},
 		{"preserved after CMPSD", []string{"0f28c2", "f20fc2c100", "660f3a16c003"}, []int{0}},
 		{"VROUNDSS ignores replaced lane", []string{"0f1008", "660f3a22c800", "c4e3710ac203"}, []int{0}},

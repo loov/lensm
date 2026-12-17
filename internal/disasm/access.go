@@ -142,6 +142,10 @@ func x86Masks(in x86.Inst, op string, reg x86.Reg, bits, i int, vectorPrefix boo
 	if bits < 128 {
 		return read, write
 	}
+	first := 1
+	if mask, ok := in.Args[1].(x86.Reg); ok && mask >= x86.K1 && mask <= x86.K7 {
+		first++
+	}
 	// An immediate lane number wraps at the vector width.
 	if width := laneBits[op]; width != 0 {
 		lane := 0
@@ -156,18 +160,65 @@ func x86Masks(in x86.Inst, op string, reg x86.Reg, bits, i int, vectorPrefix boo
 			return mask, write
 		case !vectorPrefix && i == 0:
 			return 0, mask
-		case vectorPrefix && i == 1:
+		case vectorPrefix && i == first:
 			return read &^ mask, write
 		}
 	}
-	scalar := ScalarMoveBits(op)
 	base := strings.TrimPrefix(op, "V")
+	switch base {
+	case "MOVHLPS", "MOVLHPS", "MOVLPS", "MOVHPS", "MOVLPD", "MOVHPD":
+		lo, hi := lowBytes(64), read&^lowBytes(64)
+		if base == "MOVLHPS" || base == "MOVHPS" || base == "MOVHPD" {
+			lo, hi = hi, lo
+		}
+		if i == 0 && !vectorPrefix {
+			return 0, lo
+		}
+		// Stores use the named half. Register moves and the merge
+		// source of a load use the opposite half.
+		if _, store := in.Args[0].(x86.Mem); store {
+			return lo, write
+		}
+		return hi, write
+	case "MOVDDUP":
+		return read & 0x00ff00ff00ff00ff, write
+	case "PSLLW", "PSLLD", "PSLLQ", "PSRLW", "PSRLD", "PSRLQ", "PSRAW", "PSRAD", "PSRAQ":
+		if !vectorPrefix && i == 1 || vectorPrefix && i == first+1 {
+			return lowBytes(64), write
+		}
+	}
+	if i == first {
+		if factor := wideningFactor(base); factor != 0 {
+			dst, _ := in.Args[0].(x86.Reg)
+			_, width := x86Reg(dst, in.Mode)
+			return lowBytes(width / factor), write
+		}
+	}
+	scalar := ScalarMoveBits(op)
 	if scalar == 0 {
 		scalar = ScalarFloatBits(base)
 	}
 	if scalar == 0 {
 		return read, write
 	}
+	return scalarMasks(in, base, i, first, scalar, vectorPrefix)
+}
+
+func wideningFactor(op string) int {
+	switch op {
+	case "PMOVZXBW", "PMOVZXWD", "PMOVZXDQ", "PMOVSXBW", "PMOVSXWD", "PMOVSXDQ",
+		"CVTDQ2PD", "CVTUDQ2PD", "CVTPS2PD", "CVTPH2PS":
+		return 2
+	case "PMOVZXBD", "PMOVZXWQ", "PMOVSXBD", "PMOVSXWQ":
+		return 4
+	case "PMOVZXBQ", "PMOVSXBQ":
+		return 8
+	}
+	return 0
+}
+
+func scalarMasks(in x86.Inst, base string, i, first, scalar int, vectorPrefix bool) (ByteMask, ByteMask) {
+	read, write := lowBytes(128), AllBytes
 	input := scalar
 	switch base {
 	case "CVTSD2SS":
@@ -177,7 +228,8 @@ func x86Masks(in x86.Inst, op string, reg x86.Reg, bits, i int, vectorPrefix boo
 	}
 	if !vectorPrefix {
 		_, load := in.Args[1].(x86.Mem)
-		if op != "MOVD" && op != "MOVQ" && !(load && (op == "MOVSS" || op == "MOVSD_XMM")) {
+		write = lowBytes(128)
+		if base != "MOVD" && base != "MOVQ" && !(load && (base == "MOVSS" || base == "MOVSD_XMM")) {
 			write = lowBytes(scalar)
 		}
 		return lowBytes(input), write
@@ -188,10 +240,6 @@ func x86Masks(in x86.Inst, op string, reg x86.Reg, bits, i int, vectorPrefix boo
 			read = lowBytes(input)
 		}
 		return read, write
-	}
-	first := 1
-	if mask, ok := in.Args[1].(x86.Reg); ok && mask >= x86.K1 && mask <= x86.K7 {
-		first++
 	}
 	dst, _ := in.Args[0].(x86.Reg)
 	if i != first || in.Args[first+1] == nil || dst < x86.X0 || dst > x86.Z31 {
@@ -239,6 +287,10 @@ var laneBits = map[string]int{
 	"PEXTRD": 32, "VPEXTRD": 32, "EXTRACTPS": 32, "VEXTRACTPS": 32, "PINSRD": 32, "VPINSRD": 32,
 	"PEXTRQ": 64, "VPEXTRQ": 64, "PINSRQ": 64, "VPINSRQ": 64,
 	"VEXTRACTF128": 128, "VEXTRACTI128": 128, "VINSERTF128": 128, "VINSERTI128": 128,
+	"VEXTRACTF32X4": 128, "VEXTRACTI32X4": 128, "VINSERTF32X4": 128, "VINSERTI32X4": 128,
+	"VEXTRACTF64X2": 128, "VEXTRACTI64X2": 128, "VINSERTF64X2": 128, "VINSERTI64X2": 128,
+	"VEXTRACTF32X8": 256, "VEXTRACTI32X8": 256, "VINSERTF32X8": 256, "VINSERTI32X8": 256,
+	"VEXTRACTF64X4": 256, "VEXTRACTI64X4": 256, "VINSERTF64X4": 256, "VINSERTI64X4": 256,
 }
 
 // ReadRegisters keeps operand order when several inputs supply equally
