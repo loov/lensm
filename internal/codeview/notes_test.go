@@ -96,8 +96,8 @@ func TestPlaceNotes(t *testing.T) {
 	code := &disasm.Code{Source: []disasm.Source{{
 		File: "a.go",
 		Blocks: []disasm.SourceBlock{{
-			LineRange: disasm.LineRange{From: 1, To: 2},
-			Lines:     []string{"    f(a, x)"},
+			LineRange: disasm.LineRange{From: 1, To: 3},
+			Lines:     []string{"    f(a, x)", "return"},
 			Notes:     [][]disasm.Note{{short, long}},
 		}},
 	}}}
@@ -106,14 +106,14 @@ func TestPlaceNotes(t *testing.T) {
 	c := ui.columns(gtx)
 	ui.placeNotes(gtx, c)
 	ui.scrollAnchors()
-	if ui.sourceRowsCount != sourceRowCount(code, ui.noteRows()) {
+	if ui.placed.count != len(sourceTextRows(code, ui.noteRows())) {
 		t.Fatal("wrong wrapped row count")
 	}
 	ui.placeNotes(gtx, codeColumns{lineHeight: c.lineHeight})
 	if ui.anchors != nil {
 		t.Fatal("kept stale anchors")
 	}
-	if len(ui.notePlaces) != 0 {
+	if len(ui.placed.places) != 0 {
 		t.Fatal("laid out hidden diagnostics")
 	}
 	ui.placeNotes(gtx, c)
@@ -121,14 +121,14 @@ func TestPlaceNotes(t *testing.T) {
 	// Column 7 is x: the tab counts once but is drawn as four spaces.
 	prefix := ui.hl.source[0][0][0][0].Text + "    f(a, "
 	notes := code.Source[0].Blocks[0].Notes[0]
-	place := ui.notePlaces[&notes[0]]
+	place := ui.placed.places[&notes[0]]
 	if want := glyphWidth(gtx, th, sourceLine{Text: prefix, TextHeight: 12}); place.x != want {
 		t.Errorf("note starts at %d, want %d", place.x, want)
 	}
 	if len(place.rows) != 1 {
 		t.Errorf("short note wraps to %q", place.rows)
 	}
-	wrapped := ui.notePlaces[&notes[1]]
+	wrapped := ui.placed.places[&notes[1]]
 	room := int(c.source.Width()) - wrapped.x - noteGap(c)
 	if len(wrapped.rows) < 2 {
 		t.Fatalf("long note did not wrap: %q", wrapped.rows)
@@ -138,7 +138,30 @@ func TestPlaceNotes(t *testing.T) {
 			t.Errorf("row %q is %d wide, more than %d", row, w, room)
 		}
 	}
-	if n := sourceRowCount(code, ui.noteRows()); n != 2+1+len(wrapped.rows) {
-		t.Errorf("%d rows, want the header, the line and %d note rows", n, 1+len(wrapped.rows))
+	if n := sourceRowCount(code, ui.noteRows()); n != 3+1+len(wrapped.rows) {
+		t.Errorf("%d rows, want the header, two lines and %d note rows", n, 1+len(wrapped.rows))
+	}
+
+	c.source = bounds{0, 350}
+	ui.placeNotes(gtx, c)
+	before := ui.placed.count
+	ui.Selection.Begin(ViewSource, before-1, false)
+	if got := ui.SelectedText(); got != "return\n" {
+		t.Fatal(got)
+	}
+	ui.scrollAnchors()
+	gtx.Metric.PxPerSp = 2
+	ui.placeNotes(gtx, c)
+	if ui.anchors != nil || ui.placed.count <= before || ui.SelectedText() != "return\n" {
+		t.Fatal(ui.placed.count, before, ui.SelectedText())
+	}
+	if n := testing.AllocsPerRun(100, func() { sourceRowAtY(code, ui.noteRows(), 0, 16, 5) }); n != 0 {
+		t.Fatal(n)
+	}
+	for _, width := range []float32{13, 12, 0} {
+		ui.placeNotes(gtx, codeColumns{lineHeight: 16, source: bounds{0, width}})
+		if ui.placed.count != 3 || len(ui.placed.places) != 0 || ui.SelectedText() != "return\n" {
+			t.Fatal(width, ui.placed.count, ui.SelectedText())
+		}
 	}
 }

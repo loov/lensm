@@ -82,12 +82,14 @@ type sourceRow struct {
 	noteText  string
 	noteX     int
 	noteFirst bool
+	notePart  int
 }
 
 // noteLayout picks the notes that get rows. places holds where each
 // note starts and how it wraps, measured by Layout; a note without one
 // gets a single row.
 type noteLayout struct {
+	count  int
 	kinds  disasm.NoteKind
 	places map[*disasm.Note]notePlace
 }
@@ -164,14 +166,14 @@ func sourceRows(code *disasm.Code, notes noteLayout) iter.Seq[sourceRow] {
 			return
 		}
 		for i, src := range code.Source {
-			if i > 0 && !yield(sourceRow{kind: sourceRowGap}) {
+			if i > 0 && !yield(sourceRow{kind: sourceRowGap, file: i}) {
 				return
 			}
 			if !yield(sourceRow{kind: sourceRowHeader, file: i, text: "// " + src.File}) {
 				return
 			}
 			for k, block := range src.Blocks {
-				if k > 0 && !yield(sourceRow{kind: sourceRowGap}) {
+				if k > 0 && !yield(sourceRow{kind: sourceRowGap, file: i, block: k}) {
 					return
 				}
 				for off, line := range block.Lines {
@@ -195,7 +197,7 @@ func sourceRows(code *disasm.Code, notes noteLayout) iter.Seq[sourceRow] {
 							row := sourceRow{
 								kind: sourceRowNote, file: i, block: k, off: off,
 								text: indent + "// " + text,
-								note: note, noteText: text, noteX: place.x, noteFirst: part == 0,
+								note: note, noteText: text, noteX: place.x, noteFirst: part == 0, notePart: part,
 							}
 							if !yield(row) {
 								return
@@ -216,9 +218,11 @@ func sourceTextRows(code *disasm.Code, notes noteLayout) []string {
 	return rows
 }
 
-// sourceRowCount runs on every pointer event; it walks the structure
-// without building any strings.
+// Layout caches the count for scroll and pointer events.
 func sourceRowCount(code *disasm.Code, notes noteLayout) int {
+	if notes.count != 0 {
+		return notes.count
+	}
 	count := 0
 	for range sourceRows(code, notes) {
 		count++
@@ -290,4 +294,41 @@ func (s TextSelection) Text(code *disasm.Code, notes noteLayout) string {
 		return ""
 	}
 	return strings.Join(lines, "\n") + "\n"
+}
+
+// Reflow moves display rows without changing the source lines they
+// represent. Match both ends independently so reverse selections survive.
+func (s *TextSelection) reflow(code *disasm.Code, old, next noteLayout) {
+	if !s.Active || s.View != ViewSource {
+		return
+	}
+	rowAt := func(index int) (sourceRow, bool) {
+		for row := range sourceRows(code, old) {
+			if index == 0 {
+				return row, true
+			}
+			index--
+		}
+		return sourceRow{}, false
+	}
+	move := func(index int) int {
+		target, ok := rowAt(index)
+		if !ok {
+			return -1
+		}
+		i := 0
+		for row := range sourceRows(code, next) {
+			if row.kind == target.kind && row.file == target.file && row.block == target.block && row.off == target.off && row.note == target.note {
+				if row.notePart == target.notePart && row.noteText == target.noteText {
+					return i
+				}
+			}
+			i++
+		}
+		return -1
+	}
+	s.Anchor, s.Head = move(s.Anchor), move(s.Head)
+	if s.Anchor < 0 || s.Head < 0 {
+		s.Clear()
+	}
 }

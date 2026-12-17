@@ -62,16 +62,17 @@ type UI struct {
 	reveal *comments.Coord
 
 	// Notes are the kinds of compiler notes shown below source lines.
-	Notes disasm.NoteKind
-	// notePlaces caches where the shown notes go for noteKey.
-	notePlaces      map[*disasm.Note]notePlace
-	noteKey         notePlaceKey
-	anchors         []scrollAnchor
-	sourceRowsCount int
+	Notes   disasm.NoteKind
+	noteKey notePlaceKey
+	placed  noteLayout
+	anchors []scrollAnchor
 }
 
 func (ui *UI) noteRows() noteLayout {
-	return noteLayout{kinds: ui.Notes, places: ui.notePlaces}
+	if ui.noteKey.code == ui.Code && ui.placed.places != nil {
+		return ui.placed
+	}
+	return noteLayout{kinds: ui.Notes}
 }
 
 // SelectedText is the selected rows as text.

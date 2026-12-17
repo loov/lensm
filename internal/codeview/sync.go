@@ -28,7 +28,6 @@ func (ui *UI) scrollAnchors() []scrollAnchor {
 		}
 		row++
 	}
-	ui.sourceRowsCount = row
 	anchors := []scrollAnchor{}
 	for i, ix := range ui.Code.Insts {
 		pos := sourcePos{ix.File, ix.Line}
@@ -92,7 +91,7 @@ func (ui Style) syncScroll(gtx layout.Context, c codeColumns, fromAsm bool) {
 		y := followRow(anchors, anchorAsm, anchorSrc, (focus-ui.asm.Offset)/lh, sigma)
 		ui.src.Anim.Stop()
 		ui.src.Offset = focus - y*lh
-		ui.src.Clamp(gtx, -overflow, float32(ui.sourceRowsCount)*lh+overflow)
+		ui.src.Clamp(gtx, -overflow, float32(sourceRowCount(ui.Code, ui.noteRows()))*lh+overflow)
 	} else {
 		y := followRow(anchors, anchorSrc, anchorAsm, (focus-ui.src.Offset)/lh, sigma)
 		ui.asm.Anim.Stop()
