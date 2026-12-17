@@ -61,7 +61,8 @@ func (f *Function) OptimizationHint(cpu string, row int) Hint {
 			}
 			i := span.From + v.Writer
 			h := f.hints[i]
-			check := fmt.Sprintf("%s carries a chain estimated at %.3g cycles per iteration on %s.", v.Register, t.Recurrence, t.CPU)
+			name := v.Register.NameForBytes(v.Dependency(span.From).Mask)
+			check := fmt.Sprintf("%s carries a chain estimated at %.3g cycles per iteration on %s.", name, t.Recurrence, t.CPU)
 			if v.Role == LoopAccumulator {
 				check += " Try independent accumulators where reordering is valid."
 			}
@@ -74,6 +75,18 @@ func (f *Function) OptimizationHint(cpu string, row int) Hint {
 		}
 	}
 	return f.hints[row]
+}
+
+// A product added to itself still needs the original multiplication.
+// The same restriction applies when splitting a sum into accumulators.
+func singleInput(ops []disasm.Operand, reg disasm.Register, mask disasm.ByteMask) bool {
+	count := 0
+	for _, op := range ops {
+		if op.Register == reg && op.Read && (op.ReadMask == 0 || op.ReadMask&mask != 0) {
+			count++
+		}
+	}
+	return count == 1
 }
 
 func multiplyAddPair(mul, add disasm.Inst, in Dependency) bool {
@@ -91,7 +104,7 @@ func multiplyAddPair(mul, add disasm.Inst, in Dependency) bool {
 		width = 32
 	}
 	product := disasm.ByteMask(1)<<(width/8) - 1
-	if product == 0 || in.Mask&product != product {
+	if product == 0 || in.Mask&product != product || !singleInput(b, in.Register, product) {
 		return false
 	}
 	switch mul.Mnemonic {

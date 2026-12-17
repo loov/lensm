@@ -19,6 +19,8 @@ func TestOptimizationHints(t *testing.T) {
 		{[]string{"MOV", "MOV"}, []string{"48890424", "488b0c24"}, "Stack round trip"},
 		{[]string{"MOV", "MOV", "MOV"}, []string{"48890424", "488910", "488b0c24"}, ""},
 		{[]string{"MULSD", "ADDSD"}, []string{"f20f59c1", "f20f58d0"}, "Multiply then add"},
+		{[]string{"MULSD", "ADDSD"}, []string{"f20f59c1", "f20f58c0"}, ""},
+		{[]string{"VMULSD", "VADDSD"}, []string{"c5f359c2", "c5fb58c0"}, ""},
 		{[]string{"MULSD", "MOV", "ADDSD"}, []string{"f20f59c1", "f30f10c3", "f20f58d0"}, ""},
 		{[]string{"VMULPS", "VADDPS"}, []string{"c5f059c2", "c5fc58dc"}, ""},
 		{[]string{"MULSD", "ADDSS"}, []string{"f20f59c1", "f30f58d0"}, ""},
@@ -71,6 +73,26 @@ func TestTiedLoopHints(t *testing.T) {
 		h := f.OptimizationHint("", i)
 		if h.Title != "Loop dependency" || !strings.Contains(h.Check, reg) || strings.Count(h.Check, "independent accumulators") != 1 {
 			t.Errorf("row %d: %+v", i, h)
+		}
+	}
+}
+
+func TestLoopHintInputs(t *testing.T) {
+	for _, tc := range []struct {
+		cpu, op, code, name string
+		accumulator         bool
+	}{
+		{"SKL", "ADD", "480300", "RAX", false},
+		{"SKL", "ADDSD", "f20f58c0", "X0", false},
+		{"ICL", "ADD", "00e0", "AL", true},
+	} {
+		rows := decodedRows(t, "amd64", tc.code, "ebfa")
+		rows[0].Mnemonic = tc.op
+		rows[1].Mnemonic, rows[1].RefOffset = "JMP", -1
+		f := New(&disasm.Code{Arch: "amd64", Insts: rows})
+		h := f.OptimizationHint(tc.cpu, 0)
+		if !strings.HasPrefix(h.Check, tc.name+" carries") || strings.Contains(h.Check, "independent accumulators") != tc.accumulator {
+			t.Errorf("%s: %+v", tc.code, h)
 		}
 	}
 }

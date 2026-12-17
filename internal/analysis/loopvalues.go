@@ -61,14 +61,20 @@ func (v LoopValue) role(body []disasm.Inst) LoopRole {
 	}
 	step := ix.Mnemonic == "INC" || ix.Mnemonic == "DEC" ||
 		(ix.Operation() == disasm.OpAdd || ix.Operation() == disasm.OpSubtract) && a[len(a)-1].Kind == disasm.OperandImmediate
-	if step {
-		for _, r := range v.Reads {
-			addr := body[r.Row].Effects.Address
-			if addr != nil && (addr.Index == v.Register || addr.Base == v.Register) {
+	for _, r := range v.Reads {
+		addr := body[r.Row].Effects.Address
+		if addr != nil && (addr.Index == v.Register || addr.Base == v.Register) {
+			if step {
 				return LoopIndex
 			}
+			return ""
 		}
+	}
+	if step {
 		return LoopCounter
+	}
+	if !singleInput(a, v.Register, v.Dependency(0).Mask) {
+		return ""
 	}
 	switch ix.Mnemonic {
 	case "FMADD", "MADD":
@@ -76,11 +82,7 @@ func (v LoopValue) role(body []disasm.Inst) LoopRole {
 			return LoopAccumulator
 		}
 	case "FMLA", "MLA", "ADD", "ADDS", "FADD", "ADDSS", "ADDSD", "ADDPS", "ADDPD", "VADDSS", "VADDSD", "VADDPS", "VADDPD":
-		for _, operand := range a {
-			if operand.Register == v.Register && operand.Read {
-				return LoopAccumulator
-			}
-		}
+		return LoopAccumulator
 	}
 	return ""
 }
