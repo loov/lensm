@@ -137,6 +137,10 @@ func DefaultAppSettings() AppSettings {
 // LoadAppSettings reads the settings at path, or returns the defaults
 // when there is no file yet.
 func LoadAppSettings(path string) (AppSettings, error) {
+	return readAppSettings(path, false)
+}
+
+func readAppSettings(path string, backup bool) (AppSettings, error) {
 	settings := DefaultAppSettings()
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -146,14 +150,15 @@ func LoadAppSettings(path string) (AppSettings, error) {
 		return settings, err
 	}
 	if err := json.Unmarshal(data, &settings); err != nil {
-		// Move the unreadable file aside: callers proceed with defaults,
-		// and the next save would otherwise silently replace every
-		// preference the user had.
-		backup := path + ".corrupt"
-		if renameErr := os.Rename(path, backup); renameErr == nil {
-			return DefaultAppSettings(), fmt.Errorf("decode %s (moved to %s): %w", path, backup, err)
+		if !backup {
+			return DefaultAppSettings(), fmt.Errorf("decode %s: %w", path, err)
 		}
-		return DefaultAppSettings(), fmt.Errorf("decode %s: %w", path, err)
+		// Back up the exact file about to be replaced under the write
+		// lock. Link fails if a previous backup already exists.
+		if linkErr := os.Link(path, path+".corrupt"); linkErr != nil {
+			return DefaultAppSettings(), fmt.Errorf("decode %s: %v, backup failed: %w", path, err, linkErr)
+		}
+		return DefaultAppSettings(), nil
 	}
 	return settings.normalized(), nil
 }
@@ -229,7 +234,12 @@ func (settings AppSettings) normalized() AppSettings {
 // SaveAppSettings writes settings to path.
 func SaveAppSettings(path string, settings AppSettings) error {
 	settings = settings.normalized()
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	lock, err := atomicfile.Lock(path)
+	if err != nil {
+		return err
+	}
+	defer lock.Close()
+	if _, err := readAppSettings(path, true); err != nil {
 		return err
 	}
 	data, err := json.MarshalIndent(settings, "", "  ")
