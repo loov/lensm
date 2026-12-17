@@ -265,7 +265,7 @@ func TestARMReferences(t *testing.T) {
 		{"PRFM", 0xd8, false}, {"B", 0x14, true}, {"CBZ", 0xb4, true}, {"BL", 0x94, true},
 	} {
 		e := disasm.DecodeEffects("arm64", []byte{0x40, 0, 0, tc.word})
-		if jumpReference("arm64", tc.op, e) != tc.jump {
+		if jumpReference("arm64", tc.op) != tc.jump || (e != nil && e.Flow != "") != tc.jump {
 			t.Errorf("%s: %+v", tc.op, e)
 		}
 	}

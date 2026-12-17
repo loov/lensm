@@ -5,7 +5,23 @@ import (
 
 	"github.com/loov/disasm/objfile"
 	arm "golang.org/x/arch/arm64/arm64asm"
+	x86 "golang.org/x/arch/x86/x86asm"
 )
+
+func TestIndexTransfers(t *testing.T) {
+	var stack armStackRegs
+	for _, op := range []arm.Op{arm.BL, arm.BLR, arm.B, arm.CBZ, arm.CBNZ, arm.TBZ, arm.TBNZ, arm.ADR, arm.LDR} {
+		if stack.keep(arm.Inst{Op: op}) != (op != arm.ADR && op != arm.LDR) {
+			t.Errorf("unexpected transfer classification for %s", op)
+		}
+	}
+	for _, op := range []x86.Op{x86.CALL, x86.JMP, x86.JE, x86.JNE, x86.LEA} {
+		var aliases bool
+		if x86IndexRow(x86.Inst{Op: op}, &aliases) != (op != x86.LEA) {
+			t.Errorf("unexpected transfer classification for %s", op)
+		}
+	}
+}
 
 func TestIndexStackAliases(t *testing.T) {
 	var regs armStackRegs

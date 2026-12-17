@@ -84,7 +84,7 @@ func (file *File) scan(fn *Func, decoder *disasm.IndexDecoder) (calls []disasm.F
 		}
 		target := disasm.FuncRef{Name: call}
 		if stack != nil {
-			if !in.Call && in.Op != "JMP" && in.Op != "B" && in.Op != "JAL" && in.Op != "J" {
+			if !in.Call && !disasm.IsTransfer(file.bin.Arch, in.Op) {
 				continue
 			}
 			target.Entry = in.Ref

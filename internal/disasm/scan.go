@@ -11,6 +11,22 @@ import (
 	x86 "golang.org/x/arch/x86/x86asm"
 )
 
+// IsTransfer distinguishes direct calls and jumps from data references
+// to the same address. Keep the index and the full listing in agreement.
+func IsTransfer(arch, op string) bool {
+	switch arch {
+	case "amd64", "386":
+		return op == "CALL" || strings.HasPrefix(op, "J") || strings.HasPrefix(op, "LOOP")
+	case "arm64":
+		switch op {
+		case "BL", "BLR", "B", "BR", "CBZ", "CBNZ", "TBZ", "TBNZ":
+			return true
+		}
+		return false
+	}
+	return op == "JMP" || op == "B" || op == "JAL" || op == "J"
+}
+
 // IndexDecoder reuses a listing across functions. The caller index needs
 // only Go syntax for calls, jumps and possible stack accesses.
 // Other architectures use the same decoder as the code view.
@@ -92,9 +108,10 @@ type armStackRegs uint32
 func (regs armStackRegs) has(r arm.Reg) bool { return regs&(1<<(r&31)) != 0 }
 
 func (regs *armStackRegs) keep(in arm.Inst) bool {
-	switch in.Op {
-	case arm.BL, arm.B:
+	if IsTransfer("arm64", in.Op.String()) {
 		return true
+	}
+	switch in.Op {
 	case arm.ADD, arm.SUB, arm.MOV:
 		if src, ok := in.Args[1].(arm.RegSP); ok && src&31 == 31 {
 			switch dst := in.Args[0].(type) {
@@ -126,7 +143,7 @@ func (regs *armStackRegs) keep(in arm.Inst) bool {
 }
 
 func x86IndexRow(in x86.Inst, aliases *bool) bool {
-	if in.Op == x86.CALL || in.Op == x86.JMP {
+	if IsTransfer("amd64", in.Op.String()) {
 		return true
 	}
 	for _, a := range in.Args {

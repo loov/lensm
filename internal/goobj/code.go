@@ -57,7 +57,7 @@ func disassemble(bin *objfile.Binary, sym *Func, opts disasm.Options) (*disasm.C
 		call := callName(bin, sym, in)
 		effects := decodeEffects(sym, raw, in)
 		var refPC uint64
-		if call == "" && inFunc(sym, in.Ref) && jumpReference(bin.Arch, in.Op, effects) {
+		if call == "" && inFunc(sym, in.Ref) && jumpReference(bin.Arch, in.Op) {
 			refPC = in.Ref
 		}
 		marks := instMarks(stack[i], in, call, effects)
@@ -204,11 +204,10 @@ func setJumpOffsets(code *disasm.Code, pcToIndex map[uint64]int) {
 
 }
 
-// ARM64 uses the same reference field for literal pools and control
-// flow. Only draw arrows for instructions the decoder marks as transfers.
-func jumpReference(arch, op string, effects *disasm.Effects) bool {
-	if arch == "arm64" {
-		return effects != nil && effects.Flow != ""
+func jumpReference(arch, op string) bool {
+	switch arch {
+	case "arm64", "amd64", "386":
+		return disasm.IsTransfer(arch, op)
 	}
 	return op != "ADR" && op != "ADRP"
 }

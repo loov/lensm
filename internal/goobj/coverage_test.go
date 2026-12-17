@@ -153,7 +153,9 @@ func TestInstructionCoverage(t *testing.T) {
 					if !entries[ref.Entry] {
 						continue
 					} // References can also name data.
-					if e := ix.Effects; e != nil && (e.Flow == disasm.FlowCall || e.Flow == disasm.FlowJump) && ref != disasm.Ref(fn) && !slices.Contains(index.Callers[ref], disasm.Ref(fn)) {
+					if e := ix.Effects; e != nil &&
+						(e.Flow == disasm.FlowCall || e.Flow == disasm.FlowJump || e.Flow == disasm.FlowBranch) &&
+						ref != disasm.Ref(fn) && !slices.Contains(index.Callers[ref], disasm.Ref(fn)) {
 						t.Fatalf("%s: missing caller for %s", fn.Name(), ix.Text)
 					}
 					targets++
