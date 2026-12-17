@@ -84,3 +84,53 @@ func TestLoadAfterTruncate(t *testing.T) {
 	}
 	t.Fatal("main.sumInts not found")
 }
+
+func TestLocalAssemblyNamesakes(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds a test binary")
+	}
+	dir := filepath.Join(t.TempDir(), "src")
+	write := func(name, text string) {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("go.mod", "module example.com\n")
+	write("main.go", `package main
+import ("example.com/a"; "example.com/b")
+func main() { a.F(); b.F() }
+`)
+	for _, pkg := range []string{"a", "b"} {
+		write(pkg+"/f.go", "package "+pkg+"\nfunc F()\n")
+		write(pkg+"/f.s", "TEXT helper<>(SB),4,$0\n RET\nTEXT ·F(SB),4,$0\n JMP helper<>(SB)\n")
+	}
+	cmd := exec.Command("go", "build", "-o", "bin", ".")
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GOOS=linux", "GOARCH=amd64", "CGO_ENABLED=0", "GOWORK=off")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("go build: %v\n%s", err, out)
+	}
+	file, err := Load(filepath.Join(dir, "bin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	for _, pkg := range []string{"a", "b"} {
+		fn := disasm.FindFunc(file, "example.com/"+pkg+".F.abi0")
+		if fn == nil {
+			t.Fatalf("missing %s.F", pkg)
+		}
+		code, err := fn.Load(disasm.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := pkg + ".helper"
+		if target := code.Insts[0].CallTarget(); target.Name != want || disasm.ResolveExact(file, target) == nil {
+			t.Errorf("%s.F calls %v, want %s", pkg, target, want)
+		}
+	}
+}

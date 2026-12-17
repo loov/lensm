@@ -35,9 +35,8 @@ type File struct {
 	files source.Files
 	notes map[notePos][]disasm.Note
 
-	// qualified maps the names of functions the symbol table records
-	// without a package to the name with one.
-	qualified map[string]string
+	// Assembly helpers in different packages can share a bare name.
+	qualified map[disasm.FuncRef]string
 
 	wasm *wasmInfo
 }
@@ -189,7 +188,7 @@ func newFile(bin *objfile.Binary, wasm *wasmInfo) *File {
 	file.qualified = qualifyAsm(bin)
 	sorted := make([]keyed, len(bin.Funcs))
 	for i := range bin.Funcs {
-		fn := &Func{file: file, fn: &bin.Funcs[i], name: file.qualify(bin.Funcs[i].Name)}
+		fn := &Func{file: file, fn: &bin.Funcs[i], name: file.qualify(bin.Funcs[i].Name, bin.Funcs[i].Addr)}
 		sorted[i] = keyed{sortingName(fn.Name()), fn}
 	}
 	slices.SortStableFunc(sorted, func(a, b keyed) int { return strings.Compare(a.key, b.key) })
@@ -206,11 +205,11 @@ func newFile(bin *objfile.Binary, wasm *wasmInfo) *File {
 // names without one: cmpbody. The package is the directory of the
 // source below src, as in GOROOT/src/internal/bytealg. Code outside a
 // src directory keeps the bare name, since its import path is unknown.
-func qualifyAsm(bin *objfile.Binary) map[string]string {
+func qualifyAsm(bin *objfile.Binary) map[disasm.FuncRef]string {
 	if bin.Func("runtime.main") == nil {
 		return nil
 	}
-	qualified := map[string]string{}
+	qualified := map[disasm.FuncRef]string{}
 	for i := range bin.Funcs {
 		fn := &bin.Funcs[i]
 		name := fn.Name
@@ -225,14 +224,14 @@ func qualifyAsm(bin *objfile.Binary) map[string]string {
 		if !strings.HasSuffix(src, ".s") || at < 0 {
 			continue
 		}
-		qualified[fn.Name] = path.Dir(src[at+len("/src/"):]) + "." + fn.Name
+		qualified[disasm.FuncRef{Name: fn.Name, Entry: fn.Addr}] = path.Dir(src[at+len("/src/"):]) + "." + fn.Name
 	}
 	return qualified
 }
 
 // qualify is name with the package qualifyAsm found for it.
-func (file *File) qualify(name string) string {
-	if q, ok := file.qualified[name]; ok {
+func (file *File) qualify(name string, entry uint64) string {
+	if q, ok := file.qualified[disasm.FuncRef{Name: name, Entry: entry}]; ok {
 		return q
 	}
 	return name
