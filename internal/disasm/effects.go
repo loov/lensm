@@ -69,6 +69,7 @@ type Effects struct {
 type X86Encoding struct {
 	Opcode       uint32
 	Locked       bool
+	Zeroing      bool
 	PCRelative   bool
 	ShortAddress bool
 	SameRegister bool
@@ -217,6 +218,7 @@ func x86Effects(in x86.Inst) *Effects {
 	e := new(Effects)
 	op := in.Op.String()
 	e.X86.Opcode = in.Opcode
+	e.X86.Zeroing = in.Zeroing
 	prefixes := 0
 	vectorPrefix, evex := false, false
 	for _, p := range in.Prefix {
@@ -586,7 +588,7 @@ func x86Effects(in x86.Inst) *Effects {
 func immediateBits(in x86.Inst) int {
 	op := byte(in.Opcode >> 24)
 	switch {
-	case op <= 0x3f && op&7 == 4, op >= 0xb0 && op <= 0xb7:
+	case in.Opcode>>16 == 0x0fba, op <= 0x3f && op&7 == 4, op >= 0xb0 && op <= 0xb7:
 		return 8
 	case op >= 0xb8 && op <= 0xbf:
 		return in.DataSize

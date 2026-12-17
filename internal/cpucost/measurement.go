@@ -114,6 +114,14 @@ func Measure(cpu, arch string, ix disasm.Inst) (Perf, bool) {
 	canonical := ix.Mnemonic
 	enc := ix.Effects.X86
 	addr.same = enc.SameRegister
+	addr.zeroing = enc.Zeroing
+	// The group opcodes use ModR/M even when the operand is AL or RAX.
+	switch enc.Opcode >> 24 {
+	case 0x80, 0x81, 0x82, 0x83, 0xf6, 0xf7:
+		if len(operands) == 2 && operands[1].kind == 'I' {
+			operands[0].generic = true
+		}
+	}
 	if a := ix.Effects.Address; a != nil {
 		addr.base, addr.index = a.Base != disasm.NoRegister, a.Index != disasm.NoRegister
 	}

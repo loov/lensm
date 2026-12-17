@@ -13,6 +13,11 @@ func TestMeasure(t *testing.T) {
 		{"\xf0\x48\x01\x03", "ADD", "ADD_LOCK (M64, R64)"},
 		{"\x48\x83\xc0\x01", "ADD", "ADD (R64, I8)"},
 		{"\x48\x05\x01\x00\x00\x00", "ADD", "ADD (RAX, I32)"},
+		{"\x48\x81\xc0\x01\x00\x00\x00", "ADD", "ADD (R64, I32)"},
+		{"\x48\x81\xc0\x00\x00\x00\x00", "ADD", "ADD (R64, I32)"},
+		{"\x48\xd1\xe0", "SHL", "SHL (R64, 1)"},
+		{"\x48\xc1\xe0\x01", "SHL", "SHL (R64, I8)"},
+		{"\x48\x0f\xba\xe0\x03", "BT", "BT (R64, I8)"},
 		{"\x00\xd8", "ADD", "ADD_00 (R8l, R8l)"},
 		{"\x02\xe3", "ADD", "ADD_02 (R8h, R8l)"},
 		{"\x48\x8d\x03", "LEA", "LEA_B (R64)"},
@@ -29,6 +34,22 @@ func TestMeasure(t *testing.T) {
 		ix := disasm.Inst{Mnemonic: tc.op, Effects: disasm.DecodeEffects("amd64", []byte(tc.bytes))}
 		if p, ok := Measure("", "amd64", ix); !ok || p.Form != tc.form {
 			t.Errorf("%x matched %q, want %q", tc.bytes, p.Form, tc.form)
+		}
+	}
+}
+
+func TestZeroing(t *testing.T) {
+	for _, tc := range []struct {
+		mask byte
+		want int
+	}{
+		{0x49, 5},
+		{0xc9, 4},
+	} {
+		e := disasm.DecodeEffects("amd64", []byte{0x62, 0xf1, 0x74, tc.mask, 0x58, 0xc2})
+		p, ok := Measure("SKX", "amd64", disasm.Inst{Mnemonic: "VADDPS", Effects: e})
+		if !ok || p.Latency != tc.want {
+			t.Errorf("%x matched %q at %d cycles, want %d", tc.mask, p.Form, p.Latency, tc.want)
 		}
 	}
 }

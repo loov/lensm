@@ -31,6 +31,7 @@ func leaForm(enc disasm.X86Encoding, addr *disasm.Address) string {
 
 type addressing struct {
 	base, index, same bool
+	zeroing           bool
 	reg               string
 }
 
@@ -74,6 +75,9 @@ func matchPerf(cpu, arch, canonical, mnemonic string, operands []operandClass, w
 		for _, v := range ref.Variants {
 			// A CPU missing the best form must not borrow a weaker match.
 			name, _, _ := strings.Cut(v.Form, " ")
+			if strings.HasSuffix(name, "_Z") != addr.zeroing {
+				continue
+			}
 			if form != "" && strings.HasPrefix(name, canonical+"_") && name != form {
 				continue
 			}
@@ -111,10 +115,11 @@ func matchPerf(cpu, arch, canonical, mnemonic string, operands []operandClass, w
 
 // operandClass is a coarse classification of one operand for form matching.
 type operandClass struct {
-	kind  byte   // 'I' imm, 'R' gp reg, 'V' vector reg, 'M' memory, 'K' mask, 'S' segment, 'L' label, 'O' other
-	width int    // register width in bits; 0 = unknown/any
-	name  string // canonical register name (lowercase), for AL/CL/RAX-style tokens
-	value int64  // immediate value; -1 = unknown
+	kind    byte   // 'I' imm, 'R' gp reg, 'V' vector reg, 'M' memory, 'K' mask, 'S' segment, 'L' label, 'O' other
+	width   int    // register width in bits; 0 = unknown/any
+	name    string // canonical register name (lowercase), for AL/CL/RAX-style tokens
+	value   int64  // immediate value; -1 = unknown
+	generic bool   // register encoded by ModR/M, not the opcode
 }
 
 // scoreForm scores how well a form like "ADD (M64, R32)" fits the classified
@@ -147,7 +152,8 @@ func scoreOperand(op operandClass, token string, widthHint int) int {
 	const mismatch = -4
 	switch {
 	case token == "0", token == "1":
-		if op.kind == 'I' && op.value == int64(token[0]-'0') {
+		// The table uses 1 for implicit shifts and 0 for byte immediates.
+		if op.kind == 'I' && (op.width == 0 || token == "0" && op.width == 8) && op.value == int64(token[0]-'0') {
 			return 3
 		}
 		return mismatch
@@ -157,7 +163,7 @@ func scoreOperand(op operandClass, token string, widthHint int) int {
 		}
 		return mismatch
 	case token == "AL", token == "AX", token == "EAX", token == "RAX", token == "CL", token == "DX":
-		if op.kind == 'R' && op.name == strings.ToLower(token) {
+		if op.kind == 'R' && !op.generic && op.name == strings.ToLower(token) {
 			return 4
 		}
 		return mismatch
