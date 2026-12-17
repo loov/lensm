@@ -102,6 +102,11 @@ func (ui *FileUI) finishPick(res pickerResult) {
 		}
 	case res.kind == pickBaseline:
 		ui.finishBaseline(res)
+	case (res.kind == pickProfile || res.kind == pickBaseProfile || res.kind == pickCompare) && res.origin != nil && res.origin != ui.File:
+		if res.file != nil {
+			_ = res.file.Close()
+		}
+		return
 	case res.err != nil:
 		ui.LoadError = res.err
 	case !res.ok:
