@@ -2,6 +2,7 @@ package app
 
 import (
 	"image"
+	"path/filepath"
 	"testing"
 
 	"gioui.org/f32"
@@ -163,7 +164,7 @@ func TestFileUIPreviewTab(t *testing.T) {
 // TestFileUIReloadKeepsView checks that reloading the same binary, as
 // watch mode does, keeps each tab's selection and preview state.
 func TestFileUIReloadKeepsView(t *testing.T) {
-	functions := []disasm.Func{navigationTestFunc("main.A"), navigationTestFunc("main.B")}
+	functions := []disasm.Func{navigationTestFunc("main.A"), sameNameFunc(16)}
 	theme := gui.NewTheme(material.NewTheme(), false)
 	ui := &FileUI{
 		Theme:      theme,
@@ -173,14 +174,14 @@ func TestFileUIReloadKeepsView(t *testing.T) {
 	ui.SetFile(navigationTestFile{funcs: functions})
 	ui.openTab(functions[0], false)
 	ui.previewTab(functions[1])
-	ui.activeTab().Code.SelectedAsm = 5
+	ui.activeTab().Code.SelectedAsm = 0
 
 	ui.SetFile(navigationTestFile{funcs: functions})
 	if len(ui.CodeTabs) != 2 {
 		t.Fatalf("%d tabs after reload, want 2", len(ui.CodeTabs))
 	}
 	tab := ui.activeTab()
-	if tab.Name != "main.B" || !tab.Preview || tab.Code.SelectedAsm != 5 {
+	if tab.Name != "f" || !tab.Preview || tab.Code.SelectedAsm != 0 {
 		t.Fatalf("active tab after reload = %s preview=%v selected=%d", tab.Name, tab.Preview, tab.Code.SelectedAsm)
 	}
 }
@@ -339,5 +340,17 @@ func TestHistoryMenu(t *testing.T) {
 	ui.navigateForward()
 	if ui.activeTab().Func != funcs[2] {
 		t.Fatal("history lost the next visit")
+	}
+}
+
+func TestReloadDropsMissingBodySelection(t *testing.T) {
+	ui := NewPreview()
+	defer ui.Close()
+	ui.Config.Path = filepath.Join(t.TempDir(), "a")
+	ui.SetFile(navigationTestFile{[]disasm.Func{sameNameFunc(16), sameNameFunc(32)}})
+	ui.openTab(sameNameFunc(32), false).Code.SelectedAsm = 0
+	ui.SetFile(navigationTestFile{[]disasm.Func{sameNameFunc(16)}})
+	if got := ui.Settings.Sessions[0].Tabs[0]; got.View != "" {
+		t.Errorf("previous body removed, now selected %#v", got)
 	}
 }

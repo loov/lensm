@@ -113,7 +113,7 @@ func TestKeepPendingWasmSelection(t *testing.T) {
 		var old UI
 		old.Reveal(comments.Coord{View: view, PC: 1})
 		ui := UI{Code: code, SelectedAsm: -1}
-		ui.KeepView(&old)
+		ui.KeepView(&old, true)
 		ui.applyReveal(layout.Context{}, 12)
 		if ui.SelectedAsm != 1 || ui.SelectedView != view {
 			t.Fatalf("lost %s selection", view)
@@ -123,6 +123,23 @@ func TestKeepPendingWasmSelection(t *testing.T) {
 		ui.applyReveal(layout.Context{}, 12)
 		if ui.SelectedAsm != -1 {
 			t.Fatal("selected stale index")
+		}
+	}
+}
+
+func TestReloadSelectionFollowsExactPC(t *testing.T) {
+	old := UI{Code: &disasm.Code{Insts: []disasm.Inst{{PC: 12, Text: "RET"}}}, SelectedView: ViewGoAsm, SelectedAsm: 0}
+	for _, want := range []int{1, -1} {
+		var next UI
+		next.KeepView(&old, true)
+		code := &disasm.Code{Insts: []disasm.Inst{{PC: 10, Text: "NOP", Size: 2}, {PC: 12, Text: "RET"}}}
+		if want < 0 {
+			code.Insts = code.Insts[:1]
+			code.Insts[0].Size = 4
+		}
+		next.SetCode(code)
+		if next.SelectedAsm != want {
+			t.Errorf("selected %d, want %d", next.SelectedAsm, want)
 		}
 	}
 }

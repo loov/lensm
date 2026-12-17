@@ -59,7 +59,8 @@ type UI struct {
 	jumpBack []int
 
 	// reveal is the row to scroll to on the next layout.
-	reveal *comments.Coord
+	reveal    *comments.Coord
+	restorePC *uint64
 
 	// Notes are the kinds of compiler notes shown below source lines.
 	Notes   disasm.NoteKind
@@ -228,12 +229,29 @@ func (ui *UI) ResetScroll() {
 
 // KeepView carries the scroll positions and selected row over from
 // prev, the same function before the binary was reloaded.
-func (ui *UI) KeepView(prev *UI) {
+func (ui *UI) KeepView(prev *UI, sameBody bool) {
 	ui.asm.Offset, ui.src.Offset = prev.asm.Offset, prev.src.Offset
-	ui.SelectedAsm, ui.SelectedView = prev.SelectedAsm, prev.SelectedView
+	ui.SelectedAsm, ui.SelectedView = -1, prev.SelectedView
 	ui.SelectedFile, ui.SelectedLine = prev.SelectedFile, prev.SelectedLine
-	if prev.reveal != nil {
+	if prev.reveal != nil && (sameBody || prev.reveal.View == ViewSource) {
 		ui.Reveal(*prev.reveal)
+	} else if sameBody && prev.SelectedView != ViewSource {
+		ui.restorePC = prev.restorePC
+		if i := prev.SelectedAsm; prev.Code != nil && i >= 0 && i < len(prev.Insts) {
+			pc := prev.Insts[i].PC
+			ui.restorePC = &pc
+		}
+	}
+}
+
+// SetCode restores a selection by instruction address without recentering.
+func (ui *UI) SetCode(code *disasm.Code) {
+	ui.Code = code
+	if pc := ui.restorePC; pc != nil {
+		ui.restorePC = nil
+		if i := ui.SelectedView.AssemblyRow(code, *pc); i >= 0 && code.Insts[i].PC == *pc {
+			ui.SelectedAsm = i
+		}
 	}
 }
 

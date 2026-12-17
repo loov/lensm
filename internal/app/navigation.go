@@ -124,7 +124,7 @@ func (n *Navigation) restore(file disasm.File, session Session, reload bool, fal
 				ref = disasm.Ref(prev.Func)
 			}
 			if tab := add(ref, prev.Preview); tab != nil && reload {
-				tab.Code.KeepView(&prev.Code)
+				tab.Code.KeepView(&prev.Code, disasm.Ref(tab.Func) == ref)
 			}
 		}
 	}

@@ -89,7 +89,7 @@ func (ui *FileUI) setTabCode(res codeResult) {
 	}
 	res.tab.loading = false
 	res.tab.LoadError = res.err
-	res.tab.Code.Code = res.code
+	res.tab.Code.SetCode(res.code)
 }
 
 // syncNavigation publishes a completed transition to the window.
