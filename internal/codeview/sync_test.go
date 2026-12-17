@@ -24,6 +24,9 @@ func TestScrollAnchors(t *testing.T) {
 	}}
 	ui := &UI{Code: code}
 	got := ui.scrollAnchors()
+	if n := testing.AllocsPerRun(10, func() { ui.scrollAnchors() }); n != 0 {
+		t.Errorf("cached anchors allocated %v times", n)
+	}
 	want := []scrollAnchor{{0, 2}, {1, 3}, {3, 4}}
 	if len(got) != len(want) {
 		t.Fatalf("anchors = %v, want %v", got, want)

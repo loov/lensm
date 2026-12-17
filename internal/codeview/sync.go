@@ -16,6 +16,9 @@ type scrollAnchor struct{ asm, src int }
 // them makes the source jump back and forth while the assembly scrolls
 // down.
 func (ui *UI) scrollAnchors() []scrollAnchor {
+	if ui.anchors != nil {
+		return ui.anchors
+	}
 	rows := map[sourcePos]int{}
 	row := 0
 	for r := range sourceRows(ui.Code, ui.noteRows()) {
@@ -25,15 +28,12 @@ func (ui *UI) scrollAnchors() []scrollAnchor {
 		}
 		row++
 	}
-	seen := map[sourcePos]bool{}
-	var anchors []scrollAnchor
+	ui.sourceRowsCount = row
+	anchors := []scrollAnchor{}
 	for i, ix := range ui.Code.Insts {
 		pos := sourcePos{ix.File, ix.Line}
-		if seen[pos] {
-			continue
-		}
-		seen[pos] = true
 		s, ok := rows[pos]
+		delete(rows, pos)
 		if !ok {
 			continue
 		}
@@ -42,6 +42,7 @@ func (ui *UI) scrollAnchors() []scrollAnchor {
 		}
 		anchors = append(anchors, scrollAnchor{i, s})
 	}
+	ui.anchors = anchors
 	return anchors
 }
 
@@ -91,7 +92,7 @@ func (ui Style) syncScroll(gtx layout.Context, c codeColumns, fromAsm bool) {
 		y := followRow(anchors, anchorAsm, anchorSrc, (focus-ui.asm.Offset)/lh, sigma)
 		ui.src.Anim.Stop()
 		ui.src.Offset = focus - y*lh
-		ui.src.Clamp(gtx, -overflow, float32(sourceRowCount(ui.Code, ui.noteRows()))*lh+overflow)
+		ui.src.Clamp(gtx, -overflow, float32(ui.sourceRowsCount)*lh+overflow)
 	} else {
 		y := followRow(anchors, anchorSrc, anchorAsm, (focus-ui.src.Offset)/lh, sigma)
 		ui.asm.Anim.Stop()

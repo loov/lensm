@@ -105,7 +105,14 @@ func TestPlaceNotes(t *testing.T) {
 	ui.hl.update(code, syntax.Palette{})
 	c := ui.columns(gtx)
 	ui.placeNotes(gtx, c)
+	ui.scrollAnchors()
+	if ui.sourceRowsCount != sourceRowCount(code, ui.noteRows()) {
+		t.Fatal("wrong wrapped row count")
+	}
 	ui.placeNotes(gtx, codeColumns{lineHeight: c.lineHeight})
+	if ui.anchors != nil {
+		t.Fatal("kept stale anchors")
+	}
 	if len(ui.notePlaces) != 0 {
 		t.Fatal("laid out hidden diagnostics")
 	}

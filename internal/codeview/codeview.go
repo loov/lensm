@@ -64,8 +64,10 @@ type UI struct {
 	// Notes are the kinds of compiler notes shown below source lines.
 	Notes disasm.NoteKind
 	// notePlaces caches where the shown notes go for noteKey.
-	notePlaces map[*disasm.Note]notePlace
-	noteKey    notePlaceKey
+	notePlaces      map[*disasm.Note]notePlace
+	noteKey         notePlaceKey
+	anchors         []scrollAnchor
+	sourceRowsCount int
 }
 
 func (ui *UI) noteRows() noteLayout {
