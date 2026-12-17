@@ -105,6 +105,11 @@ func TestPlaceNotes(t *testing.T) {
 	ui.hl.update(code, syntax.Palette{})
 	c := ui.columns(gtx)
 	ui.placeNotes(gtx, c)
+	ui.placeNotes(gtx, codeColumns{lineHeight: c.lineHeight})
+	if len(ui.notePlaces) != 0 {
+		t.Fatal("laid out hidden diagnostics")
+	}
+	ui.placeNotes(gtx, c)
 
 	// Column 7 is x: the tab counts once but is drawn as four spaces.
 	prefix := ui.hl.source[0][0][0][0].Text + "    f(a, "

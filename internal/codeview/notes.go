@@ -34,7 +34,7 @@ func (ui Style) placeNotes(gtx layout.Context, c codeColumns) {
 	}
 	ui.noteKey = key
 	ui.notePlaces = map[*disasm.Note]notePlace{}
-	if ui.Code == nil || ui.Notes == 0 {
+	if ui.Code == nil || ui.Notes == 0 || key.width <= noteGap(c) {
 		return
 	}
 	th := ui.Theme.Theme
