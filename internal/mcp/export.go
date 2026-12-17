@@ -58,6 +58,7 @@ type AsmLineDTO struct {
 	File          string `json:"file,omitempty"`
 	Line          int    `json:"line,omitempty"`
 	Call          string `json:"call,omitempty"`
+	CallEntry     string `json:"call_entry,omitempty"`
 	RefPC         string `json:"ref_pc,omitempty"`
 	RefOffset     int    `json:"ref_offset,omitempty"`
 	GoComment     string `json:"go_comment,omitempty"`
@@ -132,6 +133,9 @@ func BuildFunctionCodeDTO(binary string, code *disasm.Code, store *comments.Stor
 		}
 		if line.File == code.File {
 			line.File = ""
+		}
+		if inst.Call != "" && inst.TargetPC != 0 {
+			line.CallEntry = comments.FormatPC(inst.TargetPC)
 		}
 		if inst.RefPC != 0 {
 			line.RefPC = comments.FormatPC(inst.RefPC)

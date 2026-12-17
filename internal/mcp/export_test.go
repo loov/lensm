@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"encoding/json"
 	"testing"
 
 	"loov.dev/lensm/internal/comments"
@@ -38,5 +39,25 @@ func TestCommentAtInstructionStart(t *testing.T) {
 	}
 	if comments.ViewGoAsm.AssemblyRow(code, 20) != -1 {
 		t.Fatal("selected past end of function")
+	}
+}
+
+func TestCallEntry(t *testing.T) {
+	code := &disasm.Code{Name: "f", Insts: []disasm.Inst{
+		{PC: 1, Text: "CALL g", Call: "g", TargetPC: 32},
+		{PC: 2, Text: "JMP 1", TargetPC: 1, RefPC: 1},
+		{PC: 3, Text: "CALL h", Call: "h"},
+	}}
+	dto := BuildFunctionCodeDTO("bin", code, comments.NewMemory("bin"), ExportOptions{GoAsm: true})
+	data, err := json.Marshal(dto.Asm)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows []map[string]any
+	if err := json.Unmarshal(data, &rows); err != nil {
+		t.Fatal(err)
+	}
+	if rows[0]["call_entry"] != "0x20" || rows[1]["call_entry"] != nil || rows[2]["call_entry"] != nil {
+		t.Errorf("call entries = %s", data)
 	}
 }
