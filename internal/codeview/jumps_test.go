@@ -60,3 +60,14 @@ func TestLayoutJumpsTrimmedTarget(t *testing.T) {
 		t.Error("layout changed the instructions")
 	}
 }
+
+func BenchmarkSharedJumpExit(b *testing.B) {
+	code := &disasm.Code{Insts: make([]disasm.Inst, 64000)}
+	for i := 0; i < len(code.Insts); i += 4 {
+		code.Insts[i].RefOffset = len(code.Insts) - 1 - i
+	}
+	for b.Loop() {
+		var j jumpLayout
+		j.update(code, 40)
+	}
+}

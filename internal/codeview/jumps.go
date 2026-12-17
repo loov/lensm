@@ -98,6 +98,8 @@ func (l *jumpLayout) update(code *disasm.Code, far int) {
 	type column struct {
 		end, longest int
 		spans        []*span
+		remaining    []*span
+		lastStub     *span
 	}
 	var columns []*column
 	for _, s := range spans {
@@ -113,17 +115,30 @@ func (l *jumpLayout) update(code *disasm.Code, far int) {
 	}
 	slices.SortStableFunc(columns, func(a, b *column) int { return cmp.Compare(a.longest, b.longest) })
 
+	// Both lists are sorted by start. Only the last stub and the first
+	// remaining near span can conflict with the next stub.
+	for _, c := range columns {
+		c.remaining = c.spans
+	}
+
 	// Stubs go in the innermost column free at their rows, so their
 	// line out of the code stays short. One that fits nowhere gets a
 	// new column next to the code.
 	for _, s := range stubs {
 		k := slices.IndexFunc(columns, func(c *column) bool {
-			return !slices.ContainsFunc(c.spans, func(o *span) bool { return o.min <= s.max && s.min <= o.max })
+			if c.lastStub != nil && c.lastStub.max >= s.min {
+				return false
+			}
+			for len(c.remaining) > 0 && c.remaining[0].max < s.min {
+				c.remaining = c.remaining[1:]
+			}
+			return len(c.remaining) == 0 || c.remaining[0].min > s.max
 		})
 		if k < 0 {
 			k = 0
 			columns = slices.Insert(columns, 0, &column{})
 		}
+		columns[k].lastStub = s
 		columns[k].spans = append(columns[k].spans, s)
 	}
 
