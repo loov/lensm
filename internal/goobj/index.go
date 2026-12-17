@@ -5,8 +5,6 @@ import (
 	"runtime/debug"
 	"slices"
 
-	"github.com/loov/disasm/analysis"
-
 	"loov.dev/lensm/internal/disasm"
 )
 
@@ -56,23 +54,22 @@ func (file *File) scan(fn *Func, decoder *disasm.IndexDecoder) (calls []disasm.F
 	if err != nil {
 		return nil, stats, true
 	}
-	var stack []analysis.StackAccess
+	stack := disasm.NewStackScanner(file.bin.Arch, decoded)
 	var raw []byte
 	if file.bin.Arch != "wasm" {
 		raw = fn.fn.Code()
-		stack = disasm.StackAccesses(file.bin.Arch, fn.fn.Addr, raw, decoded)
 	}
 	for i, in := range decoded {
 		var call string
-		if stack == nil {
+		if file.bin.Arch == "wasm" {
 			call = fn.wasmCall(in)
 		} else {
 			call = callName(file.bin, fn, in)
 			var effects *disasm.Effects
-			if stack[i].Regs > 0 && !plainMove(in.Op) {
+			if stack.NeedsEffects(i, in.Op) {
 				effects = decodeEffects(fn, raw, in)
 			}
-			marks := instMarks(stack[i], in, call, effects)
+			marks := instMarks(stack.Access(i, in.Op, effects), in, call, effects)
 			for k, m := range disasm.Marks {
 				if marks&m != 0 {
 					stats.Marks[k]++
@@ -83,7 +80,7 @@ func (file *File) scan(fn *Func, decoder *disasm.IndexDecoder) (calls []disasm.F
 			continue
 		}
 		target := disasm.FuncRef{Name: call}
-		if stack != nil {
+		if file.bin.Arch != "wasm" {
 			if !in.Call && !disasm.IsTransfer(file.bin.Arch, in.Op) {
 				continue
 			}
@@ -92,16 +89,4 @@ func (file *File) scan(fn *Func, decoder *disasm.IndexDecoder) (calls []disasm.F
 		calls = append(calls, target)
 	}
 	return calls, stats, true
-}
-
-// For ordinary moves the stack scan already has the direction from
-// Go operand order. Only more complex accesses need full effects.
-func plainMove(op string) bool {
-	switch op {
-	case "MOV", "MOVSX", "MOVSXD", "MOVZX", "MOVSS", "MOVSD_XMM", "MOVUPS", "MOVAPS",
-		"LDR", "LDRB", "LDRH", "LDRSB", "LDRSH", "LDRSW", "LDUR", "LDP",
-		"STR", "STRB", "STRH", "STUR", "STURB", "STURH", "STP":
-		return true
-	}
-	return false
 }

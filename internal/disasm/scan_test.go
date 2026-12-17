@@ -1,9 +1,9 @@
 package disasm
 
 import (
+	"encoding/binary"
 	"testing"
 
-	"github.com/loov/disasm/objfile"
 	arm "golang.org/x/arch/arm64/arm64asm"
 	x86 "golang.org/x/arch/x86/x86asm"
 )
@@ -45,18 +45,36 @@ func TestIndexStackAliases(t *testing.T) {
 	}
 }
 
-func TestCASStackAliases(t *testing.T) {
-	raw := []byte{0xc7, 0xfc, 0xe5, 0xc8}
-	a, _ := decodeAtomic(raw)
-	for _, r := range []string{"R5", "R7"} {
-		rows := []objfile.Inst{
-			{Op: "MOV", Text: "MOVD RSP, " + r},
-			a.listing(0x104),
-			{Op: "LDR", Text: "MOVD (" + r + "), R0"},
+func TestARMStackAliases(t *testing.T) {
+	decode := func(word uint32) *Effects {
+		t.Helper()
+		e := DecodeEffects("arm64", binary.LittleEndian.AppendUint32(nil, word))
+		if e == nil {
+			t.Fatalf("cannot decode %08x", word)
 		}
-		got := StackAccesses("arm64", 0x104, raw, rows)
-		if (got[2].Regs > 0) != (r == "R7") || rows[1].Text != a.listing(0x104).Text {
-			t.Errorf("%s: %v, %v", r, got, rows)
+		return e
+	}
+	for _, tc := range []struct {
+		op   string
+		word uint32
+		keep bool
+	}{
+		{"CASAL", 0xc8e5fcc7, false}, // returns old value in R5
+		{"CASAL", 0xc8e7fcc5, true},  // R5 is the store value
+		{"BL", 0x94000004, false},
+		{"BLR", 0xd63f0040, false},
+		{"LDP", 0xa94018e5, false},
+		{"LDP", 0xa94014e6, false},
+		{"LDXP", 0xc87f18e5, false},
+		{"TST", 0xf24000bf, true},
+		{"STR", 0xf90000e5, true},
+	} {
+		var stack StackScanner
+		stack.Access(0, "MOV", decode(0x910003e5)) // MOVD RSP, R5
+		stack.Access(0, tc.op, decode(tc.word))
+		got := stack.Access(0, "LDR", decode(0xf94000a1)) // MOVD (R5), R1
+		if (got.Regs > 0) != tc.keep {
+			t.Errorf("%s %08x: %+v", tc.op, tc.word, got)
 		}
 	}
 }

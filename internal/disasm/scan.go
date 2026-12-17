@@ -1,11 +1,9 @@
 package disasm
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/loov/disasm/analysis"
-
 	"github.com/loov/disasm/objfile"
 	arm "golang.org/x/arch/arm64/arm64asm"
 	x86 "golang.org/x/arch/x86/x86asm"
@@ -101,7 +99,7 @@ func (d *IndexDecoder) Decode(bin *objfile.Binary, fn *objfile.Func) ([]objfile.
 }
 
 // ARM64 prologues often copy SP into the frame pointer. Keep rows
-// touching possible aliases and let StackAccesses decide when they die.
+// touching possible aliases and let StackScanner decide when they die.
 // W and X register numbers share the same low five bits.
 type armStackRegs uint32
 
@@ -165,27 +163,62 @@ func x86IndexRow(in x86.Inst, aliases *bool) bool {
 	return false
 }
 
-// StackAccesses adapts the decoded rows to the stack scanner's
-// destination-last convention without changing either caller's listing.
-func StackAccesses(arch string, entry uint64, raw []byte, rows []objfile.Inst) []analysis.StackAccess {
-	if arch == "arm64" {
-		cloned := false
-		for i, row := range rows {
-			off := row.Addr - entry
-			if off >= uint64(len(raw)) || !strings.HasPrefix(row.Op, "CAS") {
-				continue
+// StackScanner follows copied stack addresses in instruction order.
+type StackScanner struct {
+	rows    []analysis.StackAccess
+	aliases RegisterSet
+}
+
+func NewStackScanner(arch string, rows []objfile.Inst) StackScanner {
+	if arch == "arm64" || arch == "wasm" {
+		return StackScanner{}
+	}
+	return StackScanner{rows: analysis.StackAccesses(arch, rows)}
+}
+
+// NeedsEffects lets the index skip detailed decoding of ordinary moves
+// whose direction the generic stack scanner already knows.
+func (s *StackScanner) NeedsEffects(i int, op string) bool {
+	if s.rows == nil {
+		return !IsTransfer("arm64", op) || op == "BL" || op == "BLR"
+	}
+	switch op {
+	case "MOV", "MOVSX", "MOVSXD", "MOVZX", "MOVSS", "MOVSD_XMM", "MOVUPS", "MOVAPS":
+		return false
+	}
+	return s.rows[i].Regs > 0
+}
+
+func (s *StackScanner) Access(i int, op string, e *Effects) analysis.StackAccess {
+	if s.rows != nil {
+		return s.rows[i]
+	}
+	// ARM64 needs decoded destinations for register pairs and atomics
+	// that write their first operand in Go syntax.
+	if e == nil {
+		return analysis.StackAccess{}
+	}
+	if e.Flow == FlowCall {
+		s.aliases = RegisterSet{}
+		return analysis.StackAccess{}
+	}
+	var access analysis.StackAccess
+	if a := e.Address; a != nil && a.Index == NoRegister && (a.Base == SP || s.aliases.Has(a.Base)) {
+		access = analysis.StackAccess{Regs: 1, Slots: 1, Store: e.Store}
+		switch op {
+		case "LDP", "LDPSW", "STP", "LDXP", "LDAXP", "STXP", "STLXP":
+			access.Regs = 2
+		}
+		for _, operand := range e.Operands {
+			if operand.Kind == OperandMemory {
+				access.Slots = max(1, (operand.Bits+63)/64)
 			}
-			a, ok := decodeAtomic(raw[off:])
-			if !ok || !a.writesFirst() {
-				continue
-			}
-			if !cloned {
-				rows = slices.Clone(rows)
-				cloned = true
-			}
-			a.s, a.t = a.t, a.s
-			rows[i].Text = a.listing(row.Addr).Text
 		}
 	}
-	return analysis.StackAccesses(arch, rows)
+	s.aliases.lo &^= e.Writes.lo
+	s.aliases.hi &^= e.Writes.hi
+	if (op == "ADD" || op == "SUB" || op == "MOV") && e.Reads.Has(SP) && len(e.Operands) > 0 {
+		s.aliases.Add(e.Operands[0].Register)
+	}
+	return access
 }

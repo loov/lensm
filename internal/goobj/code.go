@@ -49,7 +49,7 @@ func disassemble(bin *objfile.Binary, sym *Func, opts disasm.Options) (*disasm.C
 		Arch: bin.Arch,
 	}
 	raw := sym.fn.Code()
-	stack := disasm.StackAccesses(bin.Arch, sym.fn.Addr, raw, decoded)
+	stack := disasm.NewStackScanner(bin.Arch, decoded)
 	var instructions []disasm.Inst
 	for i, in := range decoded {
 		pc := in.Addr
@@ -60,7 +60,7 @@ func disassemble(bin *objfile.Binary, sym *Func, opts disasm.Options) (*disasm.C
 		if call == "" && inFunc(sym, in.Ref) && jumpReference(bin.Arch, in.Op) {
 			refPC = in.Ref
 		}
-		marks := instMarks(stack[i], in, call, effects)
+		marks := instMarks(stack.Access(i, in.Op, effects), in, call, effects)
 
 		// A jump to itself (for {}) needs no spacer before its target.
 		if refPC != 0 && refPC != pc {
