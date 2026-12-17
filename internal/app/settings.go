@@ -248,19 +248,3 @@ func AppSettingsPath() (string, error) {
 	}
 	return filepath.Join(dir, "lensm", "config.json"), nil
 }
-
-func cleanFuncNames(names []string) []string {
-	if len(names) == 0 {
-		return nil
-	}
-	out := make([]string, 0, len(names))
-	seen := map[string]bool{}
-	for _, name := range names {
-		if name == "" || seen[name] {
-			continue
-		}
-		seen[name] = true
-		out = append(out, name)
-	}
-	return out
-}
