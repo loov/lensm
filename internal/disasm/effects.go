@@ -290,7 +290,7 @@ func x86Effects(in x86.Inst) *Effects {
 		dst, _ := x86Reg(x86.EDI, in.Mode)
 		e.access(dst, true, true)
 		return e
-	case "MOV", "MOVZX", "MOVSX", "MOVSXD", "LEA", "MOVSS", "MOVSD_XMM", "CVTSI2SD", "CVTSI2SS", "CVTSS2SD", "CVTSD2SS", "SQRTSD", "SQRTSS", "RSQRTSS", "RCPSS":
+	case "MOV", "MOVZX", "MOVSX", "MOVSXD", "LEA", "MOVSS", "MOVSD_XMM", "CVTSI2SD", "CVTSI2SS", "CVTSS2SD", "CVTSD2SS", "SQRTSD", "SQRTSS", "ROUNDSS", "ROUNDSD", "RSQRTSS", "RCPSS":
 		read, write = false, true
 	case "XCHG", "XADD":
 		write = true
@@ -472,9 +472,9 @@ func x86Effects(in x86.Inst) *Effects {
 	// Masked EVEX writes may merge lanes from the old destination.
 	mask, hasMask := in.Args[1].(x86.Reg)
 	masked := hasMask && mask >= x86.K1 && mask <= x86.K7 && in.Args[2] != nil && evex
-	if masked {
+	if masked || op == "VMASKMOVPS" || op == "VMASKMOVPD" || op == "VPMASKMOVD" || op == "VPMASKMOVQ" {
 		e.Partial = "The active lanes depend on the mask. Arrows show possible inputs."
-		if r, ok := in.Args[0].(x86.Reg); ok && r >= x86.X0 && r <= x86.Z31 && !in.Zeroing {
+		if r, ok := in.Args[0].(x86.Reg); ok && masked && r >= x86.X0 && r <= x86.Z31 && !in.Zeroing {
 			read = true
 		}
 	}
