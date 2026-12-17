@@ -19,6 +19,8 @@ func Percent(v, total int64) string {
 // PercentText spells a percentage, to one decimal below 10%.
 func PercentText(p float64) string {
 	switch {
+	case p == 0:
+		return "0%"
 	case p < 0.1:
 		return "<0.1%"
 	case p < 10:
@@ -37,7 +39,19 @@ func (prof *Profile) ValueLabel(v int64) string {
 	if v == 0 {
 		return "0"
 	}
+	if prof.Total <= 0 {
+		return prof.Format(v)
+	}
 	return prof.Format(v) + " (" + Percent(v, prof.Total) + ")"
+}
+
+// Share labels a graph node or edge even when a comparison has no
+// current samples to divide by.
+func (prof *Profile) Share(v int64) string {
+	if prof.Total <= 0 {
+		return prof.Label(v)
+	}
+	return prof.Signed(v, Percent(v, prof.Total))
 }
 
 // Signed puts a plus on s, the spelling of v, when prof is a

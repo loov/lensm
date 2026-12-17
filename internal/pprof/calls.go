@@ -64,7 +64,7 @@ func (c *Calls) Weight(name string) int64 {
 	f := c.prof.Funcs[name]
 	w := abs(f.Cum)
 	if c.prof.Diff {
-		w = max(w, abs(f.Flat))
+		w = max(w, abs(f.Flat), abs(c.prof.Edges[Edge{name, name}]))
 		for _, edges := range [][]Edge{c.In[name], c.Out[name]} {
 			if len(edges) > 0 {
 				w = max(w, abs(c.prof.Edges[edges[0]]))
@@ -81,7 +81,7 @@ func (c *Calls) Hottest(minShare float64, limit int) ([]string, []Edge) {
 	p := c.prof
 	var names []string
 	for name := range p.Funcs {
-		if float64(c.Weight(name)) >= minShare*float64(p.Total) {
+		if w := c.Weight(name); w > 0 && float64(w) >= minShare*float64(p.Total) {
 			names = append(names, name)
 		}
 	}

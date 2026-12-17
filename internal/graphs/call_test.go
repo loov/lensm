@@ -2,6 +2,7 @@ package graphs
 
 import (
 	"image"
+	"strings"
 
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -62,5 +63,37 @@ func TestUnchangedProfile(t *testing.T) {
 	}
 	if got := diff.ValueLabel(diff.Tree().Children[0].Value); got != "10B (100%)" || diff.Label(10) != "+"+got {
 		t.Fatal(got)
+	}
+}
+
+func TestComparisonGraphLabels(t *testing.T) {
+	p := &pprof.Profile{Type: "alloc_space bytes", Total: 10, Stacks: []pprof.Stack{{Funcs: []string{"f"}, Value: 10}}}
+	diff, err := p.Minus(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	th := gui.NewTheme(material.NewTheme(), false)
+	gtx := layout.Context{Ops: new(op.Ops), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Constraints: layout.Exact(image.Pt(1000, 600))}
+	g := callGraph{full: true}
+	g.build(gtx, th, diff, "f")
+	if g.layout != nil || g.empty != "No change in samples." {
+		t.Fatal(g.empty)
+	}
+	recursive := *p
+	recursive.Stacks = []pprof.Stack{{Funcs: []string{"f", "f"}, Value: 10}}
+	diff, err = recursive.Minus(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, full := range []bool{false, true} {
+		g := callGraph{full: full}
+		g.build(gtx, th, diff, "f")
+		if g.calls.Weight("f") != 10 || g.graph == nil || !strings.Contains(g.graph.NodeByID["f"].Label, "Recursive +100%") {
+			t.Fatal("missing recursive change", full)
+		}
+	}
+	diff.Total = 0
+	if diff.Share(-10) != "-10B" || diff.Label(-10) != "-10B" || pprof.Percent(0, 100) != "0%" {
+		t.Fatal(diff.Label(-10), diff.Share(-10), pprof.Percent(0, 100))
 	}
 }

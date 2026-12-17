@@ -45,6 +45,7 @@ type callGraph struct {
 	// of the calls around focus.
 	full bool
 
+	empty  string
 	graph  *glayout.Graph
 	layout *glayout.Layout
 	// bounds is the extent of the layout, in dp.
@@ -93,6 +94,8 @@ func (g *callGraph) build(gtx layout.Context, th *gui.Theme, prof *pprof.Profile
 	g.layout, g.offset, g.hover, g.center, g.zoom = nil, f32.Point{}, -1, true, 0
 	g.graph, g.matches, g.target = nil, nil, ""
 	g.index(prof)
+	g.empty = ""
+	g.min, g.bounds = glayout.Vector{}, glayout.Vector{}
 
 	graph := glayout.NewDigraph()
 	fontSize := glayout.Length(float32(th.TextSize) * 0.85)
@@ -117,8 +120,15 @@ func (g *callGraph) build(gtx layout.Context, th *gui.Theme, prof *pprof.Profile
 		// Keep the last element of the package path: runtime.main.
 		pkg, rest := gui.SplitPackage(name)
 		pkg = pkg[strings.LastIndexByte(pkg, '/')+1:]
+		var recursive string
+		if v := prof.Edges[pprof.Edge{Caller: name, Callee: name}]; prof.Diff && v != 0 {
+			recursive = "Recursive " + prof.Share(v)
+		}
 		if !g.full {
-			n.Label = pkg + rest + "\n" + prof.Signed(f.Cum, pprof.Percent(f.Cum, prof.Total))
+			n.Label = pkg + rest + "\n" + prof.Share(f.Cum)
+			if recursive != "" {
+				n.Label += "\n" + recursive
+			}
 			return n
 		}
 		// As pprof does, the text grows with the function's own samples.
@@ -128,6 +138,9 @@ func (g *callGraph) build(gtx layout.Context, th *gui.Theme, prof *pprof.Profile
 			lines = append(lines, prof.Label(f.Flat))
 		} else {
 			lines = append(lines, prof.Label(f.Flat), "of "+prof.Label(f.Cum))
+		}
+		if recursive != "" {
+			lines = append(lines, recursive)
 		}
 		if pkg == "" {
 			lines = lines[1:]
@@ -147,7 +160,7 @@ func (g *callGraph) build(gtx layout.Context, th *gui.Theme, prof *pprof.Profile
 		le := glayout.NewEdge(node(e.Caller), node(e.Callee))
 		le.Directed = true
 		v := prof.Edges[e]
-		le.Label = prof.Signed(v, pprof.Percent(v, prof.Total))
+		le.Label = prof.Share(v)
 		if g.full {
 			le.Label = prof.Signed(v, prof.Format(v))
 		}
@@ -158,6 +171,19 @@ func (g *callGraph) build(gtx layout.Context, th *gui.Theme, prof *pprof.Profile
 	if g.full {
 		var names []string
 		names, edges = g.calls.Hottest(g.share(), fullMaxNodes)
+		if len(names) == 0 {
+			g.empty = "No samples to show."
+			if prof.Diff {
+				g.empty = "No change in samples."
+			}
+			for name := range prof.Funcs {
+				if g.calls.Weight(name) != 0 {
+					g.empty = "No functions meet the selected sample threshold."
+					break
+				}
+			}
+			return
+		}
 		for _, name := range names {
 			node(name)
 		}
@@ -294,6 +320,9 @@ func (ui Style) Layout(gtx layout.Context) layout.Dimensions {
 					gtx.Execute(op.InvalidateCmd{})
 				}
 				return layout.Dimensions{Size: gtx.Constraints.Max}
+			}
+			if g.empty != "" {
+				return gui.PanelNote(th, g.empty)(gtx)
 			}
 			if g.layout != nil {
 				if name, ok := g.draw(gtx, th, prof); ok {
