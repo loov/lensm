@@ -150,7 +150,15 @@ func load(path, sample string, lookup Lookup, nameAt NameAt, current *Profile) (
 	var frames map[frame]resolved
 	if lookup != nil {
 		var ok bool
-		shift, ok = profileShift(p.Location, lookup)
+		callerOnly := map[*profile.Location]bool{}
+		for _, s := range p.Sample {
+			for i, loc := range s.Location {
+				if _, seen := callerOnly[loc]; !seen || i == 0 {
+					callerOnly[loc] = i > 0
+				}
+			}
+		}
+		shift, ok = profileShift(p.Location, lookup, callerOnly)
 		if !ok {
 			return nil, fmt.Errorf("%s was not taken from this binary", path)
 		}
@@ -176,7 +184,9 @@ func load(path, sample string, lookup Lookup, nameAt NameAt, current *Profile) (
 			if !ok {
 				r = resolved{physical(loc), uint64(int64(loc.Address) - shift)}
 				if frames != nil {
-					if loc.Address != 0 && nameAt != nil && len(lookup[r.name]) == 0 {
+					if key.caller && loc.Address != 0 && len(lookup[r.name]) > 0 {
+						r.pc = callerPC(r.pc, lookup[r.name])
+					} else if loc.Address != 0 && nameAt != nil && len(lookup[r.name]) == 0 {
 						r.name, r.pc = prof.resolveName(r.name, r.pc, key.caller, nameAt)
 					}
 					frames[key] = r
@@ -212,6 +222,17 @@ func physical(loc *profile.Location) string {
 		return ""
 	}
 	return loc.Line[len(loc.Line)-1].Function.Name
+}
+
+// Keep a PC already inside a matching body. Otherwise a return
+// address immediately after the body belongs to its final byte.
+func callerPC(pc uint64, bodies []Range) uint64 {
+	for _, b := range bodies {
+		if pc-b.Addr < b.Size {
+			return pc
+		}
+	}
+	return pc - 1
 }
 
 // A caller's return address can be the next function's entry. A local
@@ -325,7 +346,7 @@ func (p *Profile) Minus(base *Profile) (*Profile, error) {
 
 // Each location must land in one of the bodies with its name. Keep
 // disjoint intervals until the other locations resolve the ambiguity.
-func profileShift(locs []*profile.Location, lookup Lookup) (int64, bool) {
+func profileShift(locs []*profile.Location, lookup Lookup, callerOnly map[*profile.Location]bool) (int64, bool) {
 	type interval struct{ lo, hi int64 }
 	possible := []interval{{math.MinInt64, math.MaxInt64}}
 	var next []interval
@@ -342,6 +363,9 @@ func profileShift(locs []*profile.Location, lookup Lookup) (int64, bool) {
 			}
 			hi := int64(loc.Address) - int64(r.Addr)
 			lo := hi - int64(r.Size) + 1
+			if callerOnly[loc] {
+				lo--
+			}
 			for _, p := range possible {
 				x := interval{max(lo, p.lo), min(hi, p.hi)}
 				if x.lo <= x.hi {

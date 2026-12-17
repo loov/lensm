@@ -203,7 +203,7 @@ func TestShiftDuplicateName(t *testing.T) {
 		{0x1205, 0x1108, 0x1000, true},
 		{0x105, 0x180, 0, false},
 	} {
-		if got, ok := profileShift([]*profile.Location{loc(tc.a), loc(tc.b)}, lookup); got != tc.shift || ok != tc.ok {
+		if got, ok := profileShift([]*profile.Location{loc(tc.a), loc(tc.b)}, lookup, nil); got != tc.shift || ok != tc.ok {
 			t.Errorf("%#x, %#x: shift = %#x, %t, want %#x, %t", tc.a, tc.b, got, ok, tc.shift, tc.ok)
 		}
 	}
@@ -222,7 +222,7 @@ func TestShiftRequiresUniqueRelocation(t *testing.T) {
 		{[]Range{{0x180, 16}, {0x2180, 16}}, 0, false},
 		{[]Range{{0x180, 16}, {0x1180, 16}, {0x2180, 16}}, 0, true},
 	} {
-		if shift, ok := profileShift([]*profile.Location{loc}, Lookup{"f": tc.bodies}); ok != tc.ok || shift != tc.shift {
+		if shift, ok := profileShift([]*profile.Location{loc}, Lookup{"f": tc.bodies}, nil); ok != tc.ok || shift != tc.shift {
 			t.Errorf("%v: shift %#x, ok %v", tc.bodies, shift, ok)
 		}
 	}
@@ -269,8 +269,14 @@ func TestLoadUnnamedLeafAndDefaultMetric(t *testing.T) {
 }
 
 func TestReturnAddressAtNextFunction(t *testing.T) {
+	for _, caller := range []string{"caller", "pkg.caller"} {
+		t.Run(caller, func(t *testing.T) { testReturnAddress(t, caller) })
+	}
+}
+
+func testReturnAddress(t *testing.T, caller string) {
 	f := &profile.Function{ID: 1, Name: "leaf"}
-	g := &profile.Function{ID: 2, Name: "caller"}
+	g := &profile.Function{ID: 2, Name: caller}
 	a := &profile.Location{ID: 1, Address: 16, Line: []profile.Line{{Function: f}}}
 	b := &profile.Location{ID: 2, Address: 32, Line: []profile.Line{{Function: g}}}
 	p := profile.Profile{
@@ -281,6 +287,9 @@ func TestReturnAddressAtNextFunction(t *testing.T) {
 			{Location: []*profile.Location{a, b}, Value: []int64{100}},
 			{Location: []*profile.Location{b}, Value: []int64{1}},
 		},
+	}
+	if caller == "pkg.caller" {
+		p.Sample = p.Sample[:1]
 	}
 	path := t.TempDir() + "/pc.pprof"
 	file, err := os.Create(path)
@@ -306,7 +315,7 @@ func TestReturnAddressAtNextFunction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if q.Flat[1].PC != 32 || q.Calls[0].PC != 31 {
+	if (caller == "caller" && q.Flat[1].PC != 32) || q.Calls[0].PC != 31 {
 		t.Fatalf("flat %v, calls %v", q.Flat, q.Calls)
 	}
 	if q.Stacks[0].Funcs[1] != at(q.Calls[0].PC) {
