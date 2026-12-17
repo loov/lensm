@@ -120,21 +120,62 @@ func (n *Navigation) restore(file disasm.File, session Session, reload bool, fal
 			if reload {
 				ref = disasm.Ref(prev.Func)
 			}
-			if tab := add(ref, reload && prev.Preview); tab != nil && reload {
+			if tab := add(ref, prev.Preview); tab != nil && reload {
 				tab.Code.KeepView(&prev.Code)
 			}
 		}
 	}
-	if t := n.activeTab(); t != nil {
-		// A rebuild can move the body without changing the visit.
-		if reload && n.index >= 0 && n.index < len(n.entries) && n.entries[n.index].Name == t.Name {
-			n.entries[n.index] = disasm.Ref(t.Func)
-		} else {
-			n.visit(disasm.Ref(t.Func), t.Preview)
+	if reload && len(n.entries) != 0 {
+		n.reconcile(file)
+		if len(n.entries) != 0 {
+			if t := n.activeTab(); t == nil || disasm.Ref(t.Func) != n.entries[n.index] {
+				n.goTo(file, n.index)
+			}
+			return
 		}
+	}
+	if t := n.activeTab(); t != nil {
+		n.visit(disasm.Ref(t.Func), t.Preview)
 	} else if fallback != nil {
 		n.show(fallback, openPinned)
 	}
+}
+
+// A rebuild can move or remove any visit. Prefer the previous surviving
+// visit if the current one vanished, keeping forward history intact.
+func (n *Navigation) reconcile(file disasm.File) {
+	// Resolve all visits in one pass over the binary.
+	first := make(map[string]disasm.FuncRef)
+	for _, ref := range n.entries {
+		first[ref.Name] = disasm.FuncRef{}
+	}
+	live := make(map[disasm.FuncRef]bool)
+	for _, fn := range file.Funcs() {
+		if ref, ok := first[fn.Name()]; ok {
+			body := disasm.Ref(fn)
+			live[body] = true
+			if ref.Name == "" {
+				first[body.Name] = body
+			}
+		}
+	}
+	visits := n.entries[:0]
+	index := -1
+	for i, ref := range n.entries {
+		if !live[ref] {
+			ref = first[ref.Name]
+		}
+		if ref.Name == "" {
+			continue
+		}
+		if len(visits) == 0 || visits[len(visits)-1] != ref {
+			visits = append(visits, ref)
+		}
+		if i <= n.index || index < 0 {
+			index = len(visits) - 1
+		}
+	}
+	n.entries, n.index = visits, index
 }
 
 func (n *Navigation) visit(v disasm.FuncRef, preview bool) {
@@ -146,7 +187,13 @@ func (n *Navigation) visit(v disasm.FuncRef, preview bool) {
 		return
 	}
 	if preview && n.browsing && n.index == len(n.entries)-1 {
-		n.entries[n.index] = v
+		if n.index > 0 && n.entries[n.index-1] == v {
+			n.entries = n.entries[:n.index]
+			n.index--
+			n.browsing = false
+		} else {
+			n.entries[n.index] = v
+		}
 		return
 	}
 	n.browsing = preview

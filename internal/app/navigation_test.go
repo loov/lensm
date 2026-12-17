@@ -72,3 +72,40 @@ func TestBrowseThroughPinnedTab(t *testing.T) {
 		}
 	}
 }
+
+func TestRebuildHistory(t *testing.T) {
+	a, b, c := navigationTestFunc("a"), navigationTestFunc("b"), navigationTestFunc("c")
+	n := Navigation{ActiveTab: -1, index: -1}
+	n.show(a, openPinned)
+	n.show(b, openPinned)
+	n.show(c, openPinned)
+	n.goTo(navigationTestFile{[]disasm.Func{a, b, c}}, 1)
+	n.restore(navigationTestFile{[]disasm.Func{a, c}}, Session{}, true, a)
+	if n.activeTab().Func != a || n.CanBack() || !n.CanForward() || len(n.entries) != 2 || n.entries[1].Name != "c" {
+		t.Fatal(n.Entries())
+	}
+	n.restore(navigationTestFile{[]disasm.Func{a}}, Session{}, true, a)
+	if n.CanBack() || n.CanForward() || len(n.entries) != 1 {
+		t.Fatal(n.Entries())
+	}
+}
+
+func TestPreviewReturnsToPinnedVisit(t *testing.T) {
+	a, b, c := navigationTestFunc("a"), navigationTestFunc("b"), navigationTestFunc("c")
+	n := Navigation{ActiveTab: -1, index: -1}
+	n.show(a, openPinned)
+	n.show(b, openPinned)
+	n.show(c, openPreview)
+	n.show(b, openPreview)
+	if n.index != 1 || n.browsing || n.activeTab().Preview {
+		t.Fatal(n.Entries())
+	}
+	n.show(c, openPreview)
+	if n.index != 2 || n.entries[1].Name != "b" {
+		t.Fatal(n.Entries())
+	}
+	n.restore(navigationTestFile{[]disasm.Func{a, b, c}}, Session{}, false, a)
+	if !n.activeTab().Preview {
+		t.Fatal("preview was pinned in new binary")
+	}
+}
