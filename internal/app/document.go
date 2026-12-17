@@ -2,7 +2,6 @@ package app
 
 import (
 	"os"
-	"time"
 
 	"loov.dev/lensm/internal/comments"
 	"loov.dev/lensm/internal/disasm"
@@ -11,12 +10,12 @@ import (
 // Document owns the successfully opened file and everything derived
 // from it. The window and MCP each hold a reference to File.
 type Document struct {
-	loadedPath  string
-	loadedInfo  os.FileInfo
-	loadedTimes map[string]time.Time
-	File        *disasm.Shared
-	Comments    *comments.Store
-	Index       *disasm.Index
+	loadedPath   string
+	loadedInfo   os.FileInfo
+	loadedInputs map[string]os.FileInfo
+	File         *disasm.Shared
+	Comments     *comments.Store
+	Index        *disasm.Index
 	profileState
 }
 
@@ -36,9 +35,9 @@ func (ui *FileUI) finishLoad(result fileLoadResult) {
 			ui.LoadError = result.err
 			if ui.File != nil && ui.loader != nil && comments.CleanPath(ui.requested.path) != ui.loadedPath {
 				// Invalidate queued results from the failed open, including watch retries.
-				ui.requested = fileLoadRequest{generation: ui.requested.generation + 1, path: ui.loadedPath, resume: ui.loadedTimes}
+				ui.requested = fileLoadRequest{generation: ui.requested.generation + 1, path: ui.loadedPath, resume: ui.loadedInputs}
 				if ui.requested.resume == nil {
-					ui.requested.resume = map[string]time.Time{}
+					ui.requested.resume = map[string]os.FileInfo{}
 				}
 				ui.loader.Request(ui.requested)
 			}
@@ -47,7 +46,7 @@ func (ui *FileUI) finishLoad(result fileLoadResult) {
 	}
 	ui.Config.Path = ui.requested.path
 	ui.SetFile(result.file)
-	ui.loadedTimes = result.times
+	ui.loadedInputs = result.inputs
 }
 
 func (ui *FileUI) SetFile(file disasm.File) {

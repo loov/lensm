@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"loov.dev/lensm/internal/disasm"
+	"loov.dev/lensm/internal/fileinfo"
 )
 
 type loaderTestFile struct{ closed *atomic.Int32 }
@@ -199,7 +201,7 @@ func TestWatchAfterFailedOpen(t *testing.T) {
 			if r.err != nil {
 				t.Fatal(r.err)
 			}
-			ui.Document = Document{File: disasm.Share(r.file), loadedPath: a, loadedTimes: r.times}
+			ui.Document = Document{File: disasm.Share(r.file), loadedPath: a, loadedInputs: r.inputs}
 			defer ui.File.Close()
 			want = "a"
 		}
@@ -295,6 +297,11 @@ func TestWatchRestoredFile(t *testing.T) {
 	if res := <-l.Results(); !os.IsNotExist(res.err) {
 		t.Fatalf("missing file: %+v", res)
 	}
+	select {
+	case res := <-l.Results():
+		t.Fatalf("duplicate missing file error: %v", res.err)
+	case <-time.After(350 * time.Millisecond):
+	}
 	if err := os.Rename(path+".away", path); err != nil {
 		t.Fatal(err)
 	}
@@ -308,5 +315,38 @@ func TestWatchRestoredFile(t *testing.T) {
 		case <-timeout:
 			t.Fatal("no recovery after restoring binary")
 		}
+	}
+}
+
+func TestWatchInputs(t *testing.T) {
+	t.Chdir(t.TempDir())
+	path, err := filepath.Abs("bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("v1"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	before, err := watchInputs("bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, err := watchInputs(path)
+	if err != nil || !maps.EqualFunc(before, after, fileinfo.Same) {
+		t.Fatal("different keys when resuming watch", err)
+	}
+	if err := os.WriteFile("next", []byte("v2"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	stamp := before[""].ModTime()
+	if err := os.Chtimes("next", stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename("next", path); err != nil {
+		t.Fatal(err)
+	}
+	after, err = watchInputs(path)
+	if err != nil || maps.EqualFunc(before, after, fileinfo.Same) {
+		t.Fatal("missed replacement", err)
 	}
 }

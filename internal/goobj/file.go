@@ -17,6 +17,7 @@ import (
 	"github.com/loov/disasm/objfile"
 
 	"loov.dev/lensm/internal/disasm"
+	"loov.dev/lensm/internal/fileinfo"
 	"loov.dev/lensm/internal/source"
 )
 
@@ -145,7 +146,7 @@ func Snapshot(path string, original os.FileInfo) (*File, error) {
 		if err != nil {
 			return err
 		}
-		if !os.SameFile(info, original) || info.Size() != original.Size() || !info.ModTime().Equal(original.ModTime()) {
+		if !fileinfo.Same(info, original) {
 			return fmt.Errorf("%s changed, reload before pinning", path)
 		}
 		return nil

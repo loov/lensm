@@ -17,7 +17,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"loov.dev/lensm/internal/disasm"
 )
@@ -34,8 +33,13 @@ func (b *Build) Close() error { return os.RemoveAll(b.Dir) }
 // IsPackage reports whether path is a directory with Go files, which
 // lensm builds instead of opening as a binary.
 func IsPackage(path string) bool {
-	matches, _ := filepath.Glob(filepath.Join(path, "*.go"))
-	return len(matches) > 0
+	files, _ := os.ReadDir(path)
+	for _, f := range files {
+		if !f.IsDir() && strings.HasSuffix(f.Name(), ".go") {
+			return true
+		}
+	}
+	return false
 }
 
 // Run builds the main package in dir with the go command.
@@ -180,16 +184,20 @@ func uriPath(uri string) string {
 	return filepath.FromSlash(path)
 }
 
-// ModTimes lists the watched files of the module containing dir.
+// Inputs lists the watched files of the module containing dir.
 // Include the paths so renaming or deleting an older file also rebuilds.
 // Other workspace modules are not watched.
-func ModTimes(dir string) (map[string]time.Time, error) {
-	dir, err := filepath.Abs(dir)
+func Inputs(dir string) (map[string]os.FileInfo, error) {
+	dir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		return nil, err
+	}
+	dir, err = filepath.Abs(dir)
 	if err != nil {
 		return nil, err
 	}
 	root := moduleRoot(dir)
-	times := make(map[string]time.Time)
+	files := make(map[string]os.FileInfo)
 	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -215,10 +223,10 @@ func ModTimes(dir string) (map[string]time.Time, error) {
 		if err != nil {
 			return err
 		}
-		times[path] = info.ModTime()
+		files[path] = info
 		return nil
 	})
-	return times, err
+	return files, err
 }
 
 func moduleRoot(dir string) string {

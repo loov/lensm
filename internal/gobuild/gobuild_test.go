@@ -2,6 +2,7 @@ package gobuild
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -44,16 +45,40 @@ func TestRunLibrary(t *testing.T) {
 	}
 }
 
-func TestModTimesAssembly(t *testing.T) {
+func TestInputsAssembly(t *testing.T) {
 	dir, err := filepath.Abs("../../testdata/testprog")
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := ModTimes(dir)
+	files, err := Inputs(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := files[filepath.Join(dir, "rgb_arm64.s")]; !ok {
 		t.Fatal("missing assembly input")
+	}
+}
+
+func TestPackagePath(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "[pkg]")
+	if err := os.Mkdir(path, 0755); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []string{"main.go", "go.mod"} {
+		if err := os.WriteFile(filepath.Join(path, file), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !IsPackage(path) {
+		t.Fatal("literal package path treated as glob")
+	}
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(path, link); err != nil {
+		t.Skip(err)
+	}
+	files, err := Inputs(link)
+	if err != nil || len(files) != 2 {
+		t.Fatal(files, err)
 	}
 }

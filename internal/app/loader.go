@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"loov.dev/lensm/internal/disasm"
+	"loov.dev/lensm/internal/fileinfo"
 	"loov.dev/lensm/internal/gobuild"
 	"loov.dev/lensm/internal/goobj"
 )
@@ -15,13 +16,13 @@ import (
 type fileLoadRequest struct {
 	generation uint64
 	path       string
-	resume     map[string]time.Time // watch the displayed build without reopening it
+	resume     map[string]os.FileInfo // watch the displayed build without reopening it
 }
 
 type fileLoadResult struct {
 	generation uint64
 	file       disasm.File
-	times      map[string]time.Time
+	inputs     map[string]os.FileInfo
 	err        error
 }
 
@@ -90,10 +91,11 @@ func (l *loader) finish(result fileLoadResult) {
 
 func (l *loader) run(ctx context.Context) {
 	defer close(l.results)
-	var last, pending map[string]time.Time
+	var last, pending map[string]os.FileInfo
 	var pendingSince time.Time
 	var path string
 	var generation uint64
+	var lastError string
 	tick := time.NewTicker(150 * time.Millisecond)
 	defer tick.Stop()
 
@@ -102,20 +104,24 @@ func (l *loader) run(ctx context.Context) {
 			return
 		}
 
-		times, err := modTimes(path)
+		inputs, err := watchInputs(path)
 		if err != nil {
 			// Renaming the original file back preserves its timestamp.
 			last, pending = nil, nil
-			l.finish(fileLoadResult{generation: generation, err: err})
+			if msg := err.Error(); msg != lastError {
+				lastError = msg
+				l.finish(fileLoadResult{generation: generation, err: err})
+			}
 			return
 		}
-		if !force && maps.Equal(times, last) {
+		lastError = ""
+		if !force && maps.EqualFunc(inputs, last, fileinfo.Same) {
 			pending = nil
 			return
 		}
 		if !force {
-			if !maps.Equal(times, pending) {
-				pending = times
+			if !maps.EqualFunc(inputs, pending, fileinfo.Same) {
+				pending = inputs
 				pendingSince = now
 				return
 			}
@@ -123,16 +129,17 @@ func (l *loader) run(ctx context.Context) {
 				return
 			}
 		}
-		last = times
+		last = inputs
 		pending = nil
 
 		file, err := l.loadFile(ctx, path)
-		l.finish(fileLoadResult{generation: generation, file: file, err: err, times: times})
+		l.finish(fileLoadResult{generation: generation, file: file, err: err, inputs: inputs})
 	}
 
 	for {
 		select {
 		case req := <-l.requests:
+			lastError = ""
 			path = req.path
 			generation = req.generation
 			last, pending = req.resume, nil
@@ -149,28 +156,29 @@ func (l *loader) run(ctx context.Context) {
 	}
 }
 
-// modTimes tracks the binary or the files of a package's module.
-func modTimes(path string) (map[string]time.Time, error) {
-	if gobuild.IsPackage(path) {
-		return gobuild.ModTimes(path)
-	}
+// watchInputs tracks the binary or the files of a package's module.
+func watchInputs(path string) (map[string]os.FileInfo, error) {
 	stat, err := os.Stat(path)
 	if err != nil {
 		return nil, err
 	}
-	return map[string]time.Time{path: stat.ModTime()}, nil
+	if stat.IsDir() && gobuild.IsPackage(path) {
+		return gobuild.Inputs(path)
+	}
+	// The same binary can be resumed under its absolute path.
+	return map[string]os.FileInfo{"": stat}, nil
 }
 
 // loadFile opens path, building it first when it is a package
 // directory, returning a nil interface on failure rather than
 // a nil *goobj.File that would compare non-nil.
 func loadFile(ctx context.Context, path string) (disasm.File, error) {
-	if gobuild.IsPackage(path) {
-		return loadPackage(ctx, path)
-	}
 	info, err := os.Stat(path)
 	if err != nil {
 		return nil, err
+	}
+	if info.IsDir() && gobuild.IsPackage(path) {
+		return loadPackage(ctx, path)
 	}
 	file, err := goobj.Load(path)
 	if err != nil {
