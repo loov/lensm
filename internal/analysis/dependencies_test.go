@@ -74,6 +74,10 @@ func TestRegisterOverlap(t *testing.T) {
 		ops  []string
 		want []int
 	}{
+		{"zero shift preserves writer", []string{"4889d8", "48c1e040", "4889c1"}, []int{0}},
+		{"oversized byte shift kills carry", []string{"f8", "c0e009", "7201"}, nil},
+		{"word shift kills carry at width", []string{"f8", "66c1e910", "7201"}, nil},
+		{"arithmetic shift retains carry", []string{"f8", "66c1f911", "7201"}, []int{1}},
 		{"read AL after AH", []string{"4889d8", "88cc", "0fb6d0"}, []int{0}},
 		{"read AH after AL", []string{"4889d8", "88c8", "0fb6d4"}, []int{0}},
 		{"read whole after AH and AL", []string{"4889d8", "88cc", "88c8", "4889c1"}, []int{0, 1, 2}},

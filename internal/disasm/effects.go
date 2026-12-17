@@ -450,12 +450,24 @@ func x86Effects(in x86.Inst) *Effects {
 				mask = 63
 			}
 			n &= mask
+			r, reg := in.Args[0].(x86.Reg)
+			_, width := x86Reg(r, in.Mode)
+			if !reg {
+				width = in.MemBytes * 8
+			}
 			if n == 0 {
 				e.Writes = RegisterSet{}
 				flags = false
+				// A 32-bit destination still zeroes the upper half.
+				if reg && !(width == 32 && in.Mode == 64) {
+					read, write = false, false
+				}
 				break
 			}
 			e.Undefined = Registers(AF)
+			if op != "SAR" && int(n) >= width {
+				e.Undefined.Add(CF)
+			}
 			if n == 1 {
 				e.Writes.Add(OF)
 			} else {
@@ -465,7 +477,7 @@ func x86Effects(in x86.Inst) *Effects {
 			e.Writes.Add(OF)
 			e.Writes.Add(AF)
 		}
-		if flags && op != "INC" && op != "DEC" {
+		if flags && op != "INC" && op != "DEC" && !e.Undefined.Has(CF) {
 			e.Writes.Add(CF)
 		}
 	}
