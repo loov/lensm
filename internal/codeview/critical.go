@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"loov.dev/lensm/internal/analysis"
+	"loov.dev/lensm/internal/gui"
 )
 
 func chain(p analysis.CriticalPath) (title, value string) {
@@ -14,16 +15,22 @@ func chain(p analysis.CriticalPath) (title, value string) {
 		return "Critical path", "Select instructions in one basic block"
 	}
 	if p.Timed == p.Count {
-		value = fmt.Sprintf("≈%d cycles · %d instructions", p.Cycles, len(p.Rows))
+		title = "Critical path"
+		value = fmt.Sprintf("≈%s · %s", gui.Plural(p.Cycles, "cycle"), gui.Plural(len(p.Rows), "instruction"))
 		if p.Upper {
 			value += " · includes bounds"
 		}
 		if p.Fallback {
 			value += " · form estimates"
 		}
-		return "Critical path", value
+	} else {
+		title = "Longest chain"
+		value = fmt.Sprintf("%d of %s · %d/%d latencies", len(p.Rows), gui.Plural(p.Count, "instruction"), p.Timed, p.Count)
 	}
-	return "Longest chain", fmt.Sprintf("%d of %d instructions · %d/%d latencies", len(p.Rows), p.Count, p.Timed, p.Count)
+	if p.Truncated {
+		title += " · first block only"
+	}
+	return title, value
 }
 
 func portDemand(p analysis.CriticalPath) string {

@@ -102,7 +102,7 @@ func TestInspectorHoverAndDoubleClick(t *testing.T) {
 	base := material.NewTheme()
 	base.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
 	code := &disasm.Code{Arch: "amd64", Insts: []disasm.Inst{
-		{PC: 1, Text: "JMP 0x4", NativeText: "jmp 0x4", RefOffset: 2},
+		{PC: 1, Text: "JMP 0x4", NativeText: "jmp 0x4", RefOffset: 2, Effects: disasm.DecodeEffects("amd64", []byte{0xeb, 0x01})},
 		{},
 		{PC: 4, Text: "RET", NativeText: "ret"},
 	}}
@@ -162,10 +162,10 @@ func TestInspectorHoverAndDoubleClick(t *testing.T) {
 		pointer.Event{Source: pointer.Mouse, Kind: pointer.Release, Position: jump})
 	draw()
 	draw()
-	if !s.pin.Value || s.shown.Inst != &code.Insts[0] || len(s.selection) != 2 || s.selection[0].label != "Selection · "+code.Name {
+	if !s.pin.Value || s.shown.Inst != &code.Insts[0] || len(s.selection) < 2 || s.selection[0].label != "Selection · "+code.Name {
 		t.Fatalf("selection should appear above the pinned jump: %+v", s.selection)
 	}
-	if !strings.Contains(s.selection[1].value, "one basic block") {
+	if !strings.Contains(s.selection[1].label, "first block only") {
 		t.Fatalf("selection crosses a jump: %+v", s.selection)
 	}
 	click(ret)
@@ -524,12 +524,13 @@ func TestTimelineColumn(t *testing.T) {
 	if total, unit := timingScale(ui.stats.path); total != 19 || unit != "steps" {
 		t.Fatal(total, unit)
 	}
-	// Extending the selection past a jump target should replace the bars in place.
+	// Extending past a jump target keeps the first block's bars.
+	ui.Selection.Begin(ViewNativeAsm, 2, false)
 	ui.Selection.Extend(ViewNativeAsm, 22)
 	draw()
 	draw()
-	if ui.columns(gtx).timeline != after.timeline || !slices.ContainsFunc(router.AppendSemantics(nil), func(n input.SemanticNode) bool {
-		return strings.Contains(n.Desc.Label, "one basic block")
+	if ui.columns(gtx).timeline != after.timeline || len(ui.stats.path.Timeline) != 19 || !slices.ContainsFunc(router.AppendSemantics(nil), func(n input.SemanticNode) bool {
+		return strings.Contains(n.Desc.Label, "first basic block")
 	}) {
 		t.Fatal("expected a basic block warning in the same timeline column")
 	}

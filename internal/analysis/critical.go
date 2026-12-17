@@ -17,8 +17,10 @@ type Timing struct {
 	upper, fallback bool
 }
 
-// Analyze only a selected run in one block.
+// CriticalPath covers the selected instructions up to the first block boundary.
 type CriticalPath struct {
+	First           int // index of the first instruction in the listing
+	Truncated       bool
 	Upper, Fallback bool
 	Incomplete      string // first instruction with missing or partial effects
 	Rows            []int
@@ -36,43 +38,42 @@ func estimate(insts []disasm.Inst, graph dependencyGraph, perf []Measurement, fi
 	if first < 0 || last >= len(insts) || last < first {
 		return path
 	}
-	path.Count = last - first + 1
+	path.First = first
 	groups := map[string]int{}
 	for i := first; i <= last; i++ {
 		e := insts[i].Effects
-		if i > first && graph.targets[i] {
-			return CriticalPath{}
-		}
-		if e == nil && insts[i].Text == "" || e != nil && i < last && e.Flow != "" {
-			return CriticalPath{}
+		if (i > first && graph.targets[i]) || (e == nil && insts[i].Text == "") {
+			break
 		}
 		if e == nil || e.Partial != "" {
-			if path.Incomplete == "" {
-				path.Incomplete = insts[i].Text
-			}
-			continue
+			return CriticalPath{First: first, Incomplete: insts[i].Text}
 		}
+		path.Count++
 		p := perf[i]
-		if !p.Known {
-			continue
+		if p.Known {
+			if p.HasLatency {
+				path.Timed++
+			}
+			if addPorts(groups, p.Ports) {
+				path.Ports++
+			}
 		}
-		if p.HasLatency {
-			path.Timed++
-		}
-		if addPorts(groups, p.Ports) {
-			path.Ports++
+		if e.Flow != "" {
+			break
 		}
 	}
-	if path.Incomplete != "" {
-		return CriticalPath{Incomplete: path.Incomplete}
+	if path.Count == 0 {
+		return path
 	}
+	path.Truncated = path.Count < last-first+1
 	path.Pressure, path.Group = portPressure(groups)
 	// Never mix cycles and instruction counts. If timings are incomplete,
 	// weight every instruction equally and show only the chain length.
 	path.Timeline = make([]Timing, path.Count)
 	end := first
-	for i := first; i <= last; i++ {
-		row := &path.Timeline[i-first]
+	for j := range path.Timeline {
+		i := first + j
+		row := &path.Timeline[j]
 		row.From = -1
 		best := 1
 		timed := path.Timed == path.Count

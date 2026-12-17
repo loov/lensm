@@ -15,11 +15,16 @@ type Selection struct {
 func (f *Function) Selection(cpu string, first, last int) Selection {
 	var s Selection
 	costs := f.Costs(cpu)
+	start, end := -1, -1
 	for i := max(first, 0); i <= min(last, len(f.code.Insts)-1); i++ {
 		ix := f.code.Insts[i]
 		if ix.Text == "" {
 			continue
 		}
+		if start < 0 {
+			start = i
+		}
+		end = i
 		s.Instructions++
 		if ix.Size > 0 {
 			s.Bytes += ix.Size
@@ -34,8 +39,8 @@ func (f *Function) Selection(cpu string, first, last int) Selection {
 			s.Measured++
 		}
 	}
-	if first < last && disasm.SupportsEffects(f.code.Arch) {
-		path := estimate(f.code.Insts, f.dependencies(), costs, first, last)
+	if s.Instructions > 1 && disasm.SupportsEffects(f.code.Arch) {
+		path := estimate(f.code.Insts, f.dependencies(), costs, start, end)
 		s.Path = &path
 	}
 	return s

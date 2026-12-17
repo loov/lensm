@@ -11,12 +11,16 @@ import (
 
 func TestSelectionStats(t *testing.T) {
 	add := disasm.Inst{Text: "ADDQ AX, BX", NativeText: "add %rax,%rbx", Mnemonic: "ADD", Size: 3, Effects: disasm.DecodeEffects("amd64", []byte{0x48, 0x01, 0xc3})}
-	ui := Style{UI: &UI{Code: &disasm.Code{Name: "main.f", Arch: "amd64", Insts: []disasm.Inst{add, add}}}, CPU: "SKL"}
-	ui.Selection.Begin(ViewNativeAsm, 1, false)
+	ui := Style{UI: &UI{Code: &disasm.Code{Name: "main.f", Arch: "amd64", Insts: []disasm.Inst{{}, add, add, {}}}}, CPU: "SKL"}
+	// Drag upwards across the blank lines surrounding the block.
+	ui.Selection.Begin(ViewNativeAsm, 3, false)
 	ui.updateSelectionStats()
 	ui.Selection.Extend(ViewNativeAsm, 0)
 	if !ui.updateSelectionStats() || ui.updateSelectionStats() {
 		t.Fatal("expected to compute the selection once")
+	}
+	if p := ui.stats.path; p.First != 1 || p.Count != 2 || p.Truncated {
+		t.Fatalf("outer spacers changed the block: %+v", p)
 	}
 	rows := ui.stats.rows
 	if len(rows) != 4 || rows[0].value != "2 instructions · 6 B · 2 uops (SKL)" ||

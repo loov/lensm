@@ -39,7 +39,7 @@ func TestCriticalPath(t *testing.T) {
 		t.Fatal(p)
 	}
 	insts[1].Effects.Flow = "branch"
-	if p := estimate(insts, graph, perf, 0, 2); p.Count != 0 {
+	if p := estimate(insts, graph, perf, 0, 2); p.Count != 2 || !p.Truncated || p.Ports != 2 || len(p.Timeline) != 2 {
 		t.Fatal(p)
 	}
 	g := map[string]int{}
@@ -141,10 +141,10 @@ func TestCriticalPathAtJoin(t *testing.T) {
 	rows := decodedRows(t, "amd64", "48ffc0", "48ffc0", "75fb")
 	rows[2].RefOffset = -1
 	f := New(&disasm.Code{Arch: "amd64", Insts: rows})
-	if p := f.Selection("SKL", 0, 1).Path; p.Count != 0 {
+	if p := f.Selection("SKL", 0, 1).Path; p.Count != 1 || !p.Truncated || !slices.Equal(p.Rows, []int{0}) {
 		t.Fatalf("crossed an incoming edge: %+v", p)
 	}
-	if p := f.Selection("SKL", 1, 2).Path; p.Count != 2 {
+	if p := f.Selection("SKL", 1, 2).Path; p.Count != 2 || p.Truncated {
 		t.Fatalf("rejected a block starting at the target: %+v", p)
 	}
 }

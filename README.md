@@ -464,10 +464,15 @@ include possible inputs from lanes that might be preserved.
 
 ## Critical path experiment
 
-Select two or more instructions in one basic block to see the estimate.
+Select two or more instructions to see the estimate. Blank lines at
+either end of the selection are ignored. If the selection crosses a
+basic block boundary, the timeline, critical path and port demand cover
+only the first block. Instruction, byte and micro-op counts still cover
+the whole selection.
 Turn on **Dependencies** to highlight a longest chain of register and
-flag dependencies in blue. If any instruction has missing or partial
-effects, Inspect identifies it and omits the path estimate.
+flag dependencies in blue. If an instruction in the first block has
+missing or partial effects, Inspect identifies it and omits the path
+estimate.
 When every row has a measured latency, Lensm weights the chain by
 the input that supplied each dependency on the selected CPU. The
 estimate includes the slowest input available at entry. Inspect labels

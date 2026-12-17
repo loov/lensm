@@ -20,7 +20,7 @@ import (
 
 // Number rows within the selection, including when it was dragged upwards.
 func (ui Style) timingLabels(i int) (string, string, string) {
-	first, _, _ := ui.stats.selection.Range()
+	first := ui.stats.path.First
 	native := ui.stats.selection.View == ViewNativeAsm
 	if ui.ShowGo != ui.ShowNative {
 		native = ui.ShowNative
@@ -101,25 +101,40 @@ func (ui Style) layoutTimeline(gtx layout.Context, c codeColumns, hover codeHove
 	if path == nil {
 		return
 	}
-	start, end, _ := ui.stats.selection.Range()
+	start, end := path.First, path.First+len(path.Timeline)-1
 	lh := c.lineHeight
 	y := func(row int) int { return row*lh + int(ui.asm.Offset) }
 	gap := gtx.Dp(8)
+	notice := func(text string, top int) {
+		label := ui.Theme.Muted(text, .93)
+		label.Font.Style = font.Italic
+		content := gtx
+		bottom := height
+		if ui.Inspector == nil {
+			bottom -= 2*lh + c.pad/2
+		}
+		content.Constraints = layout.Constraints{Max: image.Pt(right-left-2*gap, max(0, bottom))}
+		m := op.Record(gtx.Ops)
+		dims := label.Layout(content)
+		call := m.Stop()
+		if len(path.Timeline) == 0 {
+			top = min(top, bottom-dims.Size.Y-gap)
+		}
+		offset := op.Offset(image.Pt(left+gap, max(0, top))).Push(gtx.Ops)
+		call.Add(gtx.Ops)
+		offset.Pop()
+	}
 	if len(path.Timeline) == 0 {
 		_, reason := chain(*path)
-		label := ui.Theme.Muted("Timeline unavailable. "+reason+".", .93)
-		label.Font.Style = font.Italic
-		if ui.Inspector == nil {
-			height -= 2*lh + c.pad/2
-		}
-		gtx.Constraints = layout.Constraints{Max: image.Pt(right-left-2*gap, max(0, height))}
-		m := op.Record(gtx.Ops)
-		dims := label.Layout(gtx)
-		call := m.Stop()
-		top := max(0, min(y(start), height-dims.Size.Y-gap))
-		defer op.Offset(image.Pt(left+gap, top)).Push(gtx.Ops).Pop()
-		call.Add(gtx.Ops)
+		notice("Timeline unavailable. "+reason+".", y(start))
 		return
+	}
+	axis := y(start) - lh
+	if axis < 0 {
+		axis = y(end + 1)
+	}
+	if path.Truncated {
+		notice("Only the first basic block is shown.", max(y(end+1), axis+lh))
 	}
 	total, unit := timingScale(path)
 	x0, x1 := left+min(2*lh, (right-left)/4), right-gap
@@ -133,10 +148,6 @@ func (ui Style) layoutTimeline(gtx layout.Context, c codeColumns, hover codeHove
 		line.Layout(ui.Theme.Theme, gtx)
 	}
 	defer clip.Rect(image.Rect(left+1, 0, right, height)).Push(gtx.Ops).Pop()
-	axis := y(start) - lh
-	if axis < 0 {
-		axis = y(end + 1)
-	}
 	scale := fmt.Sprintf("%d %s", total, unit)
 	scaleWidth := glyphWidth(gtx, ui.Theme.Theme, sourceLine{Text: scale, TextHeight: ui.TextHeight * .8})
 	if scaleWidth+lh < x1-x0 {
@@ -197,10 +208,12 @@ func (ui Style) timingDescription(i int) string {
 }
 
 func (ui Style) layoutTimingTip(gtx layout.Context, c codeColumns, hover codeHover) {
-	first, _, _ := ui.stats.selection.Range()
-	i := hover.asmIndex - first
 	p := ui.stats.path
-	if ui.selecting || p == nil || i < 0 || i >= len(p.Timeline) || ui.timelineDrag.Dragging() {
+	if ui.selecting || p == nil || ui.timelineDrag.Dragging() {
+		return
+	}
+	i := hover.asmIndex - p.First
+	if i < 0 || i >= len(p.Timeline) {
 		return
 	}
 	text := ui.timingDescription(i)

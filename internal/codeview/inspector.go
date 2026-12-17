@@ -189,14 +189,18 @@ func (s selectionStats) details(function string) []detail {
 		title, value := chain(*s.path)
 		rows = append(rows, detail{label: title, value: value})
 		if ports := portDemand(*s.path); ports != "" {
-			rows = append(rows, detail{label: "Port demand", value: ports})
+			label := "Port demand"
+			if s.path.Truncated {
+				label += " · first block only"
+			}
+			rows = append(rows, detail{label: label, value: ports})
 		}
 		if len(s.path.Timeline) > 0 {
 			label := "Dependency timeline"
 			if s.path.Count != s.path.Timed {
 				label = "Dependency steps · untimed"
 			}
-			first, _, _ := s.selection.Range()
+			first := s.path.First
 			var chain []string
 			for i, row := range s.path.Rows {
 				if i == 6 && len(s.path.Rows) > 7 {
