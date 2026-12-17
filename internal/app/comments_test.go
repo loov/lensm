@@ -171,3 +171,30 @@ func TestLateSourceLookupDoesNotChangeTab(t *testing.T) {
 		t.Fatal("late lookup replaced current tab")
 	}
 }
+
+func TestPendingSharedCommentsKeepBinary(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "comments")
+	a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
+	ui := FileUI{}
+	ui.Config.CommentsPath = path
+	if err := os.WriteFile(path, []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, bin := range []string{a, b} {
+		ui.loadCommentsForPath(bin)
+		c := comments.Coord{View: comments.ViewGoAsm, Function: bin, PC: 1}
+		if err := ui.Comments.SetBuffered(c, "note"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ui.loadCommentsForPath(a)
+	if err := os.WriteFile(path, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ui.flushPending()
+	records := ui.Comments.All()
+	if len(records) != 2 || records[0].Binary != a || records[1].Binary != b {
+		t.Fatalf("wrong binary after retry: %v", records)
+	}
+}

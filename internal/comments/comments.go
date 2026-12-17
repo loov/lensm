@@ -125,6 +125,8 @@ func (store *Store) Path() string {
 	return store.path
 }
 
+func (store *Store) Binary() string { return store.binary }
+
 func (store *Store) Get(coord Coord) string {
 	if store == nil {
 		return ""

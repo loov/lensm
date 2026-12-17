@@ -123,7 +123,7 @@ type FileUI struct {
 	// settingsPath is where Settings are saved, empty for none.
 	settingsPath string
 
-	unsavedComments map[string]*comments.Store
+	unsavedComments map[commentFile]*comments.Store
 	MCP             *mcp.AppServer
 
 	window *app.Window

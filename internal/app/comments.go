@@ -20,21 +20,25 @@ func (ui *FileUI) flushComments(store *comments.Store) bool {
 	return true
 }
 
+type commentFile struct{ path, binary string }
+
 func (ui *FileUI) loadCommentsForPath(exePath string) {
 	// Keep failed writes for the next flush, even across a file switch.
 	if !ui.flushComments(ui.Comments) {
 		if ui.unsavedComments == nil {
-			ui.unsavedComments = make(map[string]*comments.Store)
+			ui.unsavedComments = make(map[commentFile]*comments.Store)
 		}
-		ui.unsavedComments[ui.Comments.Path()] = ui.Comments
+		key := commentFile{ui.Comments.Path(), ui.Comments.Binary()}
+		ui.unsavedComments[key] = ui.Comments
 	}
 	path := ui.Config.CommentsPath
 	if path == "" {
 		path = comments.DefaultPath(exePath)
 	}
-	if pending := ui.unsavedComments[path]; pending != nil {
+	key := commentFile{path, comments.CleanPath(exePath)}
+	if pending := ui.unsavedComments[key]; pending != nil {
 		ui.Comments = pending
-		delete(ui.unsavedComments, path)
+		delete(ui.unsavedComments, key)
 		return
 	}
 	// On error the store still works in memory and refuses to overwrite
