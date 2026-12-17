@@ -17,6 +17,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"loov.dev/lensm/internal/disasm"
 )
@@ -42,6 +43,16 @@ func IsPackage(path string) bool {
 	return false
 }
 
+// TempDir returns an absolute directory so build outputs keep the same
+// paths when the go command changes its working directory.
+func TempDir(pattern string) (string, error) {
+	root, err := filepath.Abs(os.TempDir())
+	if err != nil {
+		return "", err
+	}
+	return os.MkdirTemp(root, pattern)
+}
+
 // Run builds the main package in dir with the go command.
 func Run(ctx context.Context, dir string) (*Build, error) {
 	// go build -o writes an archive for any other package, which lensm
@@ -59,7 +70,7 @@ func Run(ctx context.Context, dir string) (*Build, error) {
 	}
 	modules := strings.Fields(out)
 
-	tmp, err := os.MkdirTemp("", "lensm-build-")
+	tmp, err := TempDir("lensm-build-")
 	if err != nil {
 		return nil, err
 	}
@@ -86,6 +97,7 @@ func Run(ctx context.Context, dir string) (*Build, error) {
 func goCommand(ctx context.Context, dir string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, "go", args...)
 	cmd.Dir = dir
+	cmd.WaitDelay = time.Second
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {

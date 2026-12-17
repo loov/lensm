@@ -5,6 +5,7 @@ import (
 	"image"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -206,5 +207,57 @@ func TestCloseWaitsForExampleCleanup(t *testing.T) {
 	case <-done:
 	default:
 		t.Fatal("close returned before worker finished")
+	}
+}
+
+func TestCancelExampleBuild(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses a shell wrapper")
+	}
+	dir := t.TempDir()
+	t.Chdir(dir)
+	t.Setenv("TMPDIR", ".")
+	t.Setenv("GOTMPDIR", dir)
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	// The wrapper holds the output pipe open after cancellation.
+	const script = `#!/bin/sh
+set -e
+mkdir "$GOTMPDIR/go-build-test"
+sleep 5 &
+echo ready > ../ready
+wait
+`
+	if err := os.WriteFile(filepath.Join(dir, "go"), []byte(script), 0755); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { _, err := benchmarkLoops(ctx, "", "5ms"); done <- err }()
+	deadline := time.After(5 * time.Second)
+	for {
+		if _, err := os.Stat("ready"); err == nil {
+			break
+		}
+		select {
+		case err := <-done:
+			t.Fatal("wrapper failed", err)
+		case <-deadline:
+			t.Fatal("wrapper never started")
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+	cancel()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("canceled build succeeded")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("still waiting on inherited pipes")
+	}
+	files, err := os.ReadDir(dir)
+	if err != nil || len(files) != 2 {
+		t.Fatal("temporary build outputs remain", files, err)
 	}
 }

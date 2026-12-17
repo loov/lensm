@@ -9,9 +9,11 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"loov.dev/lensm/internal/analysis"
 	"loov.dev/lensm/internal/disasm"
+	"loov.dev/lensm/internal/gobuild"
 	"loov.dev/lensm/internal/goobj"
 	"loov.dev/lensm/internal/sidebar"
 	"loov.dev/lensm/testdata"
@@ -41,13 +43,19 @@ var examples = []struct{ name, title, guide string }{
 
 // Both the listings and the host benchmark build bundled sources.
 // Empty GOFLAGS alone still picks up flags saved by go env -w.
-func exampleBuildEnv(osName, arch string) []string {
-	return append(os.Environ(), "GOOS="+osName, "GOARCH="+arch, "CGO_ENABLED=0", "GOWORK=off", "GOENV=off", "GOFLAGS=", "GOTOOLCHAIN=local")
+func exampleBuild(ctx context.Context, dir, osName, arch string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "go", args...)
+	cmd.Dir = dir
+	// A killed go process can leave its work directory and child pipes open.
+	cmd.WaitDelay = time.Second
+	cmd.Env = append(cmd.Environ(), "GOTMPDIR="+dir, "GOOS="+osName, "GOARCH="+arch,
+		"CGO_ENABLED=0", "GOWORK=off", "GOENV=off", "GOFLAGS=", "GOTOOLCHAIN=local")
+	return cmd
 }
 
 // buildExamples retains only the listings. The examples never run.
 func buildExamples(ctx context.Context, arch string) ([]*disasm.Code, error) {
-	dir, err := os.MkdirTemp("", "lensm-examples-")
+	dir, err := gobuild.TempDir("lensm-examples-")
 	if err != nil {
 		return nil, err
 	}
@@ -55,9 +63,7 @@ func buildExamples(ctx context.Context, arch string) ([]*disasm.Code, error) {
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), testdata.ExampleSource, 0600); err != nil {
 		return nil, err
 	}
-	cmd := exec.CommandContext(ctx, "go", "build", "-o", "examples", "main.go")
-	cmd.Dir = dir
-	cmd.Env = exampleBuildEnv("linux", arch)
+	cmd := exampleBuild(ctx, dir, "linux", arch, "build", "-o", "examples", "main.go")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return nil, fmt.Errorf("building examples requires Go on PATH (%w)\n%s", err, out)
 	}

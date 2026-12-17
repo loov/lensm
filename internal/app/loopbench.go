@@ -16,6 +16,7 @@ import (
 
 	"loov.dev/lensm/internal/analysis"
 	"loov.dev/lensm/internal/disasm"
+	"loov.dev/lensm/internal/gobuild"
 	"loov.dev/lensm/internal/goobj"
 	"loov.dev/lensm/internal/gui"
 	"loov.dev/lensm/testdata"
@@ -47,7 +48,7 @@ func (c loopComparison) String() string {
 // Only the bundled benchmark runs. Analyze the exact host executable it used.
 func benchmarkLoops(ctx context.Context, cpu, duration string) (loopComparison, error) {
 	var c loopComparison
-	dir, err := os.MkdirTemp("", "lensm-sums-")
+	dir, err := gobuild.TempDir("lensm-sums-")
 	if err != nil {
 		return c, err
 	}
@@ -58,9 +59,7 @@ func benchmarkLoops(ctx context.Context, cpu, duration string) (loopComparison, 
 		}
 	}
 	path := filepath.Join(dir, "sums.test.exe")
-	build := exec.CommandContext(ctx, "go", "test", "-c", "-o", path, "main.go", "main_test.go")
-	build.Dir = dir
-	build.Env = exampleBuildEnv(runtime.GOOS, runtime.GOARCH)
+	build := exampleBuild(ctx, dir, runtime.GOOS, runtime.GOARCH, "test", "-c", "-o", path, "main.go", "main_test.go")
 	if out, err := build.CombinedOutput(); err != nil {
 		return c, fmt.Errorf("building benchmarks: %w\n%s", err, out)
 	}
