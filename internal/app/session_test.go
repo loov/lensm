@@ -211,3 +211,21 @@ func TestWasmStaleSelection(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestRestoreEmptySession(t *testing.T) {
+	ui := NewPreview()
+	defer ui.Close()
+	dir := t.TempDir()
+	ui.Config.Path = filepath.Join(dir, "a")
+	f := navigationTestFile{[]disasm.Func{navigationTestFunc("x"), navigationTestFunc("y")}}
+	ui.SetFile(f)
+	ui.closeTab(0)
+	ui.Config.Path = filepath.Join(dir, "b")
+	ui.SetFile(f)
+	ui.openTab(f.funcs[1], false)
+	ui.Config.Path = filepath.Join(dir, "a")
+	ui.SetFile(f)
+	if len(ui.CodeTabs) != 0 {
+		t.Errorf("restored %d tabs after closing every tab", len(ui.CodeTabs))
+	}
+}

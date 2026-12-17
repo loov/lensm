@@ -106,7 +106,10 @@ func (n *Navigation) restore(file disasm.File, session Session, reload bool, fal
 		n.CodeTabs = append(n.CodeTabs, tab)
 		return tab
 	}
-	if !reload && len(session.Tabs) > 0 {
+	if !reload && session.Path != "" {
+		if len(session.Tabs) == 0 {
+			return
+		}
 		active = session.Active
 		for _, saved := range session.Tabs {
 			tab := add(disasm.FuncRef{Name: saved.Func, Entry: saved.Entry}, false)
