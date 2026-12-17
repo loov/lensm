@@ -254,3 +254,59 @@ func TestLoaderClose(t *testing.T) {
 		t.Fatal("late result still open")
 	}
 }
+
+func TestLoaderPreservesSpaces(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "bin")
+	for _, p := range []string{path, path + " "} {
+		if err := os.WriteFile(p, []byte("v1"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	l := newLoader(func(_ context.Context, p string) (disasm.File, error) {
+		if p != path+" " {
+			t.Errorf("loaded %q", p)
+		}
+		return nil, nil
+	}, false)
+	defer l.Close()
+	l.Request(fileLoadRequest{path: path + " "})
+	if result := <-l.Results(); result.err != nil {
+		t.Fatal(result.err)
+	}
+}
+
+func TestWatchRestoredFile(t *testing.T) {
+	if testing.Short() {
+		t.Skip("waits for the debounce")
+	}
+	path := filepath.Join(t.TempDir(), "bin")
+	if err := os.WriteFile(path, []byte("v1"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	l := newLoader(func(context.Context, string) (disasm.File, error) { return nil, nil }, true)
+	defer l.Close()
+	l.Request(fileLoadRequest{path: path})
+	if res := <-l.Results(); res.err != nil {
+		t.Fatal(res.err)
+	}
+	if err := os.Rename(path, path+".away"); err != nil {
+		t.Fatal(err)
+	}
+	if res := <-l.Results(); !os.IsNotExist(res.err) {
+		t.Fatalf("missing file: %+v", res)
+	}
+	if err := os.Rename(path+".away", path); err != nil {
+		t.Fatal(err)
+	}
+	timeout := time.After(5 * time.Second)
+	for {
+		select {
+		case res := <-l.Results():
+			if res.err == nil {
+				return
+			}
+		case <-timeout:
+			t.Fatal("no recovery after restoring binary")
+		}
+	}
+}

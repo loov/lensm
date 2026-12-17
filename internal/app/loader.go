@@ -4,7 +4,7 @@ import (
 	"context"
 	"maps"
 	"os"
-	"strings"
+
 	"sync/atomic"
 	"time"
 
@@ -105,6 +105,8 @@ func (l *loader) run(ctx context.Context) {
 
 		times, err := modTimes(path)
 		if err != nil {
+			// Renaming the original file back preserves its timestamp.
+			last, pending = nil, nil
 			l.finish(fileLoadResult{generation: generation, err: err})
 			return
 		}
@@ -132,7 +134,7 @@ func (l *loader) run(ctx context.Context) {
 	for {
 		select {
 		case req := <-l.requests:
-			path = strings.TrimSpace(req.path)
+			path = req.path
 			generation = req.generation
 			last, pending = req.resume, nil
 			if last == nil {
