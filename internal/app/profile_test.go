@@ -96,3 +96,38 @@ func TestWatchProfileRecovery(t *testing.T) {
 		t.Fatal("unexpected comparison after reopen")
 	}
 }
+
+func TestCompareSameProfileWithUnnamedFrame(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "same.pprof")
+	fn := &profile.Function{ID: 1, Name: "f"}
+	caller := &profile.Location{ID: 1, Address: 16, Line: []profile.Line{{Function: fn}}}
+	leaf := &profile.Location{ID: 2, Address: 17}
+	p := profile.Profile{
+		SampleType: []*profile.ValueType{{Type: "cpu", Unit: "nanoseconds"}},
+		Function:   []*profile.Function{fn},
+		Location:   []*profile.Location{caller, leaf},
+		Sample:     []*profile.Sample{{Location: []*profile.Location{leaf, caller}, Value: []int64{100}}},
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = p.Write(f); err != nil {
+		t.Fatal(err)
+	}
+	if err = f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	ui := NewPreview()
+	defer ui.Close()
+	ui.File = disasm.Share(navigationTestFile{[]disasm.Func{sameNameFunc(16)}})
+	ui.setProfile(path, "")
+	ui.setBaseProfile(path)
+	if ui.Profile == nil || ui.BaseProfile == nil {
+		t.Fatal(ui.profileError, ui.baseError)
+	}
+	diff, err := ui.Profile.Minus(ui.BaseProfile)
+	if err != nil || diff.CallIndex().Weight("f") != 0 {
+		t.Fatal(err, diff)
+	}
+}

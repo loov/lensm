@@ -46,7 +46,7 @@ type Profile struct {
 }
 
 // Stack is the functions one sample was in, the one running first, and
-// the sample's value. A function without a name is "".
+// the sample's value. Load preserves unresolved frames as "[unknown]".
 type Stack struct {
 	Funcs []string
 	Value int64
@@ -123,7 +123,7 @@ func Load(path, sample string, lookup Lookup, nameAt NameAt) (*Profile, error) {
 
 	prof := &Profile{Type: types[value], Types: types}
 	var shift int64
-	physical := physical
+	var names map[*profile.Location]string
 	if lookup != nil {
 		var ok bool
 		shift, ok = profileShift(p.Location, lookup)
@@ -132,7 +132,7 @@ func Load(path, sample string, lookup Lookup, nameAt NameAt) (*Profile, error) {
 		}
 
 		prof.aliases = make(map[string]string)
-		physical = renamer(lookup, nameAt, shift, prof.aliases)
+		names = make(map[*profile.Location]string, len(p.Location))
 	}
 
 	// A recursive stack passes a call more than once; each sample counts
@@ -144,21 +144,32 @@ func Load(path, sample string, lookup Lookup, nameAt NameAt) (*Profile, error) {
 		if len(s.Location) == 0 {
 			continue
 		}
-		if s.Location[0].Address != 0 {
-			prof.Flat = append(prof.Flat, Sample{ID: id + 1, PC: uint64(int64(s.Location[0].Address) - shift), Value: v})
-		}
 		clear(seenCalls)
-		stack := Stack{Value: v}
+		stack := Stack{Value: v, Funcs: make([]string, len(s.Location))}
 		for i, loc := range s.Location {
-			if i > 0 && loc.Address != 0 {
-				pc := uint64(int64(loc.Address) - shift)
-				if !seenCalls[pc] {
-					seenCalls[pc] = true
-					prof.Calls = append(prof.Calls, Sample{ID: id + 1, PC: pc, Value: v})
+			pc := uint64(int64(loc.Address) - shift)
+			name, ok := names[loc]
+			if !ok {
+				name = physical(loc)
+				if names != nil {
+					if loc.Address != 0 && nameAt != nil && len(lookup[name]) == 0 {
+						name = prof.resolveName(name, pc, nameAt)
+					}
+					names[loc] = name
 				}
 			}
-			// Keep unresolved frames so a caller never inherits its callee's flat samples.
-			stack.Funcs = append(stack.Funcs, cmp.Or(physical(loc), "[unknown]"))
+			// Preserve the frame even if there is no symbol or address.
+			stack.Funcs[i] = cmp.Or(name, "[unknown]")
+			if loc.Address == 0 {
+				continue
+			}
+			sample := Sample{ID: id + 1, PC: pc, Value: v}
+			if i == 0 {
+				prof.Flat = append(prof.Flat, sample)
+			} else if !seenCalls[pc] {
+				seenCalls[pc] = true
+				prof.Calls = append(prof.Calls, sample)
+			}
 		}
 		prof.Stacks = append(prof.Stacks, stack)
 	}
@@ -178,37 +189,23 @@ func physical(loc *profile.Location) string {
 	return loc.Line[len(loc.Line)-1].Function.Name
 }
 
-// renamer returns physical, with the names the binary doesn't know
-// replaced by the binary's name for the location's address. A caller's
-// address is the return address, which can be the next function's
-// entry after a call that doesn't return, so the address before it is
-// tried too; the name that ends in the profile's wins.
-func renamer(lookup Lookup, nameAt NameAt, shift int64, aliases map[string]string) func(*profile.Location) string {
-	names := map[*profile.Location]string{}
-	return func(loc *profile.Location) string {
-		if name, ok := names[loc]; ok {
-			return name
-		}
-		name := physical(loc)
-		if name == "" && nameAt != nil && loc.Address != 0 {
-			name = nameAt(uint64(int64(loc.Address) - shift))
-		} else if len(lookup[name]) == 0 && name != "" && nameAt != nil && loc.Address != 0 {
-			pc := uint64(int64(loc.Address) - shift)
-			for _, at := range []uint64{pc, pc - 1} {
-				if n := nameAt(at); n == name || strings.HasSuffix(n, "."+name) {
-					if prev, ok := aliases[name]; ok && prev != n {
-						aliases[name] = "" // ambiguous without the original binary
-					} else {
-						aliases[name] = n
-					}
-					name = n
-					break
-				}
-			}
-		}
-		names[loc] = name
-		return name
+// A caller's return address can be the next function's entry. A local
+// assembly symbol may match the qualified name on the preceding byte.
+func (prof *Profile) resolveName(name string, pc uint64, nameAt NameAt) string {
+	if name == "" {
+		return nameAt(pc)
 	}
+	for _, at := range []uint64{pc, pc - 1} {
+		if n := nameAt(at); n == name || strings.HasSuffix(n, "."+name) {
+			if prev, ok := prof.aliases[name]; ok && prev != n {
+				prof.aliases[name] = "" // ambiguous without the original binary
+			} else {
+				prof.aliases[name] = n
+			}
+			return n
+		}
+	}
+	return name
 }
 
 // aggregate sums the samples of stacks per function and per call

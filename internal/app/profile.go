@@ -69,6 +69,14 @@ func (ui *FileUI) setBaseProfile(path string) {
 		return
 	}
 	stamp := profileTime(path)
+	// Reloading the same file without the binary loses resolved names
+	// for frames with only a PC, creating a difference against itself.
+	if path == ui.Config.ProfilePath && ui.profileError == nil && !stamp.IsZero() && stamp.Equal(ui.profileModTime) {
+		ui.Config.BaseProfilePath = path
+		ui.baseModTime = stamp
+		ui.BaseProfile = ui.Profile
+		return
+	}
 	base, err := pprof.Load(path, ui.Profile.Type, nil, nil)
 	if err == nil && base.Type != ui.Profile.Type {
 		err = fmt.Errorf("it has no %s", ui.Profile.Type)
