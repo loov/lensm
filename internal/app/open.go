@@ -3,7 +3,6 @@ package app
 
 import (
 	"image"
-	"strconv"
 
 	"gioui.org/app"
 	"gioui.org/text"
@@ -25,9 +24,7 @@ func Open(config FileUIConfig, font, filter string, textSize int, explicitTextSi
 	theme.TextSize = unit.Sp(textSize)
 
 	ui := NewFileUI(windows, theme)
-	if explicitTextSize {
-		ui.SettingsDialog.TextSize.SetText(strconv.Itoa(textSize))
-	} else {
+	if !explicitTextSize {
 		theme.TextSize = unit.Sp(ui.Settings.TextSize)
 	}
 	if config.Path == "" {

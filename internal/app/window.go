@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -185,7 +184,6 @@ func newFileUI(windows *gui.Windows, theme *material.Theme, settings AppSettings
 	ui.belowSplit.Ratio = settings.BelowRatio
 	ui.SettingsDialog.TextSize.SingleLine = true
 	ui.SettingsDialog.TextSize.Submit = true
-	ui.SettingsDialog.TextSize.SetText(strconv.Itoa(settings.TextSize))
 	ui.Comments = comments.NewMemory("")
 	ui.QuickOpen.Lookup = func(pattern string) (disasm.Func, bool) {
 		pc, ok := parseAddress(pattern)

@@ -22,8 +22,9 @@ import (
 // settingsDialog is the state of the settings dialog, its widgets and
 // the settings to put back on Cancel.
 type settingsDialog struct {
-	open     bool
-	snapshot dialogSettings
+	open         bool
+	snapshot     dialogSettings
+	snapshotSize unit.Sp // -text-size can override the saved value.
 
 	CPU, ARM64CPU             gui.SelectList
 	Nav                       gui.NavList
@@ -55,13 +56,15 @@ func (ui *FileUI) openSettings() {
 	ui.SettingsDialog.CPU.Selected = -1
 	ui.SettingsDialog.ARM64CPU = gui.NewVerticalSelectList()
 	ui.SettingsDialog.ARM64CPU.Selected = -1
-	ui.SettingsDialog.TextSize.SetText(strconv.Itoa(ui.Settings.TextSize))
+	ui.SettingsDialog.snapshotSize = ui.Theme.TextSize
+	ui.SettingsDialog.TextSize.SetText(strconv.Itoa(int(ui.Theme.TextSize)))
 }
 
 func (ui *FileUI) closeSettings(keep bool) {
 	if !keep {
 		s := ui.Settings
 		s.dialogSettings = ui.SettingsDialog.snapshot
+		ui.Theme.TextSize = ui.SettingsDialog.snapshotSize
 		ui.applySettings(s)
 	}
 	ui.SettingsDialog.open = false
@@ -71,7 +74,6 @@ func (ui *FileUI) closeSettings(keep bool) {
 func (ui *FileUI) applySettings(s AppSettings) {
 	s.SyntaxStyle = syntax.NormalizeStyle(s.SyntaxStyle)
 	ui.Theme.SetDark(s.Dark)
-	ui.Theme.TextSize = unit.Sp(s.TextSize)
 	ui.ShowGoAsm.Value = s.ShowGoAsm
 	ui.ShowNativeAsm.Value = s.ShowNativeAsm
 	ui.ShowSource.Value = s.ShowSource
@@ -309,6 +311,7 @@ func (ui *FileUI) handleSettingsActions(gtx layout.Context) {
 		s.SyncScroll, changed = ui.SettingsDialog.SyncScroll.Value, true
 	}
 	if value, ok := ui.updateTextSize(gtx); ok {
+		ui.Theme.TextSize = unit.Sp(value)
 		s.TextSize, changed = value, true
 	}
 	if changed {
@@ -367,6 +370,9 @@ func (ui *FileUI) updateTextSize(gtx layout.Context) (int, bool) {
 	value, err := strconv.Atoi(strings.TrimSpace(editor.Text()))
 	if err != nil {
 		editor.SetText(strconv.Itoa(int(ui.Theme.TextSize)))
+		return 0, false
+	}
+	if !submitted && value == int(ui.Theme.TextSize) {
 		return 0, false
 	}
 	value = min(max(value, minTextSize), maxTextSize)

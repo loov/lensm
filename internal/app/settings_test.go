@@ -5,6 +5,9 @@ import (
 	"path/filepath"
 	"testing"
 
+	"gioui.org/layout"
+	"gioui.org/op"
+
 	"loov.dev/lensm/internal/disasm"
 )
 
@@ -60,5 +63,27 @@ func TestCancelPreservesSession(t *testing.T) {
 	session, ok := ui.Settings.session(ui.loadedPath)
 	if ui.Settings.Dark || !ok || len(session.Tabs) != 1 || ui.Settings.LastPath != ui.loadedPath {
 		t.Errorf("Cancel restored unrelated state: %+v", ui.Settings)
+	}
+}
+
+func TestTextSizeOverride(t *testing.T) {
+	ui := NewPreview()
+	defer ui.Close()
+	ui.Theme.TextSize = 23
+	gtx := layout.Context{Ops: new(op.Ops)}
+	ui.runMenuItem(gtx, menuSyncScroll)
+	ui.openSettings()
+	ui.handleSettingsActions(gtx)
+	if ui.Theme.TextSize != 23 || ui.Settings.TextSize != 12 || ui.SettingsDialog.TextSize.Text() != "23" {
+		t.Errorf("override lost or persisted on open: %v, %v", ui.Theme.TextSize, ui.Settings.TextSize)
+	}
+	ui.SettingsDialog.TextSize.SetText("18")
+	ui.handleSettingsActions(gtx)
+	if ui.Theme.TextSize != 18 || ui.Settings.TextSize != 18 {
+		t.Errorf("edit ignored: %v, %v", ui.Theme.TextSize, ui.Settings.TextSize)
+	}
+	ui.closeSettings(false)
+	if ui.Theme.TextSize != 23 || ui.Settings.TextSize != 12 {
+		t.Errorf("Cancel did not restore override: %v, %v", ui.Theme.TextSize, ui.Settings.TextSize)
 	}
 }
