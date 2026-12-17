@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"os"
 
 	"loov.dev/lensm/internal/comments"
@@ -10,6 +11,8 @@ import (
 // Document owns the successfully opened file and everything derived
 // from it. The window and MCP each hold a reference to File.
 type Document struct {
+	ctx          context.Context
+	cancel       context.CancelFunc
 	loadedPath   string
 	loadedInfo   os.FileInfo
 	loadedInputs map[string]os.FileInfo
@@ -20,6 +23,9 @@ type Document struct {
 }
 
 func (d *Document) close() {
+	if d.cancel != nil {
+		d.cancel()
+	}
 	if d.File != nil {
 		_ = d.File.Close()
 		d.File = nil
@@ -65,7 +71,8 @@ func (ui *FileUI) SetFile(file disasm.File) {
 	previous := ui.Document
 	ui.loadCommentsForPath(path)
 	ui.side.resetDocument()
-	ui.Document = Document{loadedPath: path, File: disasm.Share(file), Comments: ui.Comments}
+	ctx, cancel := context.WithCancel(context.Background())
+	ui.Document = Document{ctx: ctx, cancel: cancel, loadedPath: path, File: disasm.Share(file), Comments: ui.Comments}
 	if disk, ok := file.(diskFile); ok {
 		ui.loadedInfo = disk.info
 	}
@@ -123,4 +130,26 @@ func (ui *FileUI) currentPath() string {
 		return ui.requested.path
 	}
 	return ui.Config.Path
+}
+
+// runDocumentTask holds the file while work runs and applies its result
+// on the event loop only while the same document is open.
+func (ui *FileUI) runDocumentTask(work func() func()) {
+	if ui.completed == nil {
+		work()()
+		return
+	}
+	file, ctx, completed := ui.File.Acquire(), ui.ctx, ui.completed
+	ui.workers.Go(func() {
+		defer file.Close()
+		apply := work()
+		select {
+		case completed <- func() {
+			if ctx.Err() == nil {
+				apply()
+			}
+		}:
+		case <-ctx.Done():
+		}
+	})
 }

@@ -138,6 +138,7 @@ type FileUI struct {
 	picker        *explorer.Explorer
 	loader        *loader
 	invalidate    chan struct{}
+	completed     chan func()
 	pickerResults chan pickerResult
 	codeResults   chan codeResult
 	indexResults  chan indexResult
@@ -211,6 +212,7 @@ func (ui *FileUI) Run(w *app.Window) error {
 	ui.picker = picker
 	invalidate := make(chan struct{}, 1)
 	ui.invalidate = invalidate
+	ui.completed = make(chan func())
 	pickerResults := make(chan pickerResult)
 	ui.pickerResults = pickerResults
 	codeResults := make(chan codeResult)
@@ -233,6 +235,7 @@ func (ui *FileUI) Run(w *app.Window) error {
 		ui.picker = nil
 		ui.loader = nil
 		ui.invalidate = nil
+		ui.completed = nil
 		ui.pickerResults = nil
 		ui.codeResults = nil
 		ui.indexResults = nil
@@ -265,6 +268,9 @@ func (ui *FileUI) Run(w *app.Window) error {
 		select {
 		case result := <-loader.Results():
 			ui.finishLoad(result)
+			w.Invalidate()
+		case apply := <-ui.completed:
+			apply()
 			w.Invalidate()
 		case <-invalidate:
 			w.Invalidate()
@@ -595,6 +601,9 @@ func (ui *FileUI) Close() {
 		ui.exited = nil
 	}
 	ui.examples.stop()
+	if ui.cancel != nil {
+		ui.cancel()
+	}
 	ui.workers.Wait()
 	if ui.MCP != nil {
 		_ = ui.MCP.Close()
