@@ -198,3 +198,28 @@ func TestPendingSharedCommentsKeepBinary(t *testing.T) {
 		t.Fatalf("wrong binary after retry: %v", records)
 	}
 }
+
+func TestCommentLoadWarningSurvivesSettingsSave(t *testing.T) {
+	dir := t.TempDir()
+	ui := FileUI{settingsPath: filepath.Join(dir, "config.json"), sessionDirty: true}
+	bin := filepath.Join(dir, "app")
+	path := comments.DefaultPath(bin)
+	if err := os.WriteFile(path, []byte("{"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	ui.loadCommentsForPath(bin)
+	ui.flushPending()
+	if _, ok := ui.transientStatus(layout.Context{}); !ok {
+		t.Error("settings save cleared the unreadable sidecar warning")
+	}
+	if err := os.WriteFile(path, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ui.Comments.SetBuffered(comments.Coord{View: comments.ViewGoAsm, Function: "f", PC: 1}, "note"); err != nil {
+		t.Fatal(err)
+	}
+	ui.flushPending()
+	if message, ok := ui.transientStatus(layout.Context{}); ok {
+		t.Errorf("warning remains after successful retry: %s", message)
+	}
+}

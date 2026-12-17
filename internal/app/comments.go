@@ -45,8 +45,7 @@ func (ui *FileUI) loadCommentsForPath(exePath string) {
 	// the unreadable file; say so, since edits won't reach disk.
 	store, err := ui.Comments.Reopen(path, exePath)
 	if err != nil {
-		ui.saveError = "comments not loaded, edits won't be saved: " + err.Error()
-		fmt.Fprintln(os.Stderr, ui.saveError)
+		fmt.Fprintln(os.Stderr, "comments not loaded:", err)
 	}
 	ui.Comments = store
 }

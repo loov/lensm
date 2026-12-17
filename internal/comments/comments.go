@@ -55,6 +55,7 @@ type Store struct {
 	path    string
 	binary  string
 	records map[string]Record
+	loadErr error
 	// touched marks keys mutated since the last sync with the file;
 	// saves merge the on-disk state for all other keys, so another lensm
 	// process writing the same sidecar loses only conflicting edits to
@@ -88,7 +89,8 @@ func Open(path, binaryPath string) (*Store, error) {
 	if path == "" {
 		return store, nil
 	}
-	return store, store.load()
+	store.loadErr = store.load()
+	return store, store.loadErr
 }
 
 // Reopen refreshes the same sidecar in place so pending requests and
@@ -103,6 +105,7 @@ func (store *Store) Reopen(path, binaryPath string) (*Store, error) {
 		return store, store.mergeExternalLocked()
 	}
 	fresh, err := Open(path, binaryPath)
+	store.loadErr = err
 	if err == nil {
 		store.records, store.preserved = fresh.records, fresh.preserved
 	}
@@ -116,6 +119,16 @@ func NewMemory(binaryPath string) *Store {
 		records: map[string]Record{},
 		touched: map[string]bool{},
 	}
+}
+
+// LoadError reports the last attempt to read or merge the sidecar.
+func (store *Store) LoadError() error {
+	if store == nil {
+		return nil
+	}
+	store.mu.RLock()
+	defer store.mu.RUnlock()
+	return store.loadErr
 }
 
 func (store *Store) Path() string {
@@ -473,6 +486,7 @@ func (store *Store) saveLocked() error {
 // save would replace it with only this process's records.
 func (store *Store) mergeExternalLocked() error {
 	disk, err := Open(store.path, store.binary)
+	store.loadErr = err
 	if err != nil {
 		return fmt.Errorf("not overwriting %q: %w", store.path, err)
 	}

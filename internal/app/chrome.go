@@ -290,6 +290,9 @@ func (ui *FileUI) transientStatus(gtx layout.Context) (string, bool) {
 	if ui.saveError != "" {
 		return ui.saveError, true
 	}
+	if err := ui.Comments.LoadError(); err != nil {
+		return "comments not loaded, edits won't be saved: " + err.Error(), true
+	}
 	const copyStatusFor = 2 * time.Second
 	if ui.copyStatus != "" && !ui.copyStatusAt.IsZero() {
 		if gtx.Now.Sub(ui.copyStatusAt) >= copyStatusFor {
