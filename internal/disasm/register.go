@@ -48,6 +48,24 @@ func armName(token string) Register {
 	return NoRegister
 }
 
+// NameForBytes gives an implicit result its byte alias when the
+// consumer reads exactly one of the separately named x86 bytes.
+func (r Register) NameForBytes(mask ByteMask) string {
+	if mask == 1 || mask == 2 {
+		base := x86.AL
+		if mask == 2 {
+			base = x86.AH
+		}
+		switch {
+		case r >= RAX && r <= RBX:
+			return (base + x86.Reg(r-RAX)).String()
+		case r >= EAX && r <= EBX:
+			return (base + x86.Reg(r-EAX)).String()
+		}
+	}
+	return r.String()
+}
+
 // RegisterByte identifies explicit byte operands in instructions like
 // CMPB AH, AL. Go spells wider aliases alike, so leave those unrestricted.
 func RegisterByte(token string) ByteMask {

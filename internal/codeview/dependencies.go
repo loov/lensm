@@ -320,7 +320,7 @@ func DependencyName(code *disasm.Code, in analysis.Dependency, native bool) stri
 		return "stack"
 	}
 	ix := &code.Insts[in.From]
-	name := in.Register.String()
+	name := in.Register.NameForBytes(in.Mask)
 	if !explicitWriter(code, in) {
 		return name
 	}

@@ -85,7 +85,8 @@ func TestImplicitMultiply(t *testing.T) {
 		source byte
 		want   string
 	}{
-		{"mul %ah", []byte{0xf6, 0xe4}, 0xd8, "RAX"},
+		{"mul %ah", []byte{0xf6, 0xe4}, 0xd8, "AL"},
+		{"mul %ah", []byte{0xf6, 0xe4}, 0xdc, "AH"},
 		{"inc %ah", []byte{0xfe, 0xc4}, 0xdc, "AH"},
 	} {
 		rows := []disasm.Inst{
