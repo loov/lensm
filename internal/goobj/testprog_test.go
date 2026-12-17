@@ -102,7 +102,7 @@ func checkVectorDependencies(t *testing.T, file *File, arch string) {
 	vector := regexp.MustCompile("(?i)%[xyz]mm[0-9]+")
 	first := disasm.X0
 	if arch == "arm64" {
-		vector = regexp.MustCompile("(?i)\\bv[0-9]+\\.")
+		vector = regexp.MustCompile(`(?i)\bv[0-9]+\.`)
 		first = disasm.V0
 	}
 	rows, edges := 0, 0
