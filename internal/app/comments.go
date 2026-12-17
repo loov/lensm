@@ -58,24 +58,47 @@ func (ui *FileUI) commentChanged(err error) {
 
 func (ui *FileUI) layoutCommentsPanel(gtx layout.Context) layout.Dimensions {
 	return ui.side.Comments.Layout(gtx, ui.Theme, ui.Comments, func(c comments.Coord) {
-		var fn disasm.Func
-		if c.View == comments.ViewSource {
-			fn = disasm.Resolve(ui.File, disasm.FuncRef{Name: c.Function, Entry: c.Entry})
-			if fn != nil && (c.Entry == 0 || disasm.Ref(fn).Entry != c.Entry) {
-				c.Entry = 0
-				if match, err := comments.SourceBody(ui.File, c, ui.loadOptions()); err != nil {
-					ui.LoadError = err
-					return
-				} else if match != nil {
-					fn = match
-				}
-			}
-		} else {
-			fn = disasm.FindFuncAt(ui.File, c.Function, c.PC)
-		}
-		if tab := ui.openTab(fn, false); tab != nil {
-			ui.reveal(&tab.Code, c)
-			gtx.Execute(op.InvalidateCmd{})
-		}
+		ui.openComment(c)
+		gtx.Execute(op.InvalidateCmd{})
 	}, ui.commentChanged)
+}
+
+func (ui *FileUI) openComment(c comments.Coord) {
+	ui.pendingComment = nil
+	if c.View != comments.ViewSource {
+		ui.showComment(disasm.FindFuncAt(ui.File, c.Function, c.PC), c)
+		return
+	}
+	file, opts := ui.File, ui.loadOptions()
+	fn := disasm.Resolve(file, disasm.FuncRef{Name: c.Function, Entry: c.Entry})
+	if fn == nil || c.Entry != 0 && disasm.Ref(fn).Entry == c.Entry {
+		ui.showComment(fn, c)
+		return
+	}
+	// A moved or missing entry can require disassembling every namesake.
+	c.Entry = 0
+	ui.pendingComment = &c
+	ui.runDocumentTask(func() func() {
+		match, err := comments.SourceBody(file, c, opts)
+		return func() {
+			if ui.pendingComment != &c {
+				return
+			}
+			ui.pendingComment = nil
+			if err != nil {
+				ui.LoadError = err
+				return
+			}
+			if match == nil {
+				match = fn
+			}
+			ui.showComment(match, c)
+		}
+	})
+}
+
+func (ui *FileUI) showComment(fn disasm.Func, c comments.Coord) {
+	if tab := ui.openTab(fn, false); tab != nil {
+		ui.reveal(&tab.Code, c)
+	}
 }

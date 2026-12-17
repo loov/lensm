@@ -99,6 +99,7 @@ func (ui *FileUI) setTabCode(res codeResult) {
 
 // syncNavigation publishes a completed transition to the window.
 func (ui *FileUI) syncNavigation() *CodeTab {
+	ui.pendingComment = nil
 	tab := ui.activeTab()
 	var fn disasm.Func
 	if tab != nil {

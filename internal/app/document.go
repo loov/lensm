@@ -11,16 +11,17 @@ import (
 // Document owns the successfully opened file and everything derived
 // from it. The window and MCP each hold a reference to File.
 type Document struct {
-	ctx          context.Context
-	cancel       context.CancelFunc
-	loadedPath   string
-	loadedInfo   os.FileInfo
-	loadedInputs map[string]os.FileInfo
-	File         *disasm.Shared
-	Comments     *comments.Store
-	Index        *disasm.Index
-	IndexError   error
-	loadingCode  bool
+	ctx            context.Context
+	cancel         context.CancelFunc
+	loadedPath     string
+	loadedInfo     os.FileInfo
+	loadedInputs   map[string]os.FileInfo
+	File           *disasm.Shared
+	Comments       *comments.Store
+	Index          *disasm.Index
+	IndexError     error
+	loadingCode    bool
+	pendingComment *comments.Coord
 	profileState
 }
 

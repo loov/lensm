@@ -154,3 +154,20 @@ func TestCommentDeleteBeforeTabSwitch(t *testing.T) {
 		t.Errorf("want empty and other, got %q and %q", a, b)
 	}
 }
+
+func TestLateSourceLookupDoesNotChangeTab(t *testing.T) {
+	ui := NewPreview()
+	defer ui.Close()
+	f, g := navigationTestFunc("f"), navigationTestFunc("g")
+	ui.SetFile(navigationTestFile{[]disasm.Func{g, f}})
+	ui.completed = make(chan func())
+	ui.openComment(comments.Coord{View: comments.ViewSource, Function: "f", File: "f.go", Line: 2})
+	if ui.activeTab().Func != g {
+		t.Fatal("lookup ran during layout")
+	}
+	ui.openTab(g, false)
+	(<-ui.completed)()
+	if ui.activeTab().Func != g {
+		t.Fatal("late lookup replaced current tab")
+	}
+}
