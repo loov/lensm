@@ -2,6 +2,7 @@ package codeview
 
 import (
 	"cmp"
+	"iter"
 	"slices"
 
 	"loov.dev/lensm/internal/disasm"
@@ -10,15 +11,60 @@ import (
 // Jump columns belong to the viewport. The same disassembly can be
 // shown simultaneously in windows with different heights.
 type jumpLayout struct {
-	code    *disasm.Code
-	far     int
-	rows    []jumpRow
-	columns int
+	code     *disasm.Code
+	far      int
+	rows     []jumpRow
+	columns  int
+	arrivals map[int][]int // far jump sources in listing order, by target
 }
 
 type jumpRow struct {
 	outgoing, incoming int
 	far                bool
+}
+
+// visible yields the outgoing jumps that can cross the viewport and
+// one incoming stub per direction. The last backward jump spans the
+// entire loop. Keep all its sources for highlighting.
+func (l *jumpLayout) visible(first, last int) iter.Seq2[int, []int] {
+	return func(yield func(int, []int) bool) {
+		for i := max(0, first-l.far); i < min(len(l.rows), last+l.far); i++ {
+			if l.rows[i].outgoing != 0 && !yield(i, nil) {
+				return
+			}
+		}
+		for target := first; target < last; target++ {
+			if l.rows[target].incoming == 0 {
+				continue
+			}
+			sources := l.arrivals[target]
+			mid, _ := slices.BinarySearch(sources, target)
+			if mid > 0 && !yield(sources[mid-1], sources[:mid]) {
+				return
+			}
+			if mid < len(sources) && !yield(sources[len(sources)-1], sources[mid:]) {
+				return
+			}
+		}
+	}
+}
+
+// A shared arrow takes the strongest highlight of any contributing jump.
+func jumpHighlight(from, to int, sources []int, focus int, ranges []disasm.LineRange) (active, related bool) {
+	if focus == from || focus == to {
+		return true, false
+	}
+	if len(sources) > 0 {
+		if _, ok := slices.BinarySearch(sources, focus); ok {
+			return true, false
+		}
+		for _, r := range ranges {
+			if i, _ := slices.BinarySearch(sources, r.From); i < len(sources) && sources[i] < r.To {
+				return false, true
+			}
+		}
+	}
+	return false, disasm.LineRangesContain(ranges, from, to)
 }
 
 // update gives each jump a column, so jumps whose spans overlap get
@@ -49,7 +95,7 @@ func (l *jumpLayout) update(code *disasm.Code, far int) {
 			spans[target] = s
 		}
 		s.min, s.max = min(s.min, lo), max(s.max, hi)
-		if ix != nil {
+		if !isIn || len(s.insts) == 0 {
 			s.insts = append(s.insts, ix)
 		}
 		return s
@@ -72,6 +118,10 @@ func (l *jumpLayout) update(code *disasm.Code, far int) {
 			continue
 		}
 		row.far = true
+		if l.arrivals == nil {
+			l.arrivals = make(map[int][]int)
+		}
+		l.arrivals[target] = append(l.arrivals[target], i)
 		if ix.RefOffset > 0 {
 			stubs = append(stubs, &span{min: from, max: from + 2, insts: []*jumpRow{row}})
 			grow(in, target, to-2, to, &l.rows[target], true)

@@ -241,19 +241,19 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 		path.Line(f32.Pt(float32(-lineHeight/3), float32(-lineHeight/4)))
 		path.Line(f32.Pt(0, float32(lineHeight/4)))
 	}
-	for i, ix := range ui.Code.Insts {
+	for i, sources := range ui.jumps.visible(max(0, first-1), last) {
+		ix := ui.Code.Insts[i]
 		jumpRow := ui.jumps.rows[i]
-		if jumpRow.outgoing == 0 {
-			continue
-		}
 		target := i + ix.RefOffset
 		from, to := min(i, target), max(i, target)
 		if jumpRow.far {
 			from, to = i, i
 		}
-		showLeave := inView(from, to)
-		showArrive := jumpRow.far && inView(target, target)
-		if !showLeave && !showArrive {
+		arrival := sources != nil
+		if arrival {
+			from, to = target, target
+		}
+		if !inView(from, to) {
 			continue
 		}
 
@@ -285,10 +285,11 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 		}
 		width := float32(lineWidth)
 		alpha := float32(0.7)
-		if hovered || highlightAsmIndex >= 0 && (highlightAsmIndex == i || highlightAsmIndex == target) {
+		active, related := jumpHighlight(i, target, sources, highlightAsmIndex, highlightRanges)
+		if hovered || active {
 			width *= 3
 			alpha = 1
-		} else if disasm.LineRangesContain(highlightRanges, i, target) {
+		} else if related {
 			width *= 3
 		}
 		// Jumps to one target share its color, so the lines that join
@@ -308,7 +309,7 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 		if ix.RefOffset < 0 {
 			dir = -1
 		}
-		if showLeave {
+		if !arrival {
 			stroke(i, func(path *clip.Path) {
 				path.MoveTo(f32.Pt(float32(pad/2), 2*third))
 				path.LineTo(f32.Pt(x, 2*third))
@@ -324,8 +325,7 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 				path.LineTo(f32.Pt(x, end))
 				path.LineTo(f32.Pt(x+third/2, end-dir*third/2))
 			})
-		}
-		if showArrive {
+		} else {
 			stroke(target, func(path *clip.Path) {
 				path.MoveTo(f32.Pt(in, third-dir*2*third))
 				arrive(path, in, third)
