@@ -13,6 +13,8 @@ import (
 	"strings"
 
 	"github.com/google/pprof/profile"
+
+	"loov.dev/lensm/internal/disasm"
 )
 
 // Profile is the samples that landed on each instruction.
@@ -31,9 +33,9 @@ type Profile struct {
 	// They are sorted by PC.
 	Calls []Sample
 	// Edges are the samples in which a function called another, by
-	// the functions' names.
+	// their labels. Namesakes in a binary have distinct labels.
 	Edges map[Edge]int64
-	// Funcs are the samples of each function, by name.
+	// Funcs are the samples of each function, by label.
 	Funcs map[string]FuncSamples
 	// Stacks are the functions of each sample, leaf first, which Filter
 	// sums again.
@@ -42,9 +44,24 @@ type Profile struct {
 	// Minus; they can be negative.
 	Diff bool
 
+	labels map[disasm.FuncRef]string
+	bodies map[string]disasm.FuncRef
 	// aliases maps local assembly names to the binary's qualified names.
 	aliases map[string]string
 	digest  [sha256.Size]byte
+}
+
+// LabelFor distinguishes bodies that share a name in the sampled binary.
+func (p *Profile) LabelFor(ref disasm.FuncRef) string {
+	return cmp.Or(p.labels[ref], ref.Name)
+}
+
+// Body maps a graph label back to its function in the sampled binary.
+func (p *Profile) Body(label string) disasm.FuncRef {
+	if ref, ok := p.bodies[label]; ok {
+		return ref
+	}
+	return disasm.FuncRef{Name: label}
 }
 
 // Stack is the functions one sample was in, the one running first, and
@@ -163,6 +180,21 @@ func load(path, sample string, lookup Lookup, nameAt NameAt, current *Profile) (
 			return nil, fmt.Errorf("%s was not taken from this binary", path)
 		}
 
+		prof.labels = make(map[disasm.FuncRef]string)
+		prof.bodies = make(map[string]disasm.FuncRef)
+		for name, bodies := range lookup {
+			if len(bodies) < 2 {
+				continue
+			}
+			for _, b := range bodies {
+				ref := disasm.FuncRef{Name: name, Entry: b.Addr}
+				label := fmt.Sprintf("%s [%#x]", name, b.Addr)
+				for len(lookup[label]) > 0 {
+					label += "#"
+				}
+				prof.labels[ref], prof.bodies[label] = label, ref
+			}
+		}
 		prof.aliases = make(map[string]string)
 		frames = make(map[frame]resolved, len(p.Location))
 	}
@@ -188,6 +220,14 @@ func load(path, sample string, lookup Lookup, nameAt NameAt, current *Profile) (
 						r.pc = callerPC(r.pc, lookup[r.name])
 					} else if loc.Address != 0 && nameAt != nil && len(lookup[r.name]) == 0 {
 						r.name, r.pc = prof.resolveName(r.name, r.pc, key.caller, nameAt)
+					}
+					if bodies := lookup[r.name]; loc.Address != 0 && len(bodies) > 1 {
+						for _, b := range bodies {
+							if r.pc-b.Addr < b.Size {
+								r.name = prof.LabelFor(disasm.FuncRef{Name: r.name, Entry: b.Addr})
+								break
+							}
+						}
 					}
 					frames[key] = r
 				}
@@ -327,18 +367,30 @@ func (p *Profile) Minus(base *Profile) (*Profile, error) {
 		return nil, fmt.Errorf("the base profile has %s, not %s", base.Type, p.Type)
 	}
 	q := *p
-	q.Stacks = slices.Clip(slices.Clone(p.Stacks))
-	for _, s := range base.Stacks {
-		// The base can have different addresses. Reuse only names we resolved.
-		if len(p.aliases) > 0 {
-			s.Funcs = slices.Clone(s.Funcs)
-			for i, name := range s.Funcs {
-				s.Funcs[i] = cmp.Or(p.aliases[name], name)
+	q.labels, q.bodies = nil, nil
+	q.Stacks = make([]Stack, 0, len(p.Stacks)+len(base.Stacks))
+	appendStacks := func(src *Profile, sign int64, aliases map[string]string) {
+		for _, s := range src.Stacks {
+			if len(src.bodies) > 0 || len(aliases) > 0 {
+				changed := false
+				for k, label := range s.Funcs {
+					name := src.Body(label).Name
+					name = cmp.Or(aliases[name], name)
+					if name != label {
+						if !changed {
+							s.Funcs = slices.Clone(s.Funcs)
+							changed = true
+						}
+						s.Funcs[k] = name
+					}
+				}
 			}
+			s.Value *= sign
+			q.Stacks = append(q.Stacks, s)
 		}
-		s.Value = -s.Value
-		q.Stacks = append(q.Stacks, s)
 	}
+	appendStacks(p, 1, nil)
+	appendStacks(base, -1, p.aliases)
 	q.Funcs, q.Edges = aggregate(q.Stacks)
 	q.Diff = true
 	return &q, nil

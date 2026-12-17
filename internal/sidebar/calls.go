@@ -62,11 +62,14 @@ func (ui CallsStyle) layoutCallers(gtx layout.Context) layout.Dimensions {
 	}
 	// With a profile the callers that spend the most through the open
 	// function come first.
-	var sent func(caller string) int64
+	var sent func(caller disasm.FuncRef) int64
 	if ui.Profile != nil && ui.Focus != "" {
-		sent = func(caller string) int64 { return ui.Profile.Edges[pprof.Edge{Caller: caller, Callee: ui.Focus}] }
+		callee := ui.Profile.LabelFor(ui.Body)
+		sent = func(caller disasm.FuncRef) int64 {
+			return ui.Profile.Edges[pprof.Edge{Caller: ui.Profile.LabelFor(caller), Callee: callee}]
+		}
 		callers = slices.Clone(callers)
-		slices.SortStableFunc(callers, func(a, b disasm.FuncRef) int { return cmp.Compare(sent(b.Name), sent(a.Name)) })
+		slices.SortStableFunc(callers, func(a, b disasm.FuncRef) int { return cmp.Compare(sent(b), sent(a)) })
 	}
 	if i, ok := ui.list.Clicked(gtx); ok && i < len(callers) {
 		ui.OpenBody(callers[i])
@@ -89,11 +92,13 @@ func (ui CallsStyle) layoutCallers(gtx layout.Context) layout.Dimensions {
 	return ui.list.Layout(gtx, th, len(callers), -1, func(i int) (string, string) {
 		pkg, name := gui.SplitPackage(callers[i].Name)
 		detail := strings.TrimSuffix(pkg, ".")
-		if i > 0 && callers[i-1].Name == callers[i].Name || i+1 < len(callers) && callers[i+1].Name == callers[i].Name {
+		if ui.Profile != nil && ui.Profile.LabelFor(callers[i]) != callers[i].Name ||
+			i > 0 && callers[i-1].Name == callers[i].Name ||
+			i+1 < len(callers) && callers[i+1].Name == callers[i].Name {
 			detail += fmt.Sprintf("  %#x", callers[i].Entry)
 		}
 		if sent != nil {
-			if v := sent(callers[i].Name); v > 0 {
+			if v := sent(callers[i]); v > 0 {
 				detail += "  " + percentOf(v, ui.Profile.Total)
 			}
 		}

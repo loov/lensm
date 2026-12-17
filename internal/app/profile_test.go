@@ -212,3 +212,52 @@ func TestProfileLoadSuperseded(t *testing.T) {
 		t.Fatal("lost profile error")
 	}
 }
+
+func TestGraphResolvesNamesakes(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "names.pprof")
+	f := &profile.Function{ID: 1, Name: "f"}
+	a := &profile.Location{ID: 1, Address: 17, Line: []profile.Line{{Function: f}}}
+	b := &profile.Location{ID: 2, Address: 33, Line: []profile.Line{{Function: f}}}
+	p := profile.Profile{
+		SampleType: []*profile.ValueType{{Type: "cpu", Unit: "nanoseconds"}},
+		Function:   []*profile.Function{f},
+		Location:   []*profile.Location{a, b},
+		Sample: []*profile.Sample{
+			{Location: []*profile.Location{a, b}, Value: []int64{12}},
+			{Location: []*profile.Location{b}, Value: []int64{8}},
+		},
+	}
+	file, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Write(file); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	ui := NewPreview()
+	defer ui.Close()
+	first, second := sameNameFunc(16), sameNameFunc(32)
+	ui.SetFile(navigationTestFile{[]disasm.Func{first, second}})
+	ui.setProfile(path, "")
+	if ui.Profile == nil {
+		t.Fatal(ui.profileError)
+	}
+	ui.openTab(first, false)
+	g := ui.graphStyle()
+	edges := ui.Profile.CallIndex().In[g.Focus]
+	if len(edges) != 1 || ui.Profile.Funcs[g.Focus].Flat != 12 || ui.Profile.Funcs[edges[0].Caller].Flat != 8 {
+		t.Fatalf("calls for %q: %v, samples %v", g.Focus, edges, ui.Profile.Funcs)
+	}
+	g.Open(edges[0].Caller)
+	if ui.activeTab().Func != second || ui.graphStyle().Focus != edges[0].Caller {
+		t.Fatal("wrong namesake")
+	}
+	ui.setBaseProfile(path)
+	diff, err := ui.Profile.Minus(ui.BaseProfile)
+	if err != nil || ui.graphStyle().Focus != "f" || len(diff.Funcs) != 1 || diff.CallIndex().Weight("f") != 0 {
+		t.Fatal("comparison by name failed", diff, err)
+	}
+}
