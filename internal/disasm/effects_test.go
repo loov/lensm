@@ -150,6 +150,8 @@ func TestDecodedAddresses(t *testing.T) {
 		e := DecodeEffects(tc.arch, b)
 		if e == nil || e.Address == nil || *e.Address != tc.want {
 			t.Errorf("%s: %+v, want %+v", tc.encoding, e, tc.want)
+		} else if e.WritesOperand(tc.want.Base, AllBytes) != tc.want.Writeback {
+			t.Errorf("%s: wrong base writeback", tc.encoding)
 		}
 	}
 }

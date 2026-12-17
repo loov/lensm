@@ -277,6 +277,9 @@ func (e *Effects) ReadsImplicitly(r Register) bool {
 // WritesOperand reports whether the supplied bytes have an explicit
 // register destination, including members of ARM64 register lists.
 func (e *Effects) WritesOperand(reg Register, mask ByteMask) bool {
+	if a := e.Address; a != nil && a.Writeback && a.Base == reg {
+		return true
+	}
 	for _, op := range e.Operands {
 		if !op.Write || op.Kind != OperandRegister {
 			continue
