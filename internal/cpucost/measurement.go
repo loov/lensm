@@ -147,9 +147,17 @@ var (
 
 // InputLatency follows a particular data or address input. When the
 // measurement combines inputs, keep the conservative instruction cost.
-func (p Perf) InputLatency(e *disasm.Effects, reg disasm.Register) (int, bool, bool) {
+func (p Perf) InputLatency(e *disasm.Effects, reg disasm.Register, mask disasm.ByteMask) (int, bool, bool) {
 	m := p.inputs
-	if m == nil || e.ReadsImplicitly(reg) || e.X86.SameRegister && m.Same != nil {
+	if m == nil || e.X86.SameRegister && m.Same != nil {
+		return p.Latency, p.Upper, false
+	}
+	if e.ReadsImplicitly(reg, mask) {
+		// In MUL (BX), the aggregate register latency covers AX but
+		// excludes the independent memory and address inputs.
+		if a := e.Address; a != nil && a.Base != reg && a.Index != reg && len(e.Operands) == 1 && m.Latency != nil {
+			return m.Latency.Cycles, m.Latency.Upper, false
+		}
 		return p.Latency, p.Upper, false
 	}
 	// A memory input has no register, just like an absent base or index.
@@ -175,7 +183,7 @@ func (p Perf) InputLatency(e *disasm.Effects, reg disasm.Register) (int, bool, b
 		}
 	}
 	for i, op := range e.Operands {
-		if op.Read && op.Register == reg {
+		if op.Register == reg && op.ReadMask&mask != 0 {
 			if len(m.Inputs) != len(e.Operands) || m.Inputs[i] == nil {
 				return p.Latency, p.Upper, false
 			}

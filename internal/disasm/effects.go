@@ -46,6 +46,7 @@ type Effects struct {
 	// Implicit inputs precede explicit operands in dependency order.
 	implicit, implicitSecond Register
 	secondOutputOnly         bool
+	implicitReadMask         ByteMask
 	// Address describes the explicit memory operand, including LEA.
 	Address *Address
 	// Partial explains which inputs or outputs depend on runtime values.
@@ -94,6 +95,7 @@ type Operand struct {
 	Text          string
 	Bits          int // zero when unspecified
 	Read, Write   bool
+	ReadMask      ByteMask // x86 register bytes consumed by this operand
 }
 
 // IsScalarRegister excludes ARM64 vector arrangements and register lists.
@@ -504,6 +506,9 @@ func x86Effects(in x86.Inst) *Effects {
 			previous = r
 		}
 	}
+	if e.implicit != NoRegister {
+		e.implicitReadMask = e.ReadMask(e.implicit)
+	}
 	e.Zero = !masked && e.X86.SameRegister && (operation(op) == OpXor || op == "SUB")
 	for i, arg := range in.Args {
 		if arg == nil {
@@ -524,7 +529,8 @@ func x86Effects(in x86.Inst) *Effects {
 			if width := laneBits[op]; width != 0 && bits <= 64 && width < bits && strings.Contains(op, "INSR") {
 				readMask = lowBytes(width)
 			}
-			e.touch(reg, when(a.Read, readMask), when(a.Write, writeMask))
+			a.ReadMask = when(a.Read, readMask)
+			e.touch(reg, a.ReadMask, when(a.Write, writeMask))
 		case x86.Mem:
 			// A SIB byte can encode a scale without an index.
 			if v.Index == 0 {

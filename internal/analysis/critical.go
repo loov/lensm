@@ -83,7 +83,7 @@ func estimate(insts []disasm.Inst, inputs [][]Dependency, perf []Measurement, fi
 			}
 			cost := 1
 			if timed {
-				cycles, upper, exact := perf[i].InputLatency(insts[i].Effects, in.Register)
+				cycles, upper, exact := perf[i].InputLatency(insts[i].Effects, in.Register, in.Mask)
 				cost = cycles
 				path.Upper = path.Upper || upper
 				path.Fallback = path.Fallback || !exact

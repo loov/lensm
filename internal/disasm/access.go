@@ -270,8 +270,14 @@ func (e *Effects) ordered(set RegisterSet, write bool, yield func(Register) bool
 
 // ReadsImplicitly distinguishes the accumulator from an explicit
 // operand even when they name the same register.
-func (e *Effects) ReadsImplicitly(r Register) bool {
-	return r != NoRegister && (r == e.implicit || r == e.implicitSecond && !e.secondOutputOnly)
+func (e *Effects) ReadsImplicitly(r Register, mask ByteMask) bool {
+	if r == NoRegister {
+		return false
+	}
+	if r == e.implicit {
+		return e.implicitReadMask&mask != 0
+	}
+	return r == e.implicitSecond && !e.secondOutputOnly
 }
 
 // WritesOperand reports whether the supplied bytes have an explicit

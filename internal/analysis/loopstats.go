@@ -122,7 +122,7 @@ func loopLinks(body []disasm.Inst, costs []Measurement) ([]LoopValue, LoopThroug
 			if costs != nil {
 				p := costs[i]
 				if p.Known && p.HasLatency {
-					cycles, upper, exact := p.InputLatency(ix.Effects, in.Register)
+					cycles, upper, exact := p.InputLatency(ix.Effects, in.Register, in.Mask)
 					edges = append(edges, loopEdge{in.From, i, cycles, in.Register, upper || !exact})
 				} else if !ix.Effects.Writes.Empty() {
 					timing.Incomplete = true

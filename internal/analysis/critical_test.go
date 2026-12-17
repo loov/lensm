@@ -98,3 +98,41 @@ func TestRepeatedMoveHasVariableCost(t *testing.T) {
 		t.Fatal(p, costs, inputs)
 	}
 }
+
+func TestInputByteTiming(t *testing.T) {
+	for _, tc := range []struct {
+		cpu, first, second string
+		op1, op2           string
+		cycles             int
+		fallback           bool
+	}{
+		{"ICL", "fec0", "00e0", "INC", "ADD", 4, false},     // AL ready at 1, AH available at entry
+		{"SKL", "fec4", "f6e4", "INC", "MUL", 4, false},     // AH is explicit, AL implicit
+		{"SKL", "48f723", "48f723", "MUL", "MUL", 13, true}, // address latency only on the first input
+	} {
+		rows := decodedRows(t, "amd64", tc.first, tc.second)
+		rows[0].Mnemonic, rows[1].Mnemonic = tc.op1, tc.op2
+		f := New(&disasm.Code{Arch: "amd64", Insts: rows})
+		if p := f.Selection(tc.cpu, 0, 1).Path; p.Cycles != tc.cycles || p.Fallback != tc.fallback {
+			t.Errorf("%s %s: %+v", tc.first, tc.second, p)
+		}
+	}
+}
+
+func TestLoopInputTiming(t *testing.T) {
+	for _, tc := range []struct {
+		cpu, op, code string
+		want          float64
+	}{
+		{"ICL", "ADD", "00e0", 2},
+		{"SKL", "MUL", "48f723", 4},
+		{"SKL", "MUL", "48f720", 9}, // AX supplies the address too
+	} {
+		rows := decodedRows(t, "amd64", tc.code)
+		rows[0].Mnemonic = tc.op
+		f := New(&disasm.Code{Arch: "amd64", Insts: rows})
+		if p := inspectLoop(rows, f.Costs(tc.cpu)).Throughput; p.Recurrence != tc.want {
+			t.Errorf("%s: %+v", tc.code, p)
+		}
+	}
+}
