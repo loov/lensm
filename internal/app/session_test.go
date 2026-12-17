@@ -132,9 +132,13 @@ func TestDocumentSwitch(t *testing.T) {
 func TestCPUSetting(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "settings.json")
 	for cpu, want := range map[string]string{"": "ADL-P", "unavailable": "ADL-P", "ZEN4": "ZEN4"} {
-		settings := DefaultAppSettings()
+		previous, err := LoadAppSettings(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		settings := previous
 		settings.CPU = cpu
-		if err := SaveAppSettings(path, settings); err != nil {
+		if err := SaveAppSettings(path, previous, settings); err != nil {
 			t.Fatal(err)
 		}
 		got, err := LoadAppSettings(path)

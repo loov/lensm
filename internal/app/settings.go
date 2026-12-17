@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 
 	"loov.dev/lensm/internal/asmref"
@@ -238,18 +239,47 @@ func (settings AppSettings) normalized() AppSettings {
 	return settings
 }
 
-// SaveAppSettings writes settings to path.
-func SaveAppSettings(path string, settings AppSettings) error {
+// SaveAppSettings applies this window's changes since the last successful
+// save to the latest file, keeping other windows' preferences and sessions.
+func SaveAppSettings(path string, previous, settings AppSettings) error {
 	settings = settings.normalized()
 	lock, err := atomicfile.Lock(path)
 	if err != nil {
 		return err
 	}
 	defer lock.Close()
-	if _, err := readAppSettings(path, true); err != nil {
+	disk, err := readAppSettings(path, true)
+	if err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(settings, "", "  ")
+
+	// Merge scalar preferences individually, including changes to zero
+	// that omitempty would hide in a JSON diff.
+	old, now, dst := reflect.ValueOf(previous), reflect.ValueOf(settings), reflect.ValueOf(&disk).Elem()
+	for _, field := range reflect.VisibleFields(now.Type()) {
+		if !field.IsExported() || field.Type.Kind() == reflect.Slice {
+			continue
+		}
+		value := now.FieldByIndex(field.Index)
+		if !value.Equal(old.FieldByIndex(field.Index)) {
+			dst.FieldByIndex(field.Index).Set(value)
+		}
+	}
+	// withSession prepends, so apply the newest session last.
+	for _, session := range slices.Backward(settings.Sessions) {
+		before, ok := previous.session(session.Path)
+		if ok && reflect.DeepEqual(before, session) {
+			if session.Path != settings.LastPath || previous.LastPath == settings.LastPath {
+				continue
+			}
+			// A visit without edits only changes the order.
+			if session, ok = disk.session(session.Path); !ok {
+				continue
+			}
+		}
+		disk = disk.withSession(session)
+	}
+	data, err := json.MarshalIndent(disk, "", "  ")
 	if err != nil {
 		return err
 	}

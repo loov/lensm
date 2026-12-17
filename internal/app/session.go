@@ -26,10 +26,11 @@ func (ui *FileUI) flushPending() {
 	ui.saveError = ""
 	// A FileUI without a settings path, as in tests, doesn't save.
 	if ui.sessionDirty && ui.settingsPath != "" {
-		if err := SaveAppSettings(ui.settingsPath, ui.Settings); err != nil {
+		if err := SaveAppSettings(ui.settingsPath, ui.savedSettings, ui.Settings); err != nil {
 			ui.saveError = "settings not saved: " + err.Error()
 			fmt.Fprintf(os.Stderr, "unable to save settings: %v\n", err)
 		} else {
+			ui.savedSettings = ui.Settings
 			ui.sessionDirty = false
 		}
 	}

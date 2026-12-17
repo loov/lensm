@@ -30,7 +30,7 @@ func TestSettingsKeepUnreadableConfig(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected a decode error")
 	}
-	if err := SaveAppSettings(path, settings); err == nil {
+	if err := SaveAppSettings(path, DefaultAppSettings(), settings); err == nil {
 		t.Error("overwrote a broken config without a backup")
 	}
 	check(path, "{")
@@ -38,7 +38,7 @@ func TestSettingsKeepUnreadableConfig(t *testing.T) {
 	if err := os.Remove(backup); err != nil {
 		t.Fatal(err)
 	}
-	if err := SaveAppSettings(path, settings); err != nil {
+	if err := SaveAppSettings(path, DefaultAppSettings(), settings); err != nil {
 		t.Fatal(err)
 	}
 	check(backup, "{")
@@ -85,5 +85,57 @@ func TestTextSizeOverride(t *testing.T) {
 	ui.closeSettings(false)
 	if ui.Theme.TextSize != 23 || ui.Settings.TextSize != 12 {
 		t.Errorf("Cancel did not restore override: %v, %v", ui.Theme.TextSize, ui.Settings.TextSize)
+	}
+}
+
+func TestIndependentSettingsChanges(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	open := func() *FileUI {
+		ui := NewPreview()
+		ui.settingsPath = path
+		t.Cleanup(ui.Close)
+		return ui
+	}
+	a, b := open(), open()
+	file := navigationTestFile{[]disasm.Func{navigationTestFunc("f")}}
+	a.Config.Path = filepath.Join(dir, "a")
+	b.Config.Path = filepath.Join(dir, "b")
+	a.SetFile(file)
+	a.saveSetting(func(s *AppSettings) { s.Dark = true })
+	b.SetFile(file)
+	b.saveSetting(func(s *AppSettings) { s.ShowSource = false })
+	a.saveSetting(func(s *AppSettings) { s.SidebarRatio = 0.3 })
+	saved, err := LoadAppSettings(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(saved.Sessions) != 2 || saved.Sessions[0].Path != b.loadedPath || saved.Sessions[1].Path != a.loadedPath || saved.LastPath != b.loadedPath {
+		t.Errorf("lost another window's session: %+v", saved.Sessions)
+	}
+	if !saved.Dark || saved.ShowSource || saved.SidebarRatio != 0.3 {
+		t.Errorf("lost another window's preferences: %+v", saved)
+	}
+}
+
+func TestRevisitKeepsExternalSessionEdits(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	a, b := filepath.Join(dir, "a"), filepath.Join(dir, "b")
+	original := DefaultAppSettings().withSession(Session{Path: a, Profile: "old"}).withSession(Session{Path: b})
+	original.LastPath = b
+	updated := original.withSession(Session{Path: a, Profile: "new"}).withSession(Session{Path: b})
+	if err := SaveAppSettings(path, DefaultAppSettings(), updated); err != nil {
+		t.Fatal(err)
+	}
+	first, _ := original.session(a)
+	revisit := original.withSession(first)
+	revisit.LastPath = a
+	if err := SaveAppSettings(path, original, revisit); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := LoadAppSettings(path)
+	if err != nil || len(saved.Sessions) != 2 || saved.Sessions[0].Profile != "new" || saved.LastPath != a {
+		t.Errorf("revisit overwrote profile: %v, %v", saved.Sessions, err)
 	}
 }

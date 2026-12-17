@@ -120,7 +120,8 @@ type FileUI struct {
 	// ProfileMenu picks the profile value to show.
 	ProfileMenu gui.Menu
 	// settingsPath is where Settings are saved, empty for none.
-	settingsPath string
+	settingsPath  string
+	savedSettings AppSettings
 
 	unsavedComments map[commentFile]*comments.Store
 	MCP             *mcp.AppServer
@@ -164,7 +165,7 @@ func NewFileUI(windows *gui.Windows, theme *material.Theme) *FileUI {
 }
 
 func newFileUI(windows *gui.Windows, theme *material.Theme, settings AppSettings) *FileUI {
-	ui := &FileUI{Windows: windows, Settings: settings}
+	ui := &FileUI{Windows: windows, Settings: settings, savedSettings: settings}
 	ui.Theme = gui.NewTheme(theme, settings.Dark)
 	ui.Funcs = gui.NewFilterList[disasm.Func]()
 	ui.ActiveTab = -1
