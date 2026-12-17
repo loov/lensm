@@ -66,14 +66,32 @@ func (ui *FileUI) OpenFind(gtx layout.Context) {
 	gtx.Execute(key.FocusCmd{Tag: &f.Editor})
 }
 
+// refreshFind reports whether the query changed since the last search.
+func (ui *FileUI) refreshFind(code *disasm.Code) bool {
+	f := &ui.Find
+	cols := [3]bool{ui.ShowGoAsm.Value, ui.ShowNativeAsm.Value, ui.ShowSource.Value}
+	query := f.Editor.Text()
+	typed := query != f.query
+	if typed || code != f.code || cols != f.cols {
+		f.query, f.code, f.cols = query, code, cols
+		f.matches = findMatches(code, query, cols[0], cols[1], cols[2])
+		f.at = -1
+	}
+	return typed
+}
+
 // stepFind reveals the next match, or the previous one for dir -1.
 func (ui *FileUI) stepFind(dir int) {
 	f := &ui.Find
 	code := ui.activeCode()
-	if !f.Open || code == nil || len(f.matches) == 0 {
+	if !f.Open || code == nil {
 		return
 	}
+	ui.refreshFind(code.Code)
 	n := len(f.matches)
+	if n == 0 {
+		return
+	}
 	if f.at < 0 && dir < 0 {
 		f.at = 0
 	}
@@ -116,13 +134,8 @@ func (ui *FileUI) layoutFind(gtx layout.Context) layout.Dimensions {
 			ui.stepFind(1)
 		}
 	}
-	cols := [3]bool{ui.ShowGoAsm.Value, ui.ShowNativeAsm.Value, ui.ShowSource.Value}
-	if query := f.Editor.Text(); query != f.query || code.Code != f.code || cols != f.cols {
-		typed := query != f.query
-		f.query, f.code, f.cols = query, code.Code, cols
-		f.matches = findMatches(code.Code, query, cols[0], cols[1], cols[2])
-		f.at = -1
-		if _, pending := code.PendingReveal(); typed && !pending {
+	if typed := ui.refreshFind(code.Code); typed {
+		if _, pending := code.PendingReveal(); !pending {
 			ui.stepFind(1)
 		}
 	}
