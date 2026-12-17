@@ -43,7 +43,7 @@ func (f *Function) OptimizationHint(cpu string, row int) Hint {
 			if in.Register == disasm.NoRegister && ix.Operation() == disasm.OpMove && prev.Operation() == disasm.OpMove {
 				f.hints[i] = Hint{"Stack round trip", fmt.Sprintf("This load reads the bytes stored at %#x. Check whether the value could stay in a register.", prev.PC)}
 			}
-			if in.Register != disasm.NoRegister && multiplyAddPair(prev, ix) {
+			if in.Register != disasm.NoRegister && multiplyAddPair(prev, ix, in) {
 				f.hints[i] = Hint{"Multiply then add", fmt.Sprintf("Product from %#x. Consider a fused multiply-add if one rounding is acceptable.", prev.PC)}
 			}
 		}
@@ -76,13 +76,29 @@ func (f *Function) OptimizationHint(cpu string, row int) Hint {
 	return f.hints[row]
 }
 
-func multiplyAddPair(mul, add disasm.Inst) bool {
+func multiplyAddPair(mul, add disasm.Inst, in Dependency) bool {
+	a, b := mul.Effects.Operands, add.Effects.Operands
+	if len(a) == 0 || len(b) == 0 || a[0].Register != in.Register || a[0].Bits != b[0].Bits || a[0].LaneBits != b[0].LaneBits {
+		return false
+	}
+	// A surviving fragment of the product is not a multiply-add. Scalar
+	// SSE and AVX arithmetic only consumes the low element.
+	width := a[0].Bits
+	switch mul.Mnemonic {
+	case "MULSD", "VMULSD":
+		width = 64
+	case "MULSS", "VMULSS":
+		width = 32
+	}
+	product := disasm.ByteMask(1)<<(width/8) - 1
+	if product == 0 || in.Mask&product != product {
+		return false
+	}
 	switch mul.Mnemonic {
 	case "MULSD", "MULSS", "MULPS", "MULPD", "VMULSD", "VMULSS", "VMULPS", "VMULPD":
 		return add.Mnemonic == strings.Replace(mul.Mnemonic, "MUL", "ADD", 1)
 	case "FMUL":
-		a, b := mul.Effects.Operands, add.Effects.Operands
-		return add.Mnemonic == "FADD" && len(a) > 0 && len(b) > 0 && a[0].Bits == b[0].Bits && a[0].LaneBits == b[0].LaneBits
+		return add.Mnemonic == "FADD"
 	}
 	return false
 }

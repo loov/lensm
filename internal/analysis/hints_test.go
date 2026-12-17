@@ -19,6 +19,8 @@ func TestOptimizationHints(t *testing.T) {
 		{[]string{"MOV", "MOV"}, []string{"48890424", "488b0c24"}, "Stack round trip"},
 		{[]string{"MOV", "MOV", "MOV"}, []string{"48890424", "488910", "488b0c24"}, ""},
 		{[]string{"MULSD", "ADDSD"}, []string{"f20f59c1", "f20f58d0"}, "Multiply then add"},
+		{[]string{"MULSD", "MOV", "ADDSD"}, []string{"f20f59c1", "f30f10c3", "f20f58d0"}, ""},
+		{[]string{"VMULPS", "VADDPS"}, []string{"c5f059c2", "c5fc58dc"}, ""},
 		{[]string{"MULSD", "ADDSS"}, []string{"f20f59c1", "f30f58d0"}, ""},
 		{[]string{"MULSD", "ADDSD"}, []string{"f20f59c1", "f20f58d3"}, ""},
 	} {
