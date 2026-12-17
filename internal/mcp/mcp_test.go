@@ -347,6 +347,9 @@ func TestMCPServeStdio(t *testing.T) {
 		}
 		replies = append(replies, msg)
 	}
+	if !strings.Contains(strings.SplitN(out.String(), "\n", 2)[0], "native_asm holds reconstructed statements") {
+		t.Error("initialize omitted wasm statement guidance")
+	}
 	if len(replies) != 4 {
 		t.Fatalf("%d replies, want 4: %s", len(replies), out.String())
 	}
@@ -435,5 +438,38 @@ func TestDeleteMovedSourceComment(t *testing.T) {
 	}
 	if _, err = s.toolSetComment(json.RawMessage(`{"name":"f","view":"source","file":"f.go","line":32,"entry":48,"text":"new"}`)); err == nil {
 		t.Fatal("accepted a new comment at a stale entry")
+	}
+}
+
+func TestOrphanSourceComment(t *testing.T) {
+	path := t.TempDir() + "/comments.json"
+	store, err := comments.Open(path, "bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := mcpServer{session: &Session{File: namesakeFile{}, Comments: store}}
+	other, err := comments.Open(path, "bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := comments.Coord{Function: "removed", File: "f.go", Line: 32, Entry: 32, View: comments.ViewSource}
+	if err := other.Set(c, "old"); err != nil {
+		t.Fatal(err)
+	}
+	set := func(args string) error {
+		_, err := s.toolSetComment(json.RawMessage(`{"name":"removed","view":"source","file":"f.go","line":32,` + args + `}`))
+		return err
+	}
+	if set(`"entry":48,"text":""`) == nil {
+		t.Fatal("deleted unrelated entry")
+	}
+	if set(`"text":"edit"`) == nil {
+		t.Fatal("edited missing function")
+	}
+	if err := set(`"text":""`); err != nil {
+		t.Fatal(err)
+	}
+	if got := store.All(); len(got) != 0 {
+		t.Fatal(got)
 	}
 }

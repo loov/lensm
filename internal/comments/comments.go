@@ -168,6 +168,31 @@ func (store *Store) set(coord Coord, text string, persist bool, old *string) err
 
 	store.mu.Lock()
 	defer store.mu.Unlock()
+	return store.setLocked(coord, text, persist, old)
+}
+
+// DeleteStored removes a comment whose position no longer exists in the
+// listing. A supplied entry must still identify the stored source body.
+func (store *Store) DeleteStored(coord Coord, entrySpecified bool) (bool, error) {
+	if err := coord.validate(); err != nil {
+		return false, err
+	}
+	store.mu.Lock()
+	defer store.mu.Unlock()
+	if store.path != "" {
+		if err := store.mergeExternalLocked(); err != nil {
+			return false, err
+		}
+	}
+	rec, ok := store.records[store.key(coord)]
+	if !ok || entrySpecified && rec.Entry != coord.Entry {
+		return false, nil
+	}
+	err := store.setLocked(coord, "", true, nil)
+	return err == nil, err
+}
+
+func (store *Store) setLocked(coord Coord, text string, persist bool, old *string) error {
 	key := store.key(coord)
 	existing, exists := store.records[key]
 	if old != nil && *old != existing.Text {

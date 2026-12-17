@@ -176,7 +176,7 @@ func (server *mcpServer) handleRequest(method string, params json.RawMessage) (a
 				"list_functions finds names, get_function returns source, assembly and the mapping between them, " +
 				"and set_comment/get_comments annotate lines and instructions. " +
 				"go_asm is Go assembler syntax for any compiled language; native_asm is the platform's own syntax. " +
-				"For Thumb, AVR and Xtensa both hold the same native text; for wasm, go_asm holds the text format and native_asm is empty.",
+				"For Thumb, AVR and Xtensa both hold the same native text; for wasm, go_asm holds the text format and native_asm holds reconstructed statements and comments.",
 		}, nil
 	case "ping":
 		return map[string]any{}, nil
@@ -390,10 +390,9 @@ func (server *mcpServer) toolSetComment(args json.RawMessage) (any, error) {
 
 	// A rebuild can remove the instruction or even the entire function.
 	deleting := strings.TrimSpace(*req.Text) == ""
-	if !deleting || server.session.Comments.Get(coord) == "" {
-		if err := server.session.checkCommentPosition(&coord, entrySpecified); err != nil {
-			return nil, err
-		}
+	positionErr := server.session.checkCommentPosition(&coord, entrySpecified)
+	if positionErr != nil && !deleting {
+		return nil, positionErr
 	}
 	store := server.session.Comments
 	if app := server.app; app != nil {
@@ -404,7 +403,15 @@ func (server *mcpServer) toolSetComment(args json.RawMessage) (any, error) {
 		}
 		app.mu.Unlock()
 	}
-	if err := store.Set(coord, *req.Text); err != nil {
+	if positionErr != nil {
+		deleted, err := store.DeleteStored(coord, entrySpecified)
+		if err != nil {
+			return nil, err
+		}
+		if !deleted {
+			return nil, positionErr
+		}
+	} else if err := store.Set(coord, *req.Text); err != nil {
 		return nil, err
 	}
 	if server.app != nil {
@@ -432,9 +439,6 @@ func (s *Session) checkCommentPosition(c *comments.Coord, entrySpecified bool) e
 		}
 		if fn != nil {
 			c.Entry = disasm.Ref(fn).Entry
-			return nil
-		}
-		if c.Entry == 0 && s.Comments.Get(*c) != "" {
 			return nil
 		}
 		return fmt.Errorf("source line %s:%d is not present in function %q", c.File, c.Line, c.Function)
