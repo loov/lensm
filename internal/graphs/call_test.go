@@ -50,3 +50,17 @@ func TestRebuildSearch(t *testing.T) {
 		}
 	}
 }
+
+func TestUnchangedProfile(t *testing.T) {
+	p := &pprof.Profile{Type: "alloc_space bytes", Total: 10, Stacks: []pprof.Stack{{Funcs: []string{"f"}, Value: 10}}}
+	diff, err := p.Minus(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff.CallIndex().Weight("f") != 0 || emptyCalls(diff, "f") == emptyCalls(diff, "absent") {
+		t.Fatal("unchanged function reported as absent")
+	}
+	if got := diff.ValueLabel(diff.Tree().Children[0].Value); got != "10B (100%)" || diff.Label(10) != "+"+got {
+		t.Fatal(got)
+	}
+}

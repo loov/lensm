@@ -29,12 +29,13 @@ func PercentText(p float64) string {
 
 // Label spells v and its share of the samples: 2.43s (18.9%).
 func (prof *Profile) Label(v int64) string {
+	return prof.Signed(v, prof.ValueLabel(v))
+}
+
+// ValueLabel describes a current sample value even when comparing profiles.
+func (prof *Profile) ValueLabel(v int64) string {
 	if v == 0 {
 		return "0"
-	}
-	if prof.Diff && v > 0 {
-		// A difference shows its sign either way.
-		return "+" + prof.Format(v) + " (" + Percent(v, prof.Total) + ")"
 	}
 	return prof.Format(v) + " (" + Percent(v, prof.Total) + ")"
 }

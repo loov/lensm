@@ -341,7 +341,7 @@ func (f *flameGraph) layout(gtx layout.Context, th *gui.Theme, prof *pprof.Profi
 
 	if f.hover != nil && f.pan.Inside {
 		n := f.hover
-		tip := []string{n.Name, prof.Label(n.Value)}
+		tip := []string{n.Name, prof.ValueLabel(n.Value)}
 		if prof.Diff {
 			tip = append(tip, "change "+prof.Signed(n.Delta, prof.Format(n.Delta)))
 		}

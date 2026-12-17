@@ -248,7 +248,7 @@ func (ui Style) LayoutCalls(gtx layout.Context) layout.Dimensions {
 	case ui.Focus == "":
 		empty = "Open a function to see its calls."
 	case ui.calls.index(prof).Weight(ui.Focus) == 0:
-		empty = "The profile has no samples in this function."
+		empty = emptyCalls(prof, ui.Focus)
 	}
 	if empty != "" {
 		return gui.PanelNote(th, empty)(gtx)
@@ -590,4 +590,11 @@ func drawText(gtx layout.Context, th *gui.Theme, s string, center f32.Point, siz
 	off := center.Sub(f32.Pt(float32(dims.Size.X)/2, float32(dims.Size.Y)/2)).Round()
 	defer op.Offset(off).Push(gtx.Ops).Pop()
 	call.Add(gtx.Ops)
+}
+
+func emptyCalls(prof *pprof.Profile, name string) string {
+	if _, present := prof.Funcs[name]; prof.Diff && present {
+		return "No change in samples for this function."
+	}
+	return "The profile has no samples in this function."
 }
