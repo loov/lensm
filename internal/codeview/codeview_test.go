@@ -504,3 +504,43 @@ func TestScrollbarRedraw(t *testing.T) {
 		t.Fatalf("stable: moved %v, redraw %v", moved, redraw)
 	}
 }
+
+func TestLinkedJumpScroll(t *testing.T) {
+	gtx := layout.Context{Ops: new(op.Ops), Now: time.Now(), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Constraints: layout.Exact(image.Pt(1000, 200))}
+	base := material.NewTheme()
+	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	code := &disasm.Code{
+		Insts:  make([]disasm.Inst, 100),
+		Source: []disasm.Source{{File: "a.go", Blocks: []disasm.SourceBlock{{From: 1, To: 100, Lines: make([]string, 100)}}}},
+	}
+	for i := range code.Insts {
+		code.Insts[i] = disasm.Inst{Text: "NOP", File: "a.go", Line: i + 1}
+	}
+	code.Insts[0].RefOffset = 50
+	style := Style{Theme: gui.NewTheme(base, false), ShowGo: true, ShowSource: true, SyncScroll: true, TextHeight: 12}
+	for _, action := range []string{"key", "click", "unlinked"} {
+		style.UI = &UI{Code: code, SelectedView: ViewGoAsm, SelectedAsm: 0}
+		style.SyncScroll = action != "unlinked"
+		style.Layout(gtx)
+		c := style.columns(gtx)
+		if action == "click" {
+			style.mousePosition = f32.Pt(c.asm.Min+1, style.asm.Offset+1)
+			style.resolveHover(gtx, c, true)
+		} else {
+			style.navigate(gtx, c, key.NameRightArrow, 0)
+		}
+		gtx.Now = gtx.Now.Add(time.Second)
+		style.Layout(gtx)
+		if style.asm.Offset != -50*float32(c.lineHeight) || (style.src.Offset < 0) != style.SyncScroll {
+			t.Errorf("%s offsets %v/%v", action, style.asm.Offset, style.src.Offset)
+		}
+		// Right-click alignment keeps the source at its current position.
+		style.src.Offset = 0
+		style.alignCounterpart(gtx, c, f32.Pt(c.source.Min+1, float32(c.lineHeight)+1))
+		gtx.Now = gtx.Now.Add(time.Second)
+		style.Layout(gtx)
+		if style.src.Offset != 0 || style.asm.Offset != float32(c.lineHeight) {
+			t.Errorf("%s alignment offsets %v/%v", action, style.asm.Offset, style.src.Offset)
+		}
+	}
+}

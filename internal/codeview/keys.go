@@ -1,8 +1,6 @@
 package codeview
 
 import (
-	"time"
-
 	"gioui.org/io/key"
 	"gioui.org/layout"
 )
@@ -204,8 +202,7 @@ func (ui Style) selectAsm(gtx layout.Context, c codeColumns, view View, i int, j
 	ui.Selection.Clear()
 	ui.keyboardRow = true
 	if jump && from >= 0 {
-		target := ui.asm.Offset - float32((i-from)*c.lineHeight)
-		ui.asm.Anim.Start(gtx, ui.asm.Offset, target, 150*time.Millisecond)
+		ui.jump(gtx, c, i-from)
 		return
 	}
 	if scrollIntoView(gtx, c, &ui.asm, i) {

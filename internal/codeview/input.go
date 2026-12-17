@@ -287,9 +287,7 @@ func (ui Style) resolveHover(gtx layout.Context, c codeColumns, mouseClicked boo
 		if ix.Call == "" && ix.RefOffset != 0 {
 			pointer.CursorPointer.Add(gtx.Ops)
 			if activateClicked && !pin {
-				// TODO: smooth scroll
-				// highlightAsmIndex -= ix.RefOffset
-				ui.asm.Anim.Start(gtx, ui.asm.Offset, ui.asm.Offset-float32(ix.RefOffset*lineHeight), 150*time.Millisecond)
+				ui.jump(gtx, c, ix.RefOffset)
 			}
 		}
 	}
@@ -390,6 +388,14 @@ func targetSpan(text, name string) (int, int) {
 		return i + 1, len(text)
 	}
 	return -1, 0
+}
+
+// Jump navigation keeps the source linked. Aligning a counterpart
+// moves just one column, even when linked scrolling is enabled.
+func (ui Style) jump(gtx layout.Context, c codeColumns, rows int) {
+	target := ui.asm.Offset - float32(rows*c.lineHeight)
+	ui.asm.Anim.Start(gtx, ui.asm.Offset, target, 150*time.Millisecond)
+	ui.asm.Anim.follow = true
 }
 
 // alignCounterpart scrolls the other side so the counterpart of the row

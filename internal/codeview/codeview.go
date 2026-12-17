@@ -405,6 +405,11 @@ func (ui Style) Layout(gtx layout.Context) layout.Dimensions {
 	}.Op())
 	if scroll, ok := ui.asm.Anim.Update(gtx); ok {
 		ui.asm.Offset = scroll
+		if ui.asm.Anim.follow {
+			lh := float32(c.lineHeight)
+			ui.asm.Clamp(gtx, -lh, float32(len(ui.Code.Insts)+1)*lh)
+			ui.syncScroll(gtx, c, true)
+		}
 	}
 	if scroll, ok := ui.src.Anim.Update(gtx); ok {
 		ui.src.Offset = scroll

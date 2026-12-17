@@ -101,6 +101,7 @@ func layoutSourceSpan(th *material.Theme, gtx layout.Context, line sourceLine, s
 
 type scrollAnimation struct {
 	active   bool
+	follow   bool
 	from, to float32
 	duration time.Duration
 	start    time.Time
@@ -108,6 +109,7 @@ type scrollAnimation struct {
 
 func (anim *scrollAnimation) Start(gtx layout.Context, from, to float32, duration time.Duration) {
 	anim.active = true
+	anim.follow = false
 	anim.from = from
 	anim.to = to
 	anim.duration = duration
