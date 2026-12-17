@@ -16,10 +16,11 @@ import (
 )
 
 type profileState struct {
-	Profile, BaseProfile    *pprof.Profile
-	ProfileFlat             []int64 // in File.Funcs order
-	profileInfo, baseInfo   os.FileInfo
-	profileError, baseError error
+	Profile, BaseProfile        *pprof.Profile
+	ProfileFlat                 []int64 // in File.Funcs order
+	profileInfo, baseInfo       os.FileInfo
+	profileError, baseError     error
+	loadingProfile, loadingBase *string // pointer identity distinguishes retries of the same path
 }
 
 func (ui *FileUI) resetProfileViews() {
@@ -38,21 +39,35 @@ func (ui *FileUI) resetProfileViews() {
 }
 
 // loadProfile reads Config.ProfilePath for the open binary, or drops
-// the profile when there is none. Profiles are small enough to read
-// on the UI goroutine; move it to the loader if one is ever slow.
+// the profile when there is none.
 func (ui *FileUI) loadProfile() {
 	ui.setProfile(ui.Config.ProfilePath, ui.Config.ProfileSample)
 }
 
 func (ui *FileUI) setProfile(path, sample string) {
-	defer ui.saveSessionState()
 	if path == "" || ui.File == nil {
 		ui.profileState = profileState{}
 		ui.resetProfileViews()
+		ui.saveSessionState()
 		return
 	}
-	stamp := profileStat(path)
-	prof, flat, err := analysis.LoadProfile(ui.File.Funcs(), path, sample)
+	ui.loadingProfile = &path
+	file := ui.File
+	ui.runDocumentTask(func() func() {
+		stamp := profileStat(path)
+		prof, flat, err := analysis.LoadProfile(file.Funcs(), path, sample)
+		return func() {
+			if ui.loadingProfile != &path {
+				return
+			}
+			ui.loadingProfile = nil
+			ui.applyProfile(path, sample, stamp, prof, flat, err)
+			ui.saveSessionState()
+		}
+	})
+}
+
+func (ui *FileUI) applyProfile(path, sample string, stamp os.FileInfo, prof *pprof.Profile, flat []int64, err error) {
 	active := path == ui.Config.ProfilePath && sample == ui.Config.ProfileSample
 	if err == nil || ui.Profile == nil || active {
 		ui.Config.ProfilePath, ui.Config.ProfileSample = path, sample
@@ -63,7 +78,7 @@ func (ui *FileUI) setProfile(path, sample string) {
 		ui.profileError = fmt.Errorf("profile: %w", err)
 		if ui.Profile != nil {
 			ui.profileError = fmt.Errorf("showing previous profile: %w", err)
-			if active {
+			if active && ui.loadingBase == nil {
 				ui.setBaseProfile(ui.Config.BaseProfilePath)
 			}
 		}
@@ -74,13 +89,18 @@ func (ui *FileUI) setProfile(path, sample string) {
 	}
 	ui.Profile, ui.ProfileFlat = prof, flat
 	ui.resetProfileViews()
-	ui.setBaseProfile(ui.Config.BaseProfilePath)
+	base := ui.Config.BaseProfilePath
+	if ui.loadingBase != nil {
+		base = *ui.loadingBase
+	}
+	ui.setBaseProfile(base)
 }
 
 // A comparison can come from another build. Only its names and sample
 // type have to match.
 func (ui *FileUI) setBaseProfile(path string) {
 	ui.baseError = nil
+	ui.loadingBase = nil
 	if path == "" || ui.Profile == nil {
 		ui.Config.BaseProfilePath = path
 		ui.BaseProfile = nil
@@ -88,8 +108,23 @@ func (ui *FileUI) setBaseProfile(path string) {
 		ui.Graphs.ResetProfile()
 		return
 	}
-	stamp := profileStat(path)
-	base, err := ui.Profile.LoadBase(path)
+	ui.loadingBase = &path
+	prof := ui.Profile
+	ui.runDocumentTask(func() func() {
+		stamp := profileStat(path)
+		base, err := prof.LoadBase(path)
+		return func() {
+			if ui.loadingBase != &path {
+				return
+			}
+			ui.loadingBase = nil
+			ui.applyBaseProfile(path, stamp, base, err)
+			ui.saveSessionState()
+		}
+	})
+}
+
+func (ui *FileUI) applyBaseProfile(path string, stamp os.FileInfo, base *pprof.Profile, err error) {
 	if err == nil && base.Type != ui.Profile.Type {
 		err = fmt.Errorf("it has no %s", ui.Profile.Type)
 	}
@@ -118,7 +153,7 @@ func profileStat(path string) os.FileInfo {
 
 // Remember failed attempts too. Retry when the next write settles.
 func (ui *FileUI) profileChanged() bool {
-	if !ui.Config.Watch || ui.File == nil || ui.Config.ProfilePath == "" {
+	if ui.loadingProfile != nil || ui.loadingBase != nil || !ui.Config.Watch || ui.File == nil || ui.Config.ProfilePath == "" {
 		return false
 	}
 	changed := func(path string, last os.FileInfo) bool {

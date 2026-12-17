@@ -189,3 +189,26 @@ func TestCompareSameProfileWithUnnamedFrame(t *testing.T) {
 		t.Fatalf("stale comparison: %v, %v", ui.baseError, ui.BaseProfile)
 	}
 }
+
+func TestProfileLoadSuperseded(t *testing.T) {
+	ui := NewPreview()
+	defer ui.Close()
+	ui.SetFile(navigationTestFile{[]disasm.Func{sameNameFunc(16)}})
+	ui.completed = make(chan func())
+	missing := filepath.Join(t.TempDir(), "missing.pprof")
+	ui.setProfile(missing, "")
+	if ui.profileError != nil {
+		t.Fatal("load ran synchronously")
+	}
+	apply := <-ui.completed
+	ui.runMenuItem(layout.Context{}, menuCloseProfile)
+	apply()
+	if ui.profileError != nil || ui.Config.ProfilePath != "" {
+		t.Fatal("stale load after close")
+	}
+	ui.setProfile(missing, "")
+	(<-ui.completed)()
+	if ui.profileError == nil || ui.Config.ProfilePath != missing {
+		t.Fatal("lost profile error")
+	}
+}
