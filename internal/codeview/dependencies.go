@@ -105,6 +105,7 @@ func (t *dependencyTrace) capture(arch string, view View, row int) func(string, 
 		return nil
 	}
 	var mnemonic image.Rectangle
+	var seen disasm.RegisterSet
 	destFirst := arch == "arm64" && view == ViewNativeAsm
 	return func(text string, rect image.Rectangle) {
 		if mnemonic.Empty() {
@@ -128,15 +129,29 @@ func (t *dependencyTrace) capture(arch string, view View, row int) func(string, 
 			box := rect
 			box.Min.X = rect.Min.X + rect.Dx()*word[0]/len(text)
 			box.Max.X = rect.Min.X + rect.Dx()*word[1]/len(text)
-			if row == t.row && t.effects != nil && t.pointer.In(box) {
-				mask := disasm.RegisterByte(token)
+			mask := disasm.RegisterByte(token)
+			focused := row == t.row && t.effects != nil && t.pointer.In(box)
+			if focused {
+				e := t.effects
 				t.focus = box
-				t.read = t.effects.ReadMask(reg)&mask != 0
-				t.write = t.effects.WriteMask(reg)&mask != 0
+				t.read = e.ReadMask(reg)&mask != 0
+				written := e.WriteMask(reg) & mask
+				t.write = written != 0 && e.WritesOperand(reg, written)
+				// A load can overwrite its own address register. Only the
+				// destination token writes it, except for address writeback.
+				if a := e.Address; t.write && a != nil && !a.Writeback && (a.Base == reg || a.Index == reg) {
+					t.write = destFirst != seen.Has(reg)
+					if t.write {
+						t.read = slices.ContainsFunc(e.Operands, func(op disasm.Operand) bool {
+							return op.Register == reg && op.Write && op.Read
+						})
+					}
+				}
 			}
+			seen.Add(reg)
 			for j := range t.edges {
 				e := &t.edges[j]
-				if reg != e.Register || e.Mask&disasm.RegisterByte(token) == 0 {
+				if reg != e.Register || e.Mask&mask == 0 {
 					continue
 				}
 				// In a load like MOVQ (AX), AX the two occurrences have
@@ -144,7 +159,9 @@ func (t *dependencyTrace) capture(arch string, view View, row int) func(string, 
 				if row == e.From && (!destFirst || e.writer == mnemonic) && explicitWriter(t.code, e.Dependency) {
 					e.writer = box
 				}
-				if row == e.to && (destFirst || e.reader == mnemonic) {
+				// A single producer can supply both AH and AL. Prefer the
+				// hovered read over the first token matching the merged mask.
+				if row == e.to && (e.reader == mnemonic || destFirst && e.reader != t.focus || focused && t.read) {
 					e.reader = box
 				}
 			}

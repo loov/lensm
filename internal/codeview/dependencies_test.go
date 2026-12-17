@@ -277,3 +277,50 @@ func TestImplicitWriteAnchor(t *testing.T) {
 		t.Fatal("implicit product attached to source operand")
 	}
 }
+
+func TestOperandHoverRoles(t *testing.T) {
+	for _, tc := range []struct {
+		arch                string
+		seq                 []string
+		text                string
+		token               string
+		x                   int
+		wantRead, wantWrite bool
+		wantLinks           int
+	}{
+		{"amd64", []string{"4889d8", "38e0"}, "CMPB AH, AL", "AL", 95, true, false, 1},
+		{"amd64", []string{"4889d8", "f6e4", "0fb6dc"}, "MULB AH", "AH", 55, true, false, 2},
+		{"amd64", []string{"4889d8", "488b00", "4889c1"}, "MOVQ (AX), AX", "AX", 55, true, false, 2},
+		{"amd64", []string{"4889d8", "488b00", "4889c1"}, "MOVQ (AX), AX", "AX", 95, false, true, 2},
+		{"arm64", []string{"1f2003d5", "208440f8", "220040f9"}, "MOVD.P 8(R1), R0", "R1", 55, true, true, 1},
+	} {
+		code := &disasm.Code{Arch: tc.arch}
+		for _, enc := range tc.seq {
+			b, err := hex.DecodeString(enc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			code.Insts = append(code.Insts, disasm.Inst{Text: "instruction", Effects: disasm.DecodeEffects(tc.arch, b)})
+		}
+		code.Insts[1].Text = tc.text
+		ui := Style{UI: &UI{Code: code}, ShowDependencies: true}
+		tr := ui.dependencies(codeColumns{asm: bounds{0, 180}}, codeHover{asmIndex: 1, position: f32.Pt(float32(tc.x), 10)}, 0, len(tc.seq))
+		capture := tr.capture(tc.arch, ViewGoAsm, 1)
+		capture("OP", image.Rect(0, 0, 40, 16))
+		first := tc.token
+		if tc.token == "AL" {
+			first = "AH"
+		}
+		capture(first, image.Rect(50, 0, 70, 16))
+		if tc.x > 90 || tc.token == "AX" {
+			capture(tc.token, image.Rect(90, 0, 110, 16))
+		}
+		got := tr.links()
+		if tr.read != tc.wantRead || tr.write != tc.wantWrite || len(got) != tc.wantLinks {
+			t.Errorf("%s x=%d: read %v write %v links %v", tc.text, tc.x, tr.read, tr.write, got)
+		}
+		if tc.arch == "arm64" && len(got) > 0 && DependencyName(code, got[0].Dependency, false) != "R1" {
+			t.Error("wrong Go writeback name")
+		}
+	}
+}
