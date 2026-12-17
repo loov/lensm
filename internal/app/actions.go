@@ -45,7 +45,8 @@ func (ui *FileUI) handleActions(gtx layout.Context) {
 	// unfocused poll runs before any editor's Update, so it would steal
 	// them from a focused editor. Only listen for Alt+arrows while no
 	// text editor has focus.
-	editorFocused := gtx.Focused(&ui.Comment.Editor) || gtx.Focused(&ui.Funcs.Filter) || gtx.Focused(&ui.QuickOpen.Editor) || gtx.Focused(&ui.Find.Editor)
+	editorFocused := gtx.Focused(&ui.Comment.Editor) || gtx.Focused(&ui.Funcs.Filter) || gtx.Focused(&ui.QuickOpen.Editor) ||
+		gtx.Focused(&ui.Find.Editor) || gtx.Focused(&ui.Graphs.Tools.Find)
 	filters := windowKeys
 	if editorFocused {
 		filters = editorKeys

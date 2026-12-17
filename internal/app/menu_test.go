@@ -240,3 +240,31 @@ func TestCommandKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestGraphSearchOwnsQuestionMark(t *testing.T) {
+	ui := NewPreview()
+	defer ui.Close()
+	var r input.Router
+	var ops op.Ops
+	editor := &ui.Graphs.Tools.Find
+	frame := func(focus bool) {
+		ops.Reset()
+		gtx := layout.Context{Ops: &ops, Source: r.Source(), Constraints: layout.Exact(image.Pt(600, 180))}
+		ui.handleActions(gtx)
+		material.Editor(ui.Theme.Theme, editor, "find").Layout(gtx)
+		if focus {
+			gtx.Execute(key.FocusCmd{Tag: editor})
+		}
+		r.Frame(&ops)
+	}
+	frame(true)
+	frame(false)
+	if !r.Source().Focused(editor) {
+		t.Fatal("not focused")
+	}
+	r.Queue(key.Event{Name: "/", Modifiers: key.ModShift, State: key.Press})
+	frame(false)
+	if ui.Shortcuts.Open {
+		t.Errorf("opened shortcuts while typing in graph search")
+	}
+}
