@@ -71,14 +71,14 @@ func (ui *FileUI) loadTabCode(tab *CodeTab) {
 	// Hold the file open: a reload may close it while this runs.
 	file := ui.File.Acquire()
 	results, exited := ui.codeResults, ui.exited
-	go func() {
+	ui.workers.Go(func() {
 		defer file.Close()
 		code, err := fn.Load(opts)
 		select {
 		case results <- codeResult{tab, fn, code, err}:
 		case <-exited:
 		}
-	}()
+	})
 }
 
 // setTabCode installs a load result unless the tab has moved on to

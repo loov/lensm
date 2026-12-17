@@ -350,3 +350,35 @@ func TestWatchInputs(t *testing.T) {
 		t.Fatal("missed replacement", err)
 	}
 }
+
+type closingIndex struct {
+	navigationTestFile
+	exit <-chan struct{}
+	dir  string
+}
+
+func (f closingIndex) Index() *disasm.Index {
+	<-f.exit
+	return nil
+}
+
+func (f closingIndex) Close() error { return os.Remove(f.dir) }
+
+func TestCloseWaitsForReaders(t *testing.T) {
+	ui := NewPreview()
+	ui.exited = make(chan struct{})
+	ui.codeResults = make(chan codeResult)
+	ui.indexResults = make(chan indexResult)
+	dir := t.TempDir()
+	ui.SetFile(closingIndex{navigationTestFile{[]disasm.Func{navigationTestFunc("f")}}, ui.exited, dir})
+	done := make(chan struct{})
+	go func() { ui.Close(); close(done) }()
+	select {
+	case <-done:
+		if _, err := os.Stat(dir); !os.IsNotExist(err) {
+			t.Fatal("build directory still present", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("reader stuck sending after shutdown")
+	}
+}

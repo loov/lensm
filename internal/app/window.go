@@ -7,6 +7,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"gioui.org/app"
@@ -141,6 +142,7 @@ type FileUI struct {
 	codeResults   chan codeResult
 	indexResults  chan indexResult
 	exited        chan struct{}
+	workers       sync.WaitGroup
 	flushTimer    *time.Timer
 	sessionDirty  bool
 	copyStatus    string
@@ -199,8 +201,6 @@ func newFileUI(windows *gui.Windows, theme *material.Theme, settings AppSettings
 
 func (ui *FileUI) Run(w *app.Window) error {
 	var ops op.Ops
-	exited := make(chan struct{})
-	defer close(exited)
 	defer ui.Close()
 
 	ui.window = w
@@ -217,7 +217,7 @@ func (ui *FileUI) Run(w *app.Window) error {
 	ui.codeResults = codeResults
 	indexResults := make(chan indexResult)
 	ui.indexResults = indexResults
-	ui.exited = exited
+	ui.exited = make(chan struct{})
 	profileTick := time.NewTicker(time.Second)
 	defer profileTick.Stop()
 	flushTimer := time.NewTimer(time.Hour)
@@ -236,7 +236,6 @@ func (ui *FileUI) Run(w *app.Window) error {
 		ui.pickerResults = nil
 		ui.codeResults = nil
 		ui.indexResults = nil
-		ui.exited = nil
 		ui.flushTimer = nil
 	}()
 
@@ -591,8 +590,12 @@ func (ui *FileUI) writeClipboardText(gtx layout.Context, text, status string) {
 
 // Close releases the binary, pinned comparison and background services.
 func (ui *FileUI) Close() {
+	if ui.exited != nil {
+		close(ui.exited)
+		ui.exited = nil
+	}
 	ui.examples.stop()
-	ui.examples.workers.Wait()
+	ui.workers.Wait()
 	if ui.MCP != nil {
 		_ = ui.MCP.Close()
 	}

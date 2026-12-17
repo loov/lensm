@@ -185,7 +185,7 @@ func TestExampleBenchmarkResult(t *testing.T) {
 	s.measuring = make(chan string, 1)
 	s.measuring <- "timings"
 	gtx := layout.Context{Ops: new(op.Ops), Metric: unit.Metric{PxPerSp: 1, PxPerDp: 1}, Constraints: layout.Constraints{Max: image.Pt(720, 300)}}
-	s.layoutBenchmark(gtx, NewPreview().Theme, "")
+	s.layoutBenchmark(gtx, NewPreview(), "")
 	if s.report != "timings" || s.measuring != nil || ctx.Err() == nil {
 		t.Fatal("did not consume result")
 	}
@@ -200,7 +200,7 @@ func TestCloseWaitsForExampleCleanup(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	ui.examples.cancel = cancel
 	done := make(chan struct{})
-	ui.examples.workers.Go(func() { <-ctx.Done(); close(done) })
+	ui.workers.Go(func() { <-ctx.Done(); close(done) })
 	ui.Close()
 	select {
 	case <-done:

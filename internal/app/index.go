@@ -20,14 +20,14 @@ func (ui *FileUI) startIndex() {
 	}
 	held := file.Acquire()
 	results, exited := ui.indexResults, ui.exited
-	go func() {
+	ui.workers.Go(func() {
 		defer held.Close()
 		index := held.Index()
 		select {
 		case results <- indexResult{file, index}:
 		case <-exited:
 		}
-	}()
+	})
 }
 
 // setIndex installs a scan unless another file loaded since.

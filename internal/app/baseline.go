@@ -39,7 +39,7 @@ func (ui *FileUI) pinBaseline() {
 	ui.pickerOpen = true
 	ui.Compare.pinning = true
 	path, results, exited := ui.loadedPath, ui.pickerResults, ui.exited
-	go func() {
+	ui.workers.Go(func() {
 		file, err := goobj.Snapshot(path, info)
 		res := pickerResult{kind: pickBaseline, path: path, err: err, ok: err == nil}
 		if err == nil {
@@ -52,7 +52,7 @@ func (ui *FileUI) pinBaseline() {
 				_ = res.file.Close()
 			}
 		}
-	}()
+	})
 }
 
 func (ui *FileUI) finishBaseline(res pickerResult) {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"image"
 	"runtime"
-	"sync"
 	"time"
 
 	"gioui.org/io/key"
@@ -25,7 +24,6 @@ import (
 var exampleTargets = [...]string{"amd64", "arm64"}
 
 type exampleSheet struct {
-	workers  sync.WaitGroup
 	open     bool
 	close    widget.Clickable
 	list     gui.SelectList
@@ -173,7 +171,7 @@ func (s *exampleSheet) layoutCode(gtx layout.Context, ui *FileUI) layout.Dimensi
 			ctx, cancel := context.WithCancel(context.Background())
 			results := make(chan exampleResult, 1)
 			s.pending, s.cancel = results, cancel
-			s.workers.Go(func() {
+			ui.workers.Go(func() {
 				codes, err := buildExamples(ctx, arch)
 				results <- exampleResult{codes, err}
 			})
@@ -229,7 +227,7 @@ func (s *exampleSheet) layoutCode(gtx layout.Context, ui *FileUI) layout.Dimensi
 			if arch != runtime.GOARCH {
 				return layout.Dimensions{}
 			}
-			return s.layoutBenchmark(gtx, th, loops.CPU)
+			return s.layoutBenchmark(gtx, ui, loops.CPU)
 		}),
 		layout.Flexed(1, func(gtx layout.Context) layout.Dimensions {
 			viewStyle.LoopTrace = loops.Trace
@@ -237,12 +235,13 @@ func (s *exampleSheet) layoutCode(gtx layout.Context, ui *FileUI) layout.Dimensi
 		}))
 }
 
-func (s *exampleSheet) layoutBenchmark(gtx layout.Context, th *gui.Theme, cpu string) layout.Dimensions {
+func (s *exampleSheet) layoutBenchmark(gtx layout.Context, ui *FileUI, cpu string) layout.Dimensions {
+	th := ui.Theme
 	if s.measure.Clicked(gtx) && s.measuring == nil {
 		ctx, cancel := context.WithCancel(context.Background())
 		ch := make(chan string, 1)
 		s.measuring, s.cancel = ch, cancel
-		s.workers.Go(func() {
+		ui.workers.Go(func() {
 			report, err := benchmarkLoops(ctx, cpu, "200ms")
 			if err != nil {
 				ch <- err.Error()
