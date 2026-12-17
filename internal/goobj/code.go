@@ -1,6 +1,7 @@
 package goobj
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/loov/disasm/analysis"
@@ -48,7 +49,7 @@ func disassemble(bin *objfile.Binary, sym *Func, opts disasm.Options) (*disasm.C
 		File: entryFile(bin, sym, decoded),
 		Arch: bin.Arch,
 	}
-	stack := analysis.StackAccesses(bin.Arch, decoded)
+	stack := stackAccesses(bin.Arch, decoded)
 	raw := sym.fn.Code()
 	var instructions []disasm.Inst
 	for i, in := range decoded {
@@ -213,4 +214,30 @@ func jumpReference(arch, op string) bool {
 		}
 	}
 	return true
+}
+
+// StackAccesses expects the destination last. Go prints the old value
+// of a compare-and-swap first. Adapt only the stack scan, leaving the
+// listing and the index decoder's reusable rows alone.
+func stackAccesses(arch string, rows []objfile.Inst) []analysis.StackAccess {
+	if arch == "arm64" {
+		cloned := false
+		for i, in := range rows {
+			if !strings.HasPrefix(in.Op, "CAS") {
+				continue
+			}
+			op, rest, _ := strings.Cut(in.Text, " ")
+			first, rest, _ := strings.Cut(rest, ", ")
+			mem, last, ok := strings.Cut(rest, ", ")
+			if !ok {
+				continue
+			}
+			if !cloned {
+				rows = slices.Clone(rows)
+				cloned = true
+			}
+			rows[i].Text = op + " " + last + ", " + mem + ", " + first
+		}
+	}
+	return analysis.StackAccesses(arch, rows)
 }

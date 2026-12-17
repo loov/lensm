@@ -60,7 +60,7 @@ func (file *File) scan(fn *Func, decoder *disasm.IndexDecoder) (calls []disasm.F
 	var raw []byte
 	if file.bin.Arch != "wasm" {
 		raw = fn.fn.Code()
-		stack = analysis.StackAccesses(file.bin.Arch, decoded)
+		stack = stackAccesses(file.bin.Arch, decoded)
 	}
 	for i, in := range decoded {
 		var call string

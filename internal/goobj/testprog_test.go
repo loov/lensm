@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/loov/disasm/objfile"
+
 	"loov.dev/lensm/internal/analysis"
 	"loov.dev/lensm/internal/disasm"
 )
@@ -263,5 +265,16 @@ func TestARMReferences(t *testing.T) {
 	}
 	if !jumpReference("arm64", "B") {
 		t.Fatal("missing branch")
+	}
+}
+
+func TestCASStackAliases(t *testing.T) {
+	for _, r := range []string{"R5", "R7"} {
+		const cas = "CASALD R5, (R6), R7"
+		rows := []objfile.Inst{{Op: "MOV", Text: "MOVD RSP, " + r}, {Op: "CASAL", Text: cas}, {Op: "LDR", Text: "MOVD (" + r + "), R0"}}
+		got := stackAccesses("arm64", rows)
+		if (got[2].Regs > 0) != (r == "R7") || rows[1].Text != cas {
+			t.Errorf("%s: %v, %v", r, got, rows)
+		}
 	}
 }
