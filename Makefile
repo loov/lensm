@@ -35,11 +35,12 @@ run/watch:
 	$(LENSM) -watch $(ARGS) "$(INPUT)"
 
 test:
-	go test ./...
+	go test ./... $(sample)
 
 .PHONY: validate/loops
 validate/loops:
-	LENSM_LOOP_TIME="$(BENCHTIME)" LENSM_LOOP_CPU="$(CPU)" go test -short=false -count=1 -v -run '^TestValidateLoops$$' ./internal/app
+	$(if $(strip $(BENCHTIME)),,$(error BENCHTIME must not be empty))
+	LENSM_LOOP_TIME="$(BENCHTIME)" LENSM_LOOP_CPU="$(CPU)" go test -short=false -skip= -count=1 -v -run '^TestValidateLoops$$' ./internal/app
 
 .PHONY: bench
 bench: | tmp

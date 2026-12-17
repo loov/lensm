@@ -20,10 +20,10 @@ jobs:
           go-version-file: go.mod
           cache: true
       - run: sudo apt-get update && sudo apt-get install -y gcc g++ pkg-config libwayland-dev libx11-dev libx11-xcb-dev libxkbcommon-x11-dev libgles2-mesa-dev libegl1-mesa-dev libffi-dev libxcursor-dev libvulkan-dev
-      - run: go test ./...
-      - run: go vet ./...
+      - run: go test ./... ./testdata/testprog
+      - run: go vet ./... ./testdata/testprog
       - run: make coverage
-      - run: go test -race ./...
+      - run: go test -race ./... ./testdata/testprog
 
   build-macos:
     if: github.event_name == 'workflow_dispatch' || (github.ref_type == 'tag' && startsWith(github.ref_name, 'v'))
