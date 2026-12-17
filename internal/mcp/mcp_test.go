@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"loov.dev/lensm/internal/comments"
@@ -45,6 +46,32 @@ func TestAppServerSetFileClosesReplacedFile(t *testing.T) {
 	} else {
 		release()
 	}
+}
+
+func TestCloseWaitsForReplacedFile(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		server := &AppServer{}
+		old := &closeCounter{}
+		server.SetFile("old", old, nil)
+		_, release := server.acquireSession()
+		server.SetFile("new", emptyFile{}, nil)
+		done := make(chan struct{})
+		go func() {
+			server.Close()
+			close(done)
+		}()
+		synctest.Wait()
+		select {
+		case <-done:
+			t.Error("Close returned before an old request finished")
+		default:
+		}
+		release()
+		<-done
+		if old.closed.Load() != 1 {
+			t.Error("Close did not close the retired file exactly once")
+		}
+	})
 }
 
 func TestMCPHandleHTTPRejectsRebinding(t *testing.T) {

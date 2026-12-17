@@ -26,7 +26,8 @@ type AppServer struct {
 	session *Session
 	// active counts in-flight requests using session; a replaced
 	// session is closed only once they have finished.
-	active *sync.WaitGroup
+	active  *sync.WaitGroup
+	retired sync.WaitGroup
 }
 
 func StartAppServer(invalidate chan<- struct{}) (*AppServer, error) {
@@ -85,52 +86,30 @@ func (server *AppServer) SetFile(path string, file disasm.File, store *comments.
 		session = &Session{Path: comments.CleanPath(path), File: file, Comments: store}
 	}
 	server.mu.Lock()
-	old, oldActive := server.swapSessionLocked(session)
-	server.mu.Unlock()
-	closeSessionWhenIdle(old, oldActive)
+	defer server.mu.Unlock()
+	old, active := server.session, server.active
+	server.session = session
+	server.active = &sync.WaitGroup{}
+	if old != nil {
+		server.retired.Go(func() {
+			if active != nil {
+				active.Wait()
+			}
+			_ = old.Close()
+		})
+	}
 }
 
 func (server *AppServer) Close() error {
 	if server == nil {
 		return nil
 	}
-	server.mu.Lock()
-	old, oldActive := server.swapSessionLocked(nil)
-	server.mu.Unlock()
-	if old != nil {
-		if oldActive != nil {
-			oldActive.Wait()
-		}
-		_ = old.Close()
-	}
+	server.SetFile("", nil, nil)
+	server.retired.Wait()
 	if server.httpServer == nil {
 		return nil
 	}
 	return server.httpServer.Close()
-}
-
-// swapSessionLocked installs session and returns the
-// previous session with the WaitGroup of requests still using it, for
-// the caller to close once idle. Caller holds server.mu.
-func (server *AppServer) swapSessionLocked(session *Session) (old *Session, oldActive *sync.WaitGroup) {
-	old, oldActive = server.session, server.active
-	server.session = session
-	server.active = &sync.WaitGroup{}
-	return old, oldActive
-}
-
-// closeSessionWhenIdle closes session once in-flight requests holding it
-// have finished, without blocking the caller.
-func closeSessionWhenIdle(session *Session, active *sync.WaitGroup) {
-	if session == nil {
-		return
-	}
-	go func() {
-		if active != nil {
-			active.Wait()
-		}
-		_ = session.Close()
-	}()
 }
 
 func (server *AppServer) handleHTTP(w http.ResponseWriter, req *http.Request) {
