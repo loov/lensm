@@ -4,6 +4,7 @@ package pprof
 
 import (
 	"cmp"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"math"
@@ -43,6 +44,7 @@ type Profile struct {
 
 	// aliases maps local assembly names to the binary's qualified names.
 	aliases map[string]string
+	digest  [sha256.Size]byte
 }
 
 // Stack is the functions one sample was in, the one running first, and
@@ -97,12 +99,26 @@ type NameAt func(pc uint64) string
 //
 // sample names one of Types. Otherwise use the profile's default.
 func Load(path, sample string, lookup Lookup, nameAt NameAt) (*Profile, error) {
-	f, err := os.Open(path)
+	return load(path, sample, lookup, nameAt, nil)
+}
+
+// LoadBase reads a possibly different build without interpreting its PCs
+// against the current executable. An identical copy can reuse the resolved
+// frames even when the profile contains no names for them.
+func (prof *Profile) LoadBase(path string) (*Profile, error) {
+	return load(path, prof.Type, nil, nil, prof)
+}
+
+func load(path, sample string, lookup Lookup, nameAt NameAt, current *Profile) (*Profile, error) {
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
-	p, err := profile.Parse(f)
+	digest := sha256.Sum256(data)
+	if current != nil && current.digest == digest {
+		return current, nil
+	}
+	p, err := profile.ParseData(data)
 	if err != nil {
 		return nil, err
 	}
@@ -121,7 +137,7 @@ func Load(path, sample string, lookup Lookup, nameAt NameAt) (*Profile, error) {
 		}
 	}
 
-	prof := &Profile{Type: types[value], Types: types}
+	prof := &Profile{Type: types[value], Types: types, digest: digest}
 	var shift int64
 	var names map[*profile.Location]string
 	if lookup != nil {

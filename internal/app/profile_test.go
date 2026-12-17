@@ -122,12 +122,57 @@ func TestCompareSameProfileWithUnnamedFrame(t *testing.T) {
 	defer ui.Close()
 	ui.File = disasm.Share(navigationTestFile{[]disasm.Func{sameNameFunc(16)}})
 	ui.setProfile(path, "")
-	ui.setBaseProfile(path)
-	if ui.Profile == nil || ui.BaseProfile == nil {
-		t.Fatal(ui.profileError, ui.baseError)
+	if ui.Profile == nil {
+		t.Fatal(ui.profileError)
 	}
-	diff, err := ui.Profile.Minus(ui.BaseProfile)
-	if err != nil || diff.CallIndex().Weight("f") != 0 {
-		t.Fatal(err, diff)
+	check := func(base string) {
+		t.Helper()
+		ui.setBaseProfile(base)
+		if ui.BaseProfile == nil {
+			t.Fatal(ui.baseError)
+		}
+		diff, err := ui.Profile.Minus(ui.BaseProfile)
+		if err != nil || diff.CallIndex().Weight("f") != 0 {
+			t.Fatal(err, diff)
+		}
+	}
+	check(path)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path+".copy", data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	check(path + ".copy")
+	if err := os.Symlink(path, path+".link"); err == nil {
+		check(path + ".link")
+	}
+	ui.setProfile(path+".missing", "")
+	if ui.profileError == nil {
+		t.Fatal("missing profile opened")
+	}
+	check(path)
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Sample[0].Value[0] = 300
+	f, err = os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Write(f); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	ui.setBaseProfile(path)
+	if ui.baseError != nil || ui.BaseProfile.Total != 300 || ui.Profile.Total != 100 {
+		t.Fatalf("stale comparison: %v, %v", ui.baseError, ui.BaseProfile)
 	}
 }
