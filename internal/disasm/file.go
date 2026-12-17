@@ -1,6 +1,9 @@
 package disasm
 
-import "iter"
+import (
+	"iter"
+	"slices"
+)
 
 // File represents an object file, a module or anything that contains functions.
 type File interface {
@@ -30,6 +33,9 @@ func Ref(fn Func) FuncRef {
 // FindAll includes ABI wrappers and other bodies sharing the same name.
 func FindAll(file File, name string) iter.Seq[Func] {
 	return func(yield func(Func) bool) {
+		if file == nil {
+			return
+		}
 		for _, fn := range file.Funcs() {
 			if fn.Name() == name && !yield(fn) {
 				return
@@ -41,21 +47,39 @@ func FindAll(file File, name string) iter.Seq[Func] {
 // Resolve prefers the saved entry but falls back to the first namesake
 // for a name alone or when a rebuild moved the function.
 func Resolve(file File, ref FuncRef) Func {
-	return resolve(file, ref, false)
+	return resolve(FindAll(file, ref.Name), ref.Entry, false)
 }
 
 // ResolveExact requires both name and entry to match, even for entry zero.
 func ResolveExact(file File, ref FuncRef) Func {
-	return resolve(file, ref, true)
+	return resolve(FindAll(file, ref.Name), ref.Entry, true)
 }
 
-func resolve(file File, ref FuncRef, exact bool) Func {
+// ResolveAll updates refs in place as Resolve would, clearing missing
+// names. Scan the file once even for a long history.
+func ResolveAll(file File, refs []FuncRef) {
 	if file == nil {
-		return nil
+		clear(refs)
+		return
 	}
+	matches := make(map[string][]Func)
+	for _, ref := range refs {
+		matches[ref.Name] = nil
+	}
+	for _, fn := range file.Funcs() {
+		if group, ok := matches[fn.Name()]; ok {
+			matches[fn.Name()] = append(group, fn)
+		}
+	}
+	for i, ref := range refs {
+		refs[i] = Ref(resolve(slices.Values(matches[ref.Name]), ref.Entry, false))
+	}
+}
+
+func resolve(matches iter.Seq[Func], entry uint64, exact bool) Func {
 	var first Func
-	for fn := range FindAll(file, ref.Name) {
-		if !exact && ref.Entry == 0 || Ref(fn).Entry == ref.Entry {
+	for fn := range matches {
+		if !exact && entry == 0 || Ref(fn).Entry == entry {
 			return fn
 		}
 		if !exact && first == nil {

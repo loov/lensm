@@ -147,27 +147,10 @@ func (n *Navigation) restore(file disasm.File, session Session, reload bool, fal
 // A rebuild can move or remove any visit. Prefer the previous surviving
 // visit if the current one vanished, keeping forward history intact.
 func (n *Navigation) reconcile(file disasm.File) {
-	// Resolve all visits in one pass over the binary.
-	first := make(map[string]disasm.FuncRef)
-	for _, ref := range n.entries {
-		first[ref.Name] = disasm.FuncRef{}
-	}
-	live := make(map[disasm.FuncRef]bool)
-	for _, fn := range file.Funcs() {
-		if ref, ok := first[fn.Name()]; ok {
-			body := disasm.Ref(fn)
-			live[body] = true
-			if ref.Name == "" {
-				first[body.Name] = body
-			}
-		}
-	}
+	disasm.ResolveAll(file, n.entries)
 	visits := n.entries[:0]
 	index := -1
 	for i, ref := range n.entries {
-		if !live[ref] {
-			ref = first[ref.Name]
-		}
 		if ref.Name == "" {
 			continue
 		}

@@ -109,3 +109,15 @@ func TestPreviewReturnsToPinnedVisit(t *testing.T) {
 		t.Fatal("preview was pinned in new binary")
 	}
 }
+
+func TestReconcileMatchesResolve(t *testing.T) {
+	file := navigationTestFile{[]disasm.Func{sameNameFunc(16), sameNameFunc(32), sameNameFunc(0)}}
+	for _, entry := range []uint64{0, 16, 32, 48} {
+		ref := disasm.FuncRef{Name: "f", Entry: entry}
+		n := Navigation{entries: []disasm.FuncRef{ref}}
+		n.reconcile(file)
+		if want := disasm.Ref(disasm.Resolve(file, ref)); len(n.entries) != 1 || n.entries[0] != want {
+			t.Errorf("reconcile(%v) = %v, want %v", ref, n.entries, want)
+		}
+	}
+}
