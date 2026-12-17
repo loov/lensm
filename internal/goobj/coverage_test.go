@@ -31,9 +31,9 @@ func TestInstructionCoverage(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer file.Close()
-			index := file.Index()
-			if index == nil {
-				t.Fatal("no index")
+			index, err := file.Index(t.Context())
+			if err != nil {
+				t.Fatal(err)
 			}
 			entries := map[uint64]bool{}
 			bodies := map[disasm.FuncRef]disasm.Func{}

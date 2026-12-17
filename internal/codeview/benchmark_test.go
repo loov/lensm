@@ -42,8 +42,8 @@ func BenchmarkListing(b *testing.B) {
 	defer f.Close()
 	b.Run("Index", func(b *testing.B) {
 		for b.Loop() {
-			if f.Index() == nil {
-				b.Fatal("index failed")
+			if _, err := f.Index(b.Context()); err != nil {
+				b.Fatal(err)
 			}
 		}
 	})

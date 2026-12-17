@@ -1,8 +1,9 @@
 package app
 
 import (
-	"loov.dev/lensm/internal/disasm"
 	"testing"
+
+	"loov.dev/lensm/internal/disasm"
 )
 
 func TestDiscardDocumentTaskAfterReload(t *testing.T) {

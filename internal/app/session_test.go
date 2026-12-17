@@ -117,9 +117,13 @@ func TestDocumentSwitch(t *testing.T) {
 	if closed.Load() != 1 || ui.File != previous {
 		t.Fatal("stale load wasn't discarded")
 	}
+	ui.completed = make(chan func())
+	ui.runDocumentTask(func() func() { return func() { ui.Index = &disasm.Index{} } })
+	lateIndex := <-ui.completed
+	ui.completed = nil
 	ui.finishLoad(fileLoadResult{generation: latest.generation, file: navigationTestFile{[]disasm.Func{navigationTestFunc("b")}}})
 	defer ui.File.Close()
-	ui.setIndex(indexResult{previous, &disasm.Index{}})
+	lateIndex()
 	if ui.currentPath() != b || ui.File == previous || ui.Comments == store || ui.Index != nil || ui.BaseProfile != nil || ui.LoadError != nil {
 		t.Fatal("new document kept state from the old file")
 	}

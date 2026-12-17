@@ -2,6 +2,8 @@ package goobj
 
 import (
 	"cmp"
+	"context"
+	"errors"
 	"runtime/debug"
 	"slices"
 
@@ -13,29 +15,34 @@ var _ disasm.Indexer = (*File)(nil)
 // Index disassembles every function for its calls and costs. It holds
 // the lock one function at a time, so the code view can load in
 // between.
-func (file *File) Index() *disasm.Index {
+func (file *File) Index(ctx context.Context) (*disasm.Index, error) {
 	index := &disasm.Index{
 		Callers: map[disasm.FuncRef][]disasm.FuncRef{},
 		Stats:   make([]disasm.FuncStats, len(file.funcs)),
 	}
 	var decoder disasm.IndexDecoder
 	for i, f := range file.funcs {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		fn := f.(*Func)
 		calls, stats, ok := file.scan(fn, &decoder)
 		if !ok {
-			// The binary changed under the mapping.
-			return nil
+			return nil, errors.New("Indexing failed. The binary changed during the scan.")
 		}
 		index.Stats[i] = stats
 		index.AddCaller(disasm.Ref(fn), calls)
 	}
 	for callee, callers := range index.Callers {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		slices.SortFunc(callers, func(a, b disasm.FuncRef) int {
 			return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.Entry, b.Entry))
 		})
 		index.Callers[callee] = slices.Compact(callers)
 	}
-	return index
+	return index, nil
 }
 
 // scan decodes fn for the functions it calls and its stats. It

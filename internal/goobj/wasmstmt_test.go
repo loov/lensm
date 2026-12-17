@@ -354,7 +354,11 @@ func TestWasmTailCall(t *testing.T) {
 	if ix := code.Insts[1]; ix.Call != "double" || ix.NativeText != "return double(p0)" {
 		t.Fatal(ix)
 	}
-	if callers := f.Index().Callers[disasm.FuncRef{Name: "double"}]; !slices.Equal(callers, []disasm.FuncRef{disasm.Ref(tail)}) {
+	index, err := f.Index(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if callers := index.Callers[disasm.FuncRef{Name: "double"}]; !slices.Equal(callers, []disasm.FuncRef{disasm.Ref(tail)}) {
 		t.Fatal(callers)
 	}
 }
@@ -378,7 +382,10 @@ func TestComponentTailCalls(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	index := f.Index()
+	index, err := f.Index(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, prefix := range []string{"module0/", "module1/"} {
 		tail := disasm.FindFunc(f, prefix+"tail")
 		if tail == nil {

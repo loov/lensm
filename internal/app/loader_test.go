@@ -353,13 +353,14 @@ func TestWatchInputs(t *testing.T) {
 
 type closingIndex struct {
 	navigationTestFile
-	exit <-chan struct{}
+	exit chan struct{}
 	dir  string
 }
 
-func (f closingIndex) Index() *disasm.Index {
-	<-f.exit
-	return nil
+func (f closingIndex) Index(ctx context.Context) (*disasm.Index, error) {
+	<-ctx.Done()
+	close(f.exit)
+	return nil, ctx.Err()
 }
 
 func (f closingIndex) Close() error { return os.Remove(f.dir) }
@@ -368,9 +369,9 @@ func TestCloseWaitsForReaders(t *testing.T) {
 	ui := NewPreview()
 	ui.exited = make(chan struct{})
 	ui.codeResults = make(chan codeResult)
-	ui.indexResults = make(chan indexResult)
+	ui.completed = make(chan func())
 	dir := t.TempDir()
-	ui.SetFile(closingIndex{navigationTestFile{[]disasm.Func{navigationTestFunc("f")}}, ui.exited, dir})
+	ui.SetFile(closingIndex{navigationTestFile{[]disasm.Func{navigationTestFunc("f")}}, make(chan struct{}), dir})
 	done := make(chan struct{})
 	go func() { ui.Close(); close(done) }()
 	select {
@@ -380,5 +381,24 @@ func TestCloseWaitsForReaders(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("reader stuck sending after shutdown")
+	}
+}
+
+func TestReloadCancelsIndex(t *testing.T) {
+	ui := NewPreview()
+	defer ui.Close()
+	ui.completed = make(chan func())
+	stopped := make(chan struct{})
+	ui.SetFile(closingIndex{navigationTestFile{}, stopped, t.TempDir()})
+	ui.SetFile(navigationTestFile{})
+	select {
+	case <-stopped:
+	case <-time.After(5 * time.Second):
+		t.Fatal("old index still running")
+	}
+	apply := <-ui.completed
+	apply()
+	if ui.Index != nil || ui.IndexError == nil {
+		t.Fatal("unsupported index still pending")
 	}
 }

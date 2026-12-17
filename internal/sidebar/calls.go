@@ -24,10 +24,11 @@ type Calls struct {
 type CallsStyle struct {
 	*Calls
 	graphs.Style
-	Index    *disasm.Index
-	Body     disasm.FuncRef
-	OpenBody func(disasm.FuncRef)
-	Loaded   bool
+	Index      *disasm.Index
+	IndexError error
+	Body       disasm.FuncRef
+	OpenBody   func(disasm.FuncRef)
+	Loaded     bool
 }
 
 // Layout shares the function selection between the static
@@ -75,6 +76,8 @@ func (ui CallsStyle) layoutCallers(gtx layout.Context) layout.Dimensions {
 	switch {
 	case ui.Focus == "":
 		empty = "Open a function to see what calls it."
+	case ui.IndexError != nil:
+		empty = ui.IndexError.Error()
 	case ui.Index == nil && ui.Loaded:
 		empty = "Looking for callers..."
 	case len(callers) == 0:

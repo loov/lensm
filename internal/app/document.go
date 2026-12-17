@@ -19,6 +19,7 @@ type Document struct {
 	File         *disasm.Shared
 	Comments     *comments.Store
 	Index        *disasm.Index
+	IndexError   error
 	profileState
 }
 

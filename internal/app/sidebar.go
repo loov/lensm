@@ -35,7 +35,7 @@ type sidebarState struct {
 func (ui *FileUI) functionsStyle() sidebar.FunctionsStyle {
 	return sidebar.FunctionsStyle{
 		Functions: &ui.side.Functions, Funcs: ui.Funcs, Theme: ui.Theme,
-		Index: ui.Index, Profile: ui.Profile, ProfileFlat: ui.ProfileFlat,
+		Index: ui.Index, IndexError: ui.IndexError, Profile: ui.Profile, ProfileFlat: ui.ProfileFlat,
 		Loaded: ui.File != nil, Shortcut: commandShortcut(menuSort),
 	}
 }
@@ -160,7 +160,7 @@ func (ui *FileUI) layoutPanel(gtx layout.Context) layout.Dimensions {
 		if tab := ui.activeTab(); tab != nil {
 			body = disasm.Ref(tab.Func)
 		}
-		return sidebar.CallsStyle{Body: body, OpenBody: func(ref disasm.FuncRef) { ui.openTab(disasm.Resolve(ui.File, ref), true) }, Calls: &ui.side.Calls, Style: ui.graphStyle(), Index: ui.Index, Loaded: ui.File != nil}.Layout(gtx)
+		return sidebar.CallsStyle{Body: body, OpenBody: func(ref disasm.FuncRef) { ui.openTab(disasm.Resolve(ui.File, ref), true) }, Calls: &ui.side.Calls, Style: ui.graphStyle(), Index: ui.Index, IndexError: ui.IndexError, Loaded: ui.File != nil}.Layout(gtx)
 	}
 	f := &ui.side.Functions
 	if ui.QuickOpen.Open || ui.Shortcuts.Open || ui.SettingsDialog.open || ui.examples.open {

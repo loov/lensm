@@ -57,7 +57,7 @@ func TestLoadCrossCompiledTestprog(t *testing.T) {
 				done := make(chan struct{})
 				go func() {
 					defer close(done)
-					other.Index()
+					other.Index(t.Context())
 				}()
 				defer func() { <-done }()
 			}
@@ -195,9 +195,9 @@ func checkRefs(t *testing.T, file *File) {
 // marks the code view shows.
 func checkIndex(t *testing.T, file *File) {
 	t.Helper()
-	index := file.Index()
-	if index == nil {
-		t.Fatal("Index = nil")
+	index, err := file.Index(t.Context())
+	if err != nil {
+		t.Fatal(err)
 	}
 	dot := disasm.FindFunc(file, "main.dot")
 	addr, size := dot.(disasm.Ranged).Range()

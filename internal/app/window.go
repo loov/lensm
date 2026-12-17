@@ -141,7 +141,6 @@ type FileUI struct {
 	completed     chan func()
 	pickerResults chan pickerResult
 	codeResults   chan codeResult
-	indexResults  chan indexResult
 	exited        chan struct{}
 	workers       sync.WaitGroup
 	flushTimer    *time.Timer
@@ -217,8 +216,6 @@ func (ui *FileUI) Run(w *app.Window) error {
 	ui.pickerResults = pickerResults
 	codeResults := make(chan codeResult)
 	ui.codeResults = codeResults
-	indexResults := make(chan indexResult)
-	ui.indexResults = indexResults
 	ui.exited = make(chan struct{})
 	profileTick := time.NewTicker(time.Second)
 	defer profileTick.Stop()
@@ -238,7 +235,6 @@ func (ui *FileUI) Run(w *app.Window) error {
 		ui.completed = nil
 		ui.pickerResults = nil
 		ui.codeResults = nil
-		ui.indexResults = nil
 		ui.flushTimer = nil
 	}()
 
@@ -278,9 +274,6 @@ func (ui *FileUI) Run(w *app.Window) error {
 			return nil
 		case item := <-menuActions:
 			ui.menuQueue = append(ui.menuQueue, item)
-			w.Invalidate()
-		case res := <-indexResults:
-			ui.setIndex(res)
 			w.Invalidate()
 		case res := <-codeResults:
 			ui.setTabCode(res)

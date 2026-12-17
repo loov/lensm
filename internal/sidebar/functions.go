@@ -26,6 +26,7 @@ type FunctionsStyle struct {
 	Funcs       *gui.FilterList[disasm.Func]
 	Theme       *gui.Theme
 	Index       *disasm.Index
+	IndexError  error
 	Profile     *pprof.Profile
 	ProfileFlat []int64
 	Loaded      bool
@@ -161,6 +162,9 @@ func (ui FunctionsStyle) Layout(gtx layout.Context) layout.Dimensions {
 				msg := ""
 				if ui.Index == nil && ui.SortKey != SortProfile {
 					msg = "Scanning functions..."
+					if ui.IndexError != nil {
+						msg = ui.IndexError.Error()
+					}
 				} else if i := ui.Funcs.SelectedIndex(); i >= 0 && ui.Index != nil {
 					msg = ui.Funcs.All[i].Name() + "\n" + ui.functionSummary(i)
 				}

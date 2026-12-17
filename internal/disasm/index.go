@@ -1,5 +1,10 @@
 package disasm
 
+import (
+	"context"
+	"errors"
+)
+
 // Index is what a scan of every function in a file finds.
 type Index struct {
 	// Callers lists distinct caller bodies for each callee.
@@ -20,15 +25,15 @@ type FuncStats struct {
 // Indexer is a File that can scan all its functions. The scan
 // disassembles everything, so run it off the UI goroutine.
 type Indexer interface {
-	Index() *Index
+	Index(context.Context) (*Index, error)
 }
 
-// Index scans the file, or returns nil when it cannot.
-func (s *Shared) Index() *Index {
+// Index scans the file if the format supports it.
+func (s *Shared) Index(ctx context.Context) (*Index, error) {
 	if ix, ok := s.file.(Indexer); ok {
-		return ix.Index()
+		return ix.Index(ctx)
 	}
-	return nil
+	return nil, errors.New("Function index unavailable for this file.")
 }
 
 // AddCaller excludes self recursion but keeps calls between namesakes.
