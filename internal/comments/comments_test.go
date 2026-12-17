@@ -382,3 +382,34 @@ func TestBufferedEditRejectsStaleDraft(t *testing.T) {
 		t.Fatalf("stale deletion: %v, text %q", err, store.Get(c))
 	}
 }
+
+func TestExternalCommentChanges(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "notes.json")
+	open := func() *Store {
+		s, err := Open(path, "bin")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	a, b := open(), open()
+	set := func(s *Store, line int, entry uint64) {
+		c := Coord{Function: "f", File: "f.go", View: ViewSource, Line: line, Entry: entry}
+		if err := s.Set(c, "saved"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set(a, 1, 32)
+	set(b, 1, 48)
+	set(a, 1, 32)
+	if got := open().All(); len(got) != 1 || got[0].Entry != 32 {
+		t.Fatal(got)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	set(a, 2, 32)
+	if got := open().All(); len(got) != 1 || got[0].Line != 2 {
+		t.Fatal(got)
+	}
+}

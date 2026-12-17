@@ -190,7 +190,8 @@ func (store *Store) set(coord Coord, text string, persist bool, old *string) err
 			if err != nil {
 				return err
 			}
-			if !store.dirty && disk.Get(coord) == text {
+			saved := disk.records[key]
+			if !store.dirty && saved.Text == text && saved.Entry == coord.Entry {
 				return nil
 			}
 		}
@@ -424,34 +425,18 @@ func (store *Store) saveLocked() error {
 // A file it can't parse, or one from a newer lensm, is an error: the
 // save would replace it with only this process's records.
 func (store *Store) mergeExternalLocked() error {
-	data, err := os.ReadFile(store.path)
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
+	disk, err := Open(store.path, store.binary)
 	if err != nil {
-		return err
-	}
-	var disk commentsDiskFile
-	if err := json.Unmarshal(data, &disk); err != nil {
 		return fmt.Errorf("not overwriting %q: %w", store.path, err)
 	}
-	if disk.Version != 0 && disk.Version != commentsFileVersion {
-		return fmt.Errorf("not overwriting %q: unsupported version %d", store.path, disk.Version)
-	}
-
-	merged := make(map[string]Record, len(store.records))
-	for key, rec := range store.records {
-		if store.touched[key] {
-			merged[key] = rec
+	for key := range store.touched {
+		if rec, ok := store.records[key]; ok {
+			disk.records[key] = rec
+		} else {
+			delete(disk.records, key)
 		}
 	}
-	store.preserved = nil
-	for key, rec := range store.decodeRecords(disk) {
-		if !store.touched[key] {
-			merged[key] = rec
-		}
-	}
-	store.records = merged
+	store.records, store.preserved = disk.records, disk.preserved
 	return nil
 }
 
