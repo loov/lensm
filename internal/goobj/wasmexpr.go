@@ -182,7 +182,10 @@ func convert(typ, short string) string {
 // memType is the type of memory a load or store reads or writes:
 // i32[a] for i32.load, u8[a] for i32.load8_u, i16[a] for i64.store16.
 func memType(typ, short string) string {
-	bits := strings.TrimLeft(short, "loadstore")
+	bits, load := strings.CutPrefix(short, "load")
+	if !load {
+		bits = strings.TrimPrefix(short, "store")
+	}
 	if bits == "" {
 		return typ
 	}
