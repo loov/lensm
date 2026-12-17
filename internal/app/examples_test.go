@@ -194,3 +194,17 @@ func TestExampleBenchmarkResult(t *testing.T) {
 		t.Fatal("kept timings when switching architecture")
 	}
 }
+
+func TestCloseWaitsForExampleCleanup(t *testing.T) {
+	ui := NewPreview()
+	ctx, cancel := context.WithCancel(t.Context())
+	ui.examples.cancel = cancel
+	done := make(chan struct{})
+	ui.examples.workers.Go(func() { <-ctx.Done(); close(done) })
+	ui.Close()
+	select {
+	case <-done:
+	default:
+		t.Fatal("close returned before worker finished")
+	}
+}

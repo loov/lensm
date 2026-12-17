@@ -592,6 +592,7 @@ func (ui *FileUI) writeClipboardText(gtx layout.Context, text, status string) {
 // Close releases the binary, pinned comparison and background services.
 func (ui *FileUI) Close() {
 	ui.examples.stop()
+	ui.examples.workers.Wait()
 	if ui.MCP != nil {
 		_ = ui.MCP.Close()
 	}

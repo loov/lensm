@@ -4,6 +4,7 @@ import (
 	"context"
 	"image"
 	"runtime"
+	"sync"
 	"time"
 
 	"gioui.org/io/key"
@@ -24,6 +25,7 @@ import (
 var exampleTargets = [...]string{"amd64", "arm64"}
 
 type exampleSheet struct {
+	workers  sync.WaitGroup
 	open     bool
 	close    widget.Clickable
 	list     gui.SelectList
@@ -171,10 +173,10 @@ func (s *exampleSheet) layoutCode(gtx layout.Context, ui *FileUI) layout.Dimensi
 			ctx, cancel := context.WithCancel(context.Background())
 			results := make(chan exampleResult, 1)
 			s.pending, s.cancel = results, cancel
-			go func() {
+			s.workers.Go(func() {
 				codes, err := buildExamples(ctx, arch)
 				results <- exampleResult{codes, err}
-			}()
+			})
 		}
 		select {
 		case result := <-s.pending:
@@ -240,14 +242,14 @@ func (s *exampleSheet) layoutBenchmark(gtx layout.Context, th *gui.Theme, cpu st
 		ctx, cancel := context.WithCancel(context.Background())
 		ch := make(chan string, 1)
 		s.measuring, s.cancel = ch, cancel
-		go func() {
+		s.workers.Go(func() {
 			report, err := benchmarkLoops(ctx, cpu, "200ms")
 			if err != nil {
 				ch <- err.Error()
 				return
 			}
 			ch <- report.String()
-		}()
+		})
 	}
 	if s.measuring != nil {
 		select {
