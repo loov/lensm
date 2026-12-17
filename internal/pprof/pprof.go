@@ -95,9 +95,7 @@ type NameAt func(pc uint64) string
 // profile, such as Go assembly local to its file, which the profile
 // leaves without a package, takes the binary's name from nameAt.
 //
-// sample names the value to read, one of Types; any other picks the
-// last, which pprof shows by default: cpu time rather than the sample
-// count, in-use space for a heap profile.
+// sample names one of Types. Otherwise use the profile's default.
 func Load(path, sample string, lookup Lookup, nameAt NameAt) (*Profile, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -117,7 +115,10 @@ func Load(path, sample string, lookup Lookup, nameAt NameAt) (*Profile, error) {
 	}
 	value := slices.Index(types, sample)
 	if value < 0 {
-		value = len(types) - 1
+		value, err = p.SampleIndexByName("")
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	prof := &Profile{Type: types[value], Types: types}
@@ -156,7 +157,8 @@ func Load(path, sample string, lookup Lookup, nameAt NameAt) (*Profile, error) {
 					prof.Calls = append(prof.Calls, Sample{ID: id + 1, PC: pc, Value: v})
 				}
 			}
-			stack.Funcs = append(stack.Funcs, physical(loc))
+			// Keep unresolved frames so a caller never inherits its callee's flat samples.
+			stack.Funcs = append(stack.Funcs, cmp.Or(physical(loc), "[unknown]"))
 		}
 		prof.Stacks = append(prof.Stacks, stack)
 	}
@@ -188,7 +190,9 @@ func renamer(lookup Lookup, nameAt NameAt, shift int64, aliases map[string]strin
 			return name
 		}
 		name := physical(loc)
-		if len(lookup[name]) == 0 && name != "" && nameAt != nil && loc.Address != 0 {
+		if name == "" && nameAt != nil && loc.Address != 0 {
+			name = nameAt(uint64(int64(loc.Address) - shift))
+		} else if len(lookup[name]) == 0 && name != "" && nameAt != nil && loc.Address != 0 {
 			pc := uint64(int64(loc.Address) - shift)
 			for _, at := range []uint64{pc, pc - 1} {
 				if n := nameAt(at); n == name || strings.HasSuffix(n, "."+name) {

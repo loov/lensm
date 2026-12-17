@@ -227,3 +227,43 @@ func TestShiftRequiresUniqueRelocation(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadUnnamedLeafAndDefaultMetric(t *testing.T) {
+	fn := &profile.Function{ID: 1, Name: "main.caller"}
+	caller := &profile.Location{ID: 1, Address: 0x100, Line: []profile.Line{{Function: fn}}}
+	leaf := &profile.Location{ID: 2, Address: 0x200}
+	p := &profile.Profile{
+		Function: []*profile.Function{fn}, Location: []*profile.Location{caller, leaf},
+		SampleType:        []*profile.ValueType{{Type: "alloc_space", Unit: "bytes"}, {Type: "inuse_space", Unit: "bytes"}},
+		DefaultSampleType: "alloc_space",
+		Sample:            []*profile.Sample{{Location: []*profile.Location{leaf, caller}, Value: []int64{1000, 10}}},
+	}
+	f, err := os.Create(t.TempDir() + "/allocs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Write(f); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	lookup := Lookup{fn.Name: {{0x100, 16}}, "main.leaf": {{0x200, 16}}}
+	q, err := Load(f.Name(), "", lookup, func(pc uint64) string {
+		if pc == 0x200 {
+			return "main.leaf"
+		}
+		return ""
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q.Type != "alloc_space bytes" || q.Total != 1000 || q.Funcs["main.caller"] != (FuncSamples{Cum: 1000}) || q.Funcs["main.leaf"].Flat != 1000 {
+		t.Fatalf("default %s %+v", q.Type, q.Funcs)
+	}
+	q, err = Load(f.Name(), "inuse_space bytes", lookup, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q.Total != 10 || q.Funcs["[unknown]"].Flat != 10 || q.Funcs["main.caller"].Flat != 0 {
+		t.Fatalf("explicit %s %+v", q.Type, q.Funcs)
+	}
+}
