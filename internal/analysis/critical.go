@@ -11,9 +11,10 @@ import (
 // Timing is the input that determines a result's earliest ready time.
 // Start and Ready are cycles when every latency is known, steps otherwise.
 type Timing struct {
-	Start, Ready int
-	Dependency   // From is -1 when the input is available at entry.
-	Critical     bool
+	Start, Ready    int
+	Dependency      // From is -1 when the input is available at entry.
+	Critical        bool
+	upper, fallback bool
 }
 
 // Analyze only a selected run in one block.
@@ -30,7 +31,7 @@ type CriticalPath struct {
 	Group           string
 }
 
-func estimate(insts []disasm.Inst, inputs [][]Dependency, perf []Measurement, first, last int) CriticalPath {
+func estimate(insts []disasm.Inst, graph dependencyGraph, perf []Measurement, first, last int) CriticalPath {
 	var path CriticalPath
 	if first < 0 || last >= len(insts) || last < first {
 		return path
@@ -39,6 +40,9 @@ func estimate(insts []disasm.Inst, inputs [][]Dependency, perf []Measurement, fi
 	groups := map[string]int{}
 	for i := first; i <= last; i++ {
 		e := insts[i].Effects
+		if i > first && graph.targets[i] {
+			return CriticalPath{}
+		}
 		if e == nil && insts[i].Text == "" || e != nil && i < last && e.Flow != "" {
 			return CriticalPath{}
 		}
@@ -74,23 +78,21 @@ func estimate(insts []disasm.Inst, inputs [][]Dependency, perf []Measurement, fi
 		timed := path.Timed == path.Count
 		if timed {
 			best = perf[i].Latency
-			path.Upper = path.Upper || perf[i].Upper
+			row.upper = perf[i].Upper
 		}
 		// Inputs ready at entry can still dominate a shorter chain.
-		for _, in := range inputs[i] {
+		for _, in := range graph.inputs[i] {
 			if in.From < first {
 				continue
 			}
-			cost := 1
+			cost, upper, exact := 1, false, true
 			if timed {
-				cycles, upper, exact := perf[i].InputLatency(insts[i].Effects, in.Register, in.Mask)
-				cost = cycles
-				path.Upper = path.Upper || upper
-				path.Fallback = path.Fallback || !exact
+				cost, upper, exact = perf[i].InputLatency(insts[i].Effects, in.Register, in.Mask)
 			}
 			start := path.Timeline[in.From-first].Ready
 			if score := start + cost; score > best || score == best && row.From < 0 {
 				row.Start, row.Dependency = start, in
+				row.upper, row.fallback = upper, !exact
 				best = score
 			}
 		}
@@ -103,7 +105,10 @@ func estimate(insts []disasm.Inst, inputs [][]Dependency, perf []Measurement, fi
 		path.Cycles = path.Timeline[end-first].Ready
 	}
 	for i := end; i >= first; i = path.Timeline[i-first].From {
-		path.Timeline[i-first].Critical = true
+		row := &path.Timeline[i-first]
+		row.Critical = true
+		path.Upper = path.Upper || row.upper
+		path.Fallback = path.Fallback || row.fallback
 		path.Rows = append(path.Rows, i)
 	}
 	slices.Reverse(path.Rows)

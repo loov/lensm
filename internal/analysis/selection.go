@@ -35,7 +35,7 @@ func (f *Function) Selection(cpu string, first, last int) Selection {
 		}
 	}
 	if first < last && disasm.SupportsEffects(f.code.Arch) {
-		path := estimate(f.code.Insts, f.Dependencies(), costs, first, last)
+		path := estimate(f.code.Insts, f.dependencies(), costs, first, last)
 		s.Path = &path
 	}
 	return s

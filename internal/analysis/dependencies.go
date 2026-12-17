@@ -15,6 +15,15 @@ type Dependency struct {
 // block. Stop at joins, calls and unknown instructions. Track memory only for
 // exact fixed stack slots with no intervening possible alias.
 func Dependencies(insts []disasm.Inst) [][]Dependency {
+	return buildGraph(insts).inputs
+}
+
+type dependencyGraph struct {
+	inputs  [][]Dependency
+	targets []bool
+}
+
+func buildGraph(insts []disasm.Inst) dependencyGraph {
 	inputs := make([][]Dependency, len(insts))
 	targets := make([]bool, len(insts))
 	for i, ix := range insts {
@@ -44,7 +53,7 @@ func Dependencies(insts []disasm.Inst) [][]Dependency {
 			clear(stack)
 		}
 	}
-	return inputs
+	return dependencyGraph{inputs, targets}
 }
 
 type slot struct {

@@ -19,7 +19,7 @@ type Function struct {
 	loopRows  []int
 	loopStats map[disasm.LineRange]LoopStats
 	stats     *Stats
-	inputs    [][]Dependency
+	graph     dependencyGraph
 	idioms    []Idiom
 	cpu       string
 	costs     []Measurement
@@ -31,10 +31,14 @@ func (f *Function) Code() *disasm.Code { return f.code }
 
 // Dependencies returns the input edges indexed by destination row.
 func (f *Function) Dependencies() [][]Dependency {
-	if f.inputs == nil {
-		f.inputs = Dependencies(f.code.Insts)
+	return f.dependencies().inputs
+}
+
+func (f *Function) dependencies() dependencyGraph {
+	if f.graph.inputs == nil {
+		f.graph = buildGraph(f.code.Insts)
 	}
-	return f.inputs
+	return f.graph
 }
 
 // Instruction keeps the interpretation of a sequence separate from

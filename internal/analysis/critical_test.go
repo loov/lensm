@@ -14,32 +14,32 @@ func TestCriticalPath(t *testing.T) {
 		{Effects: &disasm.Effects{Writes: disasm.Registers(disasm.RBX)}},
 		{Effects: &disasm.Effects{Reads: disasm.Registers(disasm.RAX, disasm.RBX)}},
 	}
-	inputs := Dependencies(insts)
+	graph := buildGraph(insts)
 	perf := []Measurement{
 		{cpucost.Perf{HasLatency: true, Latency: 2, Ports: "1*p0"}, true},
 		{cpucost.Perf{HasLatency: true, Latency: 4, Ports: "2*p01"}, true},
 		{cpucost.Perf{HasLatency: true, Latency: 3, Ports: "1*p1"}, true},
 	}
-	p := estimate(insts, inputs, perf, 0, 2)
+	p := estimate(insts, graph, perf, 0, 2)
 	if p.Cycles != 7 || p.Group != "01" || p.Pressure != 2 || !slices.Equal(p.Rows, []int{1, 2}) {
 		t.Fatal(p)
 	}
 	if want := []Timing{
 		{Dependency: Dependency{From: -1}, Ready: 2},
 		{Dependency: Dependency{From: -1}, Ready: 4, Critical: true},
-		{Start: 4, Ready: 7, Dependency: Dependency{1, disasm.RBX, disasm.AllBytes}, Critical: true},
+		{Start: 4, Ready: 7, fallback: true, Dependency: Dependency{1, disasm.RBX, disasm.AllBytes}, Critical: true},
 	}; !slices.Equal(p.Timeline, want) {
 		t.Fatalf("parallel producers: %+v", p.Timeline)
 	}
 	perf[0].HasLatency = false
-	if p := estimate(insts, inputs, perf, 0, 2); p.Cycles != 0 || p.Timed != 2 || len(p.Rows) != 2 || p.Timeline[2].Ready != 2 {
+	if p := estimate(insts, graph, perf, 0, 2); p.Cycles != 0 || p.Timed != 2 || len(p.Rows) != 2 || p.Timeline[2].Ready != 2 {
 		t.Fatal(p)
 	}
-	if p := estimate(insts, inputs, perf, 1, 2); p.Cycles != 7 || len(p.Rows) != 2 || p.Timeline[1].From != 1 || p.Timeline[0].Start != 0 {
+	if p := estimate(insts, graph, perf, 1, 2); p.Cycles != 7 || len(p.Rows) != 2 || p.Timeline[1].From != 1 || p.Timeline[0].Start != 0 {
 		t.Fatal(p)
 	}
 	insts[1].Effects.Flow = "branch"
-	if p := estimate(insts, inputs, perf, 0, 2); p.Count != 0 {
+	if p := estimate(insts, graph, perf, 0, 2); p.Count != 0 {
 		t.Fatal(p)
 	}
 	g := map[string]int{}
@@ -53,7 +53,7 @@ func TestZeroIdiomBreaksCriticalPath(t *testing.T) {
 	for _, b := range [][]byte{{0xf3, 0x0f, 0x58, 0xc1}, {0xc5, 0xf8, 0x57, 0xc0}, {0xf3, 0x0f, 0x58, 0xc1}} {
 		insts = append(insts, disasm.Inst{Effects: disasm.DecodeEffects("amd64", b)})
 	}
-	p := estimate(insts, Dependencies(insts), make([]Measurement, len(insts)), 0, 2)
+	p := estimate(insts, buildGraph(insts), make([]Measurement, len(insts)), 0, 2)
 	if !slices.Equal(p.Rows, []int{1, 2}) {
 		t.Fatal(p)
 	}
@@ -64,7 +64,7 @@ func TestZeroLatencyPath(t *testing.T) {
 	perf := []Measurement{{cpucost.Perf{HasLatency: true}, true}, {cpucost.Perf{HasLatency: true}, true}}
 	for _, cycles := range []int{0, 1} {
 		perf[1].Latency = cycles
-		if got := estimate(insts, Dependencies(insts), perf, 0, 1); got.Timed != 2 || got.Cycles != cycles || !slices.Equal(got.Rows, []int{0, 1}) {
+		if got := estimate(insts, buildGraph(insts), perf, 0, 1); got.Timed != 2 || got.Cycles != cycles || !slices.Equal(got.Rows, []int{0, 1}) {
 			t.Fatal(got)
 		}
 	}
@@ -78,12 +78,12 @@ func TestCriticalPathInputTiming(t *testing.T) {
 		rows[i].NativeText = "add (%rbx),%rax"
 	}
 	costs := New(&disasm.Code{Arch: "amd64", Insts: rows}).Costs("SKL")
-	p := estimate(rows, Dependencies(rows), costs, 0, 1)
+	p := estimate(rows, buildGraph(rows), costs, 0, 1)
 	if p.Cycles != 7 || p.Timeline[1].Start != 6 || p.Timeline[1].Ready != 7 || p.Timeline[1].Register != disasm.RAX || p.Fallback || !slices.Equal(p.Rows, []int{0, 1}) {
 		t.Fatal(p, costs)
 	}
 	rows[0].Effects.Writes = disasm.Registers(disasm.RBX)
-	if p := estimate(rows, Dependencies(rows), costs, 0, 1); p.Cycles != 12 {
+	if p := estimate(rows, buildGraph(rows), costs, 0, 1); p.Cycles != 12 {
 		t.Fatal(p)
 	}
 }
@@ -92,10 +92,10 @@ func TestRepeatedMoveHasVariableCost(t *testing.T) {
 	rows := decodedRows(t, "amd64", "fc", "f3a4")
 	rows[1].Mnemonic = "MOVSB"
 	costs := New(&disasm.Code{Arch: "amd64", Insts: rows}).Costs("SKL")
-	inputs := Dependencies(rows)
-	p := estimate(rows, inputs, costs, 0, 1)
-	if costs[1].Known || p.Incomplete != rows[1].Text || !slices.Contains(inputs[1], Dependency{0, disasm.DF, all}) {
-		t.Fatal(p, costs, inputs)
+	graph := buildGraph(rows)
+	p := estimate(rows, graph, costs, 0, 1)
+	if costs[1].Known || p.Incomplete != rows[1].Text || !slices.Contains(graph.inputs[1], Dependency{0, disasm.DF, all}) {
+		t.Fatal(p, costs, graph.inputs)
 	}
 }
 
@@ -134,5 +134,34 @@ func TestLoopInputTiming(t *testing.T) {
 		if p := inspectLoop(rows, f.Costs(tc.cpu)).Throughput; p.Recurrence != tc.want {
 			t.Errorf("%s: %+v", tc.code, p)
 		}
+	}
+}
+
+func TestCriticalPathAtJoin(t *testing.T) {
+	rows := decodedRows(t, "amd64", "48ffc0", "48ffc0", "75fb")
+	rows[2].RefOffset = -1
+	f := New(&disasm.Code{Arch: "amd64", Insts: rows})
+	if p := f.Selection("SKL", 0, 1).Path; p.Count != 0 {
+		t.Fatalf("crossed an incoming edge: %+v", p)
+	}
+	if p := f.Selection("SKL", 1, 2).Path; p.Count != 2 {
+		t.Fatalf("rejected a block starting at the target: %+v", p)
+	}
+}
+
+func TestCriticalPathConfidence(t *testing.T) {
+	rows := decodedRows(t, "amd64", "f20f58c1", "f20f58c1", "f20f1019", "48ffc3", "480f45d9")
+	for i, op := range []string{"ADDSD", "ADDSD", "MOVSD_XMM", "INC", "CMOVNE"} {
+		rows[i].Mnemonic = op
+	}
+	f := New(&disasm.Code{Arch: "amd64", Insts: rows})
+	if p := f.Selection("SKL", 0, 4).Path; p.Cycles != 8 || p.Upper || p.Fallback {
+		t.Fatalf("unrelated inputs affected the path: %+v", p)
+	}
+	if p := f.Selection("SKL", 2, 4).Path; !p.Upper || p.Fallback {
+		t.Fatalf("load bound missing: %+v", p)
+	}
+	if p := f.Selection("SKL", 3, 4).Path; !p.Fallback {
+		t.Fatalf("fallback missing: %+v", p)
 	}
 }
