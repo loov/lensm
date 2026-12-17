@@ -49,6 +49,9 @@ func ForDecoded(cpu, arch string, ix disasm.Inst, native bool) (Help, bool) {
 			value = "signExtend32(" + value + ")"
 		}
 		h.Explanation = dst + " := " + value
+		if a[0].Register == disasm.NoRegister {
+			h.Explanation = "Read " + value + " and discard the result."
+		}
 		h.Note = ""
 		return h, ok
 	}
