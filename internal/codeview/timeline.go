@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"strconv"
 
+	"gioui.org/font"
 	"gioui.org/gesture"
 	"gioui.org/io/pointer"
 	"gioui.org/io/semantic"
@@ -97,14 +98,30 @@ func (ui Style) layoutTimeline(gtx layout.Context, c codeColumns, hover codeHove
 	handle.Pop()
 
 	path := ui.stats.path
-	if path == nil || len(path.Timeline) == 0 {
+	if path == nil {
 		return
 	}
 	start, end, _ := ui.stats.selection.Range()
 	lh := c.lineHeight
 	y := func(row int) int { return row*lh + int(ui.asm.Offset) }
-	total, unit := timingScale(path)
 	gap := gtx.Dp(8)
+	if len(path.Timeline) == 0 {
+		_, reason := chain(*path)
+		label := ui.Theme.Muted("Timeline unavailable. "+reason+".", .93)
+		label.Font.Style = font.Italic
+		if ui.Inspector == nil {
+			height -= 2*lh + c.pad/2
+		}
+		gtx.Constraints = layout.Constraints{Max: image.Pt(right-left-2*gap, max(0, height))}
+		m := op.Record(gtx.Ops)
+		dims := label.Layout(gtx)
+		call := m.Stop()
+		top := max(0, min(y(start), height-dims.Size.Y-gap))
+		defer op.Offset(image.Pt(left+gap, top)).Push(gtx.Ops).Pop()
+		call.Add(gtx.Ops)
+		return
+	}
+	total, unit := timingScale(path)
 	x0, x1 := left+min(2*lh, (right-left)/4), right-gap
 	x := func(at int) int { return x0 + (x1-x0)*at/max(total, 1) }
 	label := func(text string, at, top int, alignRight bool) {

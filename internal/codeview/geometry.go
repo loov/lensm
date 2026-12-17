@@ -159,7 +159,7 @@ func (ui Style) columns(gtx layout.Context) codeColumns {
 	// Keep the source edge fixed while the divider moves within the
 	// combined assembly and timeline area.
 	reserve := 0
-	if ui.TimelineWidth != nil && showAsm && ui.stats.multiple() && ui.stats.path != nil && len(ui.stats.path.Timeline) > 0 {
+	if ui.TimelineWidth != nil && showAsm && ui.stats.multiple() && ui.stats.path != nil {
 		reserve = min(gtx.Dp(300), blocksWidth/3)
 		if reserve < gtx.Dp(112) {
 			reserve = 0

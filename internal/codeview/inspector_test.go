@@ -461,6 +461,9 @@ func TestTimelineColumn(t *testing.T) {
 	base.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
 	add := disasm.Inst{Text: "ADDQ AX, BX", NativeText: "add %rax,%rbx", Mnemonic: "ADD", Size: 3, Effects: disasm.DecodeEffects("amd64", []byte{0x48, 0x01, 0xc3})}
 	code := &disasm.Code{Arch: "amd64", Insts: slices.Repeat([]disasm.Inst{add}, 48)}
+	code.Insts[1] = disasm.Inst{Text: "JMP loop", RefOffset: 20}
+	code.Insts[21] = disasm.Inst{Text: "CMPQ BX, CX", Effects: disasm.DecodeEffects("amd64", []byte{0x48, 0x39, 0xcb})}
+	code.Insts[22] = disasm.Inst{Text: "JL body", RefOffset: -20, Effects: disasm.DecodeEffects("amd64", []byte{0x7c, 0xf4})}
 	var width unit.Dp
 	var inspector Inspector
 	ui := Style{UI: &UI{Code: code, SelectedAsm: -1}, ShowNative: true, ShowSource: true, CPU: "SKL", TextHeight: 12, Theme: gui.NewTheme(base, false), TimelineWidth: &width}
@@ -520,6 +523,21 @@ func TestTimelineColumn(t *testing.T) {
 	draw()
 	if total, unit := timingScale(ui.stats.path); total != 19 || unit != "steps" {
 		t.Fatal(total, unit)
+	}
+	// Extending the selection past a jump target should replace the bars in place.
+	ui.Selection.Extend(ViewNativeAsm, 22)
+	draw()
+	draw()
+	if ui.columns(gtx).timeline != after.timeline || !slices.ContainsFunc(router.AppendSemantics(nil), func(n input.SemanticNode) bool {
+		return strings.Contains(n.Desc.Label, "one basic block")
+	}) {
+		t.Fatal("expected a basic block warning in the same timeline column")
+	}
+	ui.Selection.Begin(ViewNativeAsm, 21, false)
+	ui.Selection.Extend(ViewNativeAsm, 22)
+	draw()
+	if len(ui.stats.path.Timeline) != 2 {
+		t.Fatal("CMP and JL alone should have a timeline")
 	}
 	gtx.Constraints = layout.Exact(image.Pt(240, 360))
 	draw()
