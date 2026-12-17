@@ -3,6 +3,7 @@ package disasm
 import (
 	"testing"
 
+	"github.com/loov/disasm/objfile"
 	arm "golang.org/x/arch/arm64/arm64asm"
 )
 
@@ -24,6 +25,22 @@ func TestIndexStackAliases(t *testing.T) {
 	} {
 		if regs.keep(arm.Inst{Op: tc.op, Args: tc.args}) != tc.keep {
 			t.Errorf("%s %v: want keep=%v", tc.op, tc.args, tc.keep)
+		}
+	}
+}
+
+func TestCASStackAliases(t *testing.T) {
+	raw := []byte{0xc7, 0xfc, 0xe5, 0xc8}
+	a, _ := decodeAtomic(raw)
+	for _, r := range []string{"R5", "R7"} {
+		rows := []objfile.Inst{
+			{Op: "MOV", Text: "MOVD RSP, " + r},
+			a.listing(0x104),
+			{Op: "LDR", Text: "MOVD (" + r + "), R0"},
+		}
+		got := StackAccesses("arm64", 0x104, raw, rows)
+		if (got[2].Regs > 0) != (r == "R7") || rows[1].Text != a.listing(0x104).Text {
+			t.Errorf("%s: %v, %v", r, got, rows)
 		}
 	}
 }

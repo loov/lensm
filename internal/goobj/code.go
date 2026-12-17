@@ -1,7 +1,6 @@
 package goobj
 
 import (
-	"slices"
 	"strings"
 
 	"github.com/loov/disasm/analysis"
@@ -49,18 +48,18 @@ func disassemble(bin *objfile.Binary, sym *Func, opts disasm.Options) (*disasm.C
 		File: entryFile(bin, sym, decoded),
 		Arch: bin.Arch,
 	}
-	stack := stackAccesses(bin.Arch, decoded)
 	raw := sym.fn.Code()
+	stack := disasm.StackAccesses(bin.Arch, sym.fn.Addr, raw, decoded)
 	var instructions []disasm.Inst
 	for i, in := range decoded {
 		pc := in.Addr
 		file, line := bin.PCToLine(pc)
 		call := callName(bin, sym, in)
+		effects := decodeEffects(sym, raw, in)
 		var refPC uint64
-		if call == "" && inFunc(sym, in.Ref) && jumpReference(bin.Arch, in.Op) {
+		if call == "" && inFunc(sym, in.Ref) && jumpReference(bin.Arch, in.Op, effects) {
 			refPC = in.Ref
 		}
-		effects := decodeEffects(sym, raw, in)
 		marks := instMarks(stack[i], in, call, effects)
 
 		// A jump to itself (for {}) needs no spacer before its target.
@@ -205,39 +204,11 @@ func setJumpOffsets(code *disasm.Code, pcToIndex map[uint64]int) {
 
 }
 
-// ARM64 PC-relative data references can point inside the function.
-func jumpReference(arch, op string) bool {
+// ARM64 uses the same reference field for literal pools and control
+// flow. Only draw arrows for instructions the decoder marks as transfers.
+func jumpReference(arch, op string, effects *disasm.Effects) bool {
 	if arch == "arm64" {
-		switch op {
-		case "ADR", "ADRP", "LDR", "LDRSW", "PRFM":
-			return false
-		}
+		return effects != nil && effects.Flow != ""
 	}
-	return true
-}
-
-// StackAccesses expects the destination last. Go prints the old value
-// of a compare-and-swap first. Adapt only the stack scan, leaving the
-// listing and the index decoder's reusable rows alone.
-func stackAccesses(arch string, rows []objfile.Inst) []analysis.StackAccess {
-	if arch == "arm64" {
-		cloned := false
-		for i, in := range rows {
-			if !strings.HasPrefix(in.Op, "CAS") {
-				continue
-			}
-			op, rest, _ := strings.Cut(in.Text, " ")
-			first, rest, _ := strings.Cut(rest, ", ")
-			mem, last, ok := strings.Cut(rest, ", ")
-			if !ok {
-				continue
-			}
-			if !cloned {
-				rows = slices.Clone(rows)
-				cloned = true
-			}
-			rows[i].Text = op + " " + last + ", " + mem + ", " + first
-		}
-	}
-	return analysis.StackAccesses(arch, rows)
+	return op != "ADR" && op != "ADRP"
 }

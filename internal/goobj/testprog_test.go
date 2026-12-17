@@ -9,8 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/loov/disasm/objfile"
-
 	"loov.dev/lensm/internal/analysis"
 	"loov.dev/lensm/internal/disasm"
 )
@@ -258,23 +256,17 @@ func TestCallerBodies(t *testing.T) {
 }
 
 func TestARMReferences(t *testing.T) {
-	for _, op := range []string{"LDR", "LDRSW", "ADR", "ADRP", "PRFM"} {
-		if jumpReference("arm64", op) {
-			t.Errorf("%s is data", op)
-		}
-	}
-	if !jumpReference("arm64", "B") {
-		t.Fatal("missing branch")
-	}
-}
-
-func TestCASStackAliases(t *testing.T) {
-	for _, r := range []string{"R5", "R7"} {
-		const cas = "CASALD R5, (R6), R7"
-		rows := []objfile.Inst{{Op: "MOV", Text: "MOVD RSP, " + r}, {Op: "CASAL", Text: cas}, {Op: "LDR", Text: "MOVD (" + r + "), R0"}}
-		got := stackAccesses("arm64", rows)
-		if (got[2].Regs > 0) != (r == "R7") || rows[1].Text != cas {
-			t.Errorf("%s: %v, %v", r, got, rows)
+	for _, tc := range []struct {
+		op   string
+		word byte
+		jump bool
+	}{
+		{"LDR", 0x58, false}, {"LDRSW", 0x98, false}, {"ADR", 0x10, false}, {"ADRP", 0x90, false},
+		{"PRFM", 0xd8, false}, {"B", 0x14, true}, {"CBZ", 0xb4, true}, {"BL", 0x94, true},
+	} {
+		e := disasm.DecodeEffects("arm64", []byte{0x40, 0, 0, tc.word})
+		if jumpReference("arm64", tc.op, e) != tc.jump {
+			t.Errorf("%s: %+v", tc.op, e)
 		}
 	}
 }

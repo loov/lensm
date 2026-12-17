@@ -1,7 +1,10 @@
 package disasm
 
 import (
+	"slices"
 	"strings"
+
+	"github.com/loov/disasm/analysis"
 
 	"github.com/loov/disasm/objfile"
 	arm "golang.org/x/arch/arm64/arm64asm"
@@ -143,4 +146,29 @@ func x86IndexRow(in x86.Inst, aliases *bool) bool {
 		}
 	}
 	return false
+}
+
+// StackAccesses adapts the decoded rows to the stack scanner's
+// destination-last convention without changing either caller's listing.
+func StackAccesses(arch string, entry uint64, raw []byte, rows []objfile.Inst) []analysis.StackAccess {
+	if arch == "arm64" {
+		cloned := false
+		for i, row := range rows {
+			off := row.Addr - entry
+			if off >= uint64(len(raw)) || !strings.HasPrefix(row.Op, "CAS") {
+				continue
+			}
+			a, ok := decodeAtomic(raw[off:])
+			if !ok || !a.writesFirst() {
+				continue
+			}
+			if !cloned {
+				rows = slices.Clone(rows)
+				cloned = true
+			}
+			a.s, a.t = a.t, a.s
+			rows[i].Text = a.listing(row.Addr).Text
+		}
+	}
+	return analysis.StackAccesses(arch, rows)
 }

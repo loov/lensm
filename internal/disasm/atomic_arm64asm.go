@@ -76,6 +76,9 @@ func (a armAtomic) listing(pc uint64) objfile.Inst {
 		GNU:  strings.ToLower(fmt.Sprintf("%s %s, %s, [%s]", op, a.s, a.t, a.base))}
 }
 
+// CAS returns the old memory value in the compare register.
+func (a armAtomic) writesFirst() bool { return a.op == "CAS" }
+
 func (a armAtomic) effects() *Effects {
 	base := armBase(a.base)
 	e := &Effects{Load: true, Store: true, Address: &Address{Base: base}}
@@ -85,7 +88,7 @@ func (a armAtomic) effects() *Effects {
 		e.touch(reg, when(read, lowBytes(bits)), when(write, AllBytes))
 		return Operand{Kind: OperandRegister, Register: reg, Text: r.String(), Bits: width, Read: read, Write: write}
 	}
-	cas := a.op == "CAS"
+	cas := a.writesFirst()
 	if cas {
 		e.Partial = "The store only occurs if the comparison succeeds."
 	}
