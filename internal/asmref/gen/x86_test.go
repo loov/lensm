@@ -59,7 +59,7 @@ func TestParseX86File(t *testing.T) {
 	if crc.Brief != "Accumulate CRC32 Value" {
 		t.Errorf("CRC32 brief = %q", crc.Brief)
 	}
-	if p := crc.PerfFor("ADL-P"); len(p) != 1 || p[0].Latency.Cycles != 3 {
+	if p := findPerf(crc.Variants[0].Perf, "ADL-P"); p == nil || p.Latency.Cycles != 3 {
 		t.Errorf("CRC32 ADL-P perf = %#v", p)
 	}
 }
@@ -130,7 +130,7 @@ func TestAddressLatency(t *testing.T) {
 	if err := ParseX86File(b, path); err != nil {
 		t.Fatal(err)
 	}
-	m := b.Table()["x86/MOV"].PerfFor("CPU")[0]
+	m := b.Table()["x86/MOV"].Variants[0].Perf[0]
 	if m.Latency != nil || m.Base.Cycles != 5 || m.Index.Cycles != 8 || !m.Memory.Upper || m.Memory.Cycles != 0 || !m.NoTP || !m.NoUops {
 		t.Fatal(m)
 	}
@@ -151,7 +151,7 @@ func TestInputTiming(t *testing.T) {
 	if err := ParseX86File(b, path); err != nil {
 		t.Fatal(err)
 	}
-	m := b.Table()["x86/ADD"].PerfFor("CPU")[0]
+	m := b.Table()["x86/ADD"].Variants[0].Perf[0]
 	if len(m.Inputs) != 2 || m.Inputs[0].Cycles != 2 || m.Inputs[1].Cycles != 4 || m.Latency.Cycles != 5 {
 		t.Fatal(m)
 	}

@@ -70,6 +70,6 @@ func (f *Function) Instruction(row int) Instruction {
 	return info
 }
 
-func (i Instruction) Help(cpu string, native bool) (asmhelp.Help, bool) {
-	return asmhelp.ForDecoded(cpu, i.Arch, *i.Inst, native)
+func (i Instruction) Help(native bool) (asmhelp.Help, bool) {
+	return asmhelp.ForDecoded(i.Arch, *i.Inst, native)
 }

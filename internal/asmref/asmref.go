@@ -70,19 +70,6 @@ func Worst(a, b *Timing) *Timing {
 	return a
 }
 
-// PerfFor returns the per-variant measurements for one microarchitecture.
-func (e Entry) PerfFor(arch string) []ArchPerf {
-	var out []ArchPerf
-	for _, v := range e.Variants {
-		for _, p := range v.Perf {
-			if p.Arch == arch {
-				out = append(out, p)
-			}
-		}
-	}
-	return out
-}
-
 // Regenerating needs the real ISA dumps under data/ (run data/download.sh
 // first). The ARM directory name tracks the pinned release; bump both here and
 // in data/download.sh when updating.

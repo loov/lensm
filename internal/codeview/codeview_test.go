@@ -391,7 +391,7 @@ func TestCommentInputMethod(t *testing.T) {
 func TestThumbMoveHelpUsesNativeOperandOrder(t *testing.T) {
 	inst := disasm.Inst{Text: "mov r1, r2", NativeText: "mov r1, r2", Mnemonic: "mov"}
 	for _, native := range []bool{false, true} {
-		h, ok := asmhelp.ForDecoded("", "arm", inst, native)
+		h, ok := asmhelp.ForDecoded("arm", inst, native)
 		if !ok || h.Explanation != "r1 := r2" {
 			t.Errorf("native %v: got %q", native, h.Explanation)
 		}

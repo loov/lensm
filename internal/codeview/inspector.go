@@ -252,7 +252,7 @@ func (sel inspected) details(cpu string) []detail {
 		add("Statement", ix.NativeText, true)
 		return rows
 	}
-	if h, ok := sel.Help(cpu, sel.native); ok && h.Note == "" {
+	if h, ok := sel.Help(sel.native); ok && h.Note == "" {
 		add("Operation", h.Description, false)
 		add("Effect", h.Explanation, true)
 	}

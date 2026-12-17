@@ -36,7 +36,7 @@ func TestDecodedHelpInBothSyntaxes(t *testing.T) {
 			}
 			ix := disasm.Inst{Text: tc.goText, NativeText: tc.native, Mnemonic: tc.op, Effects: disasm.DecodeEffects(tc.arch, b)}
 			for _, native := range []bool{false, true} {
-				h, ok := ForDecoded("", tc.arch, ix, native)
+				h, ok := ForDecoded(tc.arch, ix, native)
 				if !ok || h.Description == "" || h.Note != "" || strings.Contains(h.Description, "String to String") || !strings.Contains(h.Explanation, tc.effect) {
 					t.Errorf("native=%v got %+v, want %q", native, h, tc.effect)
 				}
@@ -48,7 +48,7 @@ func TestDecodedHelpInBothSyntaxes(t *testing.T) {
 func TestVectorAddHelp(t *testing.T) {
 	ix := disasm.Inst{Text: "VADD V5.H8, V18.H8, V9.H8", NativeText: "add v9.8h, v18.8h, v5.8h", Mnemonic: "ADD", Effects: disasm.DecodeEffects("arm64", []byte{0x49, 0x86, 0x65, 0x4e})}
 	for _, native := range []bool{false, true} {
-		h, ok := ForDecoded("", "arm64", ix, native)
+		h, ok := ForDecoded("arm64", ix, native)
 		if !ok || h.Description != "Add corresponding lanes." || h.Note != "" {
 			t.Fatal(h)
 		}
@@ -95,7 +95,7 @@ func TestRISCVExtensions(t *testing.T) {
 	} {
 		ix := disasm.Inst{Text: tc.goText, NativeText: tc.native, Mnemonic: tc.op}
 		for _, native := range []bool{false, true} {
-			h, ok := ForDecoded("", "riscv64", ix, native)
+			h, ok := ForDecoded("riscv64", ix, native)
 			if !ok || !strings.Contains(h.Description, tc.want) || h.Note != "" {
 				t.Fatal(tc, h)
 			}
@@ -119,7 +119,7 @@ func TestUnarySource(t *testing.T) {
 		}
 		ix := disasm.Inst{Text: tc.goText, NativeText: tc.native, Mnemonic: tc.op, Effects: disasm.DecodeEffects(tc.arch, b)}
 		for native, want := range map[bool]string{false: tc.wantGo, true: tc.wantNative} {
-			h, ok := ForDecoded("", tc.arch, ix, native)
+			h, ok := ForDecoded(tc.arch, ix, native)
 			if !ok || h.Explanation != want {
 				t.Errorf("%s native=%v got %q want %q", tc.op, native, h.Explanation, want)
 			}
@@ -135,7 +135,7 @@ func TestDecodedX86SharedMnemonic(t *testing.T) {
 	} {
 		ix := disasm.Inst{Mnemonic: tc.op, Text: tc.goText, NativeText: tc.native}
 		for _, native := range []bool{false, true} {
-			if h, ok := ForDecoded("", "amd64", ix, native); !ok || !strings.Contains(h.Description, tc.desc) {
+			if h, ok := ForDecoded("amd64", ix, native); !ok || !strings.Contains(h.Description, tc.desc) {
 				t.Errorf("%s native=%v: %q", tc.op, native, h.Description)
 			}
 		}

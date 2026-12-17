@@ -10,22 +10,22 @@ import (
 
 // ForDecoded keeps the display mnemonic but uses the decoder's operand
 // order for effects that the printed syntax alone cannot describe.
-func ForDecoded(cpu, arch string, ix disasm.Inst, native bool) (Help, bool) {
+func ForDecoded(arch string, ix disasm.Inst, native bool) (Help, bool) {
 	if arch == "arm64" && ix.Mnemonic == "MSR" && strings.HasPrefix(ix.NativeText, "msr dit, #") {
 		return Help{Mnemonic: "MSR", Description: "Set the data-independent timing flag.", Explanation: "DIT := " + strings.TrimPrefix(ix.NativeText, "msr dit, #")}, true
 	}
 	var h Help
 	var ok bool
 	if native || ix.Text == ix.NativeText {
-		h, ok = ForNativeCPU(cpu, arch, ix.Mnemonic, ix.NativeText)
+		h, ok = ForNative(arch, ix.Mnemonic, ix.NativeText)
 		if !ok {
-			if h, ok = ForInstructionCPU(cpu, arch, ix.Mnemonic, ix.Text); ok {
+			if h, ok = ForInstruction(arch, ix.Mnemonic, ix.Text); ok {
 				h.Mnemonic, _ = asmref.SplitInstruction(ix.NativeText)
 				h.Explanation = ""
 			}
 		}
 	} else {
-		h, ok = ForInstructionCPU(cpu, arch, ix.Mnemonic, ix.Text)
+		h, ok = ForInstruction(arch, ix.Mnemonic, ix.Text)
 	}
 	if ix.Effects == nil {
 		return h, ok

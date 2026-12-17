@@ -28,7 +28,7 @@ type instructionHelp struct {
 func (ui Style) helpForRow(row int, native bool) (instructionHelp, bool) {
 	info := ui.Analysis().Instruction(row)
 	inst := info.Inst
-	h, ok := info.Help(ui.CPU, native)
+	h, ok := info.Help(native)
 	m, sequence := info.Idiom, info.Sequence
 	if m == nil {
 		return instructionHelp{Help: h}, ok

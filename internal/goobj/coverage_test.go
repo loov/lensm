@@ -103,7 +103,7 @@ func TestInstructionCoverage(t *testing.T) {
 						}
 					}
 					for _, native := range []bool{false, true} {
-						h, ok := asmhelp.ForDecoded(cpu, arch, ix, native)
+						h, ok := asmhelp.ForDecoded(arch, ix, native)
 						if ok && h.Description != "" && h.Note == "" {
 							if native {
 								nativeHelp++

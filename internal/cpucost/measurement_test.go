@@ -3,7 +3,6 @@ package cpucost
 import (
 	"testing"
 
-	"loov.dev/lensm/internal/asmhelp"
 	"loov.dev/lensm/internal/disasm"
 )
 
@@ -107,11 +106,8 @@ func TestCPUSelection(t *testing.T) {
 	if _, ok := PerfForCPU("unknown", "amd64", "ADD", add); ok {
 		t.Fatal("unknown CPU returned a measurement")
 	}
-	for _, help := range []func(string, string, string, string) (asmhelp.Help, bool){asmhelp.ForNativeCPU, asmhelp.ForInstructionCPU} {
-		h, ok := help("ZEN4", "amd64", "ADD", add)
-		if !ok || len(h.Ports) != 0 {
-			t.Errorf("Zen 4 has no ADD port measurements, got %+v", h)
-		}
+	if zen, ok := PerfForCPU("ZEN4", "amd64", "ADD", add); !ok || zen.Ports != "" {
+		t.Errorf("Zen 4 has no ADD port measurements, got %+v", zen)
 	}
 }
 

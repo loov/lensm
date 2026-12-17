@@ -163,28 +163,6 @@ func TestReferenceLookupToleratesPlan9Suffixes(t *testing.T) {
 	if !strings.Contains(strings.ToUpper(help.Description), "CRC32") {
 		t.Errorf("CRC32Q description = %q, want it to mention CRC32", help.Description)
 	}
-	if len(help.Ports) == 0 {
-		t.Errorf("CRC32Q should carry ports from the reference")
-	}
-}
-
-func TestPortsAttachToRuleCoveredX86ButNotArm(t *testing.T) {
-	// ADDQ is covered by the curated rules; ports still come from the reference.
-	x86, ok := ForInstruction("amd64", "", "ADDQ $1, AX")
-	if !ok {
-		t.Fatal("no help for ADDQ")
-	}
-	if len(x86.Ports) == 0 {
-		t.Errorf("amd64 ADDQ should carry ports, got %#v", x86)
-	}
-	// The same merged ADD entry must not leak its x86 ports onto arm64.
-	arm, ok := ForInstruction("arm64", "", "ADD R1, R2, R3")
-	if !ok {
-		t.Fatal("no help for arm64 ADD")
-	}
-	if len(arm.Ports) != 0 {
-		t.Errorf("arm64 ADD must not carry x86 ports, got %#v", arm.Ports)
-	}
 }
 
 func TestUndecodableInstructionHasNoFallback(t *testing.T) {

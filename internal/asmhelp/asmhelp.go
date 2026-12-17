@@ -1,7 +1,6 @@
 package asmhelp
 
 import (
-	"cmp"
 	"regexp"
 	"slices"
 	"strings"
@@ -13,9 +12,6 @@ type Help struct {
 	Mnemonic    string
 	Description string
 	Explanation string
-	// Ports lists execution-port usage (uops.info notation) for x86 mnemonics,
-	// sourced from the generated reference. Empty for other architectures.
-	Ports []string
 	// Note flags that the tooltip has no real reference data for this mnemonic;
 	// the Description is a generic placeholder. Empty when reference data exists.
 	Note string
@@ -107,11 +103,6 @@ var asmInstructionRules = []asmInstructionRule{
 // effect for the native (GNU) spelling of an instruction. GNU x86/AT&T uses
 // source-first operands while ARM-family GNU syntax uses destination-first.
 func ForNative(arch, canonical, text string) (Help, bool) {
-	return ForNativeCPU(asmref.DefaultCPU, arch, canonical, text)
-}
-
-// ForNativeCPU uses the selected CPU for x86 port usage.
-func ForNativeCPU(cpu, arch, canonical, text string) (Help, bool) {
 	mnemonic, operands := asmref.SplitInstruction(text)
 	if arch == "riscv64" {
 		if h, ok := riscvHelp(mnemonic, canonical, operands, true); ok {
@@ -130,9 +121,6 @@ func ForNativeCPU(cpu, arch, canonical, text string) (Help, bool) {
 	if help.Explanation == "" {
 		help.Explanation = explainNativeEffect(lookup, operands)
 	}
-	if ref, ok := referenceEntry(arch, canonical, mnemonic); ok && asmref.IsX86(arch) {
-		help.Ports = referencePorts(cpu, ref)
-	}
 	return help, true
 }
 
@@ -140,11 +128,6 @@ func ForNativeCPU(cpu, arch, canonical, text string) (Help, bool) {
 // decoder's mnemonic (e.g. "LD1" for the Go spelling "VLD1"); pass "" when it is
 // unavailable and the mnemonic is recovered from text instead.
 func ForInstruction(arch, canonical, text string) (Help, bool) {
-	return ForInstructionCPU(asmref.DefaultCPU, arch, canonical, text)
-}
-
-// ForInstructionCPU uses the selected CPU for x86 port usage.
-func ForInstructionCPU(cpu, arch, canonical, text string) (Help, bool) {
 	display, operands := asmref.SplitInstruction(text)
 	if arch == "riscv64" {
 		if h, ok := riscvHelp(display, canonical, operands, false); ok {
@@ -160,46 +143,26 @@ func ForInstructionCPU(cpu, arch, canonical, text string) (Help, bool) {
 	if i := strings.IndexByte(mnemonic, '.'); i > 0 {
 		mnemonic = mnemonic[:i]
 	}
-	ref, hasRef := referenceEntry(arch, canonical, mnemonic)
-
 	help, ok := knownAssemblyInstructionHelp(arch, mnemonic, operands)
-	switch {
-	case ok:
-		// Curated rules own the bespoke Explanation semantics; keep them.
-	case hasRef:
-		// For mnemonics the rules don't cover, fall back to the generated
-		// reference so the tooltip shows real ARM/x86 text.
-		help, ok = Help{Description: referenceBrief(ref)}, true
-	case plausibleMnemonic(mnemonic):
-		help = Help{
-			Description: "Execute the " + mnemonic + " instruction.",
-			Note:        noReferenceNote,
+	if !ok {
+		if ref, found := referenceEntry(arch, canonical, mnemonic); found {
+			// For mnemonics the rules don't cover, fall back to the generated
+			// reference so the tooltip shows real ARM/x86 text.
+			help.Description = referenceBrief(ref)
+		} else if plausibleMnemonic(mnemonic) {
+			help = Help{
+				Description: "Execute the " + mnemonic + " instruction.",
+				Note:        noReferenceNote,
+			}
+		} else {
+			return Help{}, false
 		}
-	default:
-		return Help{}, false
-	}
-	// Ports are x86-only in the reference; the table merges ARM and x86 under
-	// one mnemonic key, so gate by arch to avoid showing x86 ports for arm64.
-	if hasRef && asmref.IsX86(arch) {
-		help.Ports = referencePorts(cpu, ref)
 	}
 	if arch == "arm64" && (strings.HasSuffix(display, ".P") || strings.HasSuffix(display, ".W")) {
 		help.Explanation = writeback(operands, strings.HasSuffix(display, ".W"))
 	}
 	help.Mnemonic = display
 	return help, true
-}
-
-// referencePorts returns the distinct port usages measured for the reference
-// microarchitecture across the mnemonic's operand forms.
-func referencePorts(cpu string, ref asmref.Entry) []string {
-	var out []string
-	for _, p := range ref.PerfFor(cmp.Or(cpu, asmref.DefaultCPU)) {
-		if p.Ports != "" && !slices.Contains(out, p.Ports) {
-			out = append(out, p.Ports)
-		}
-	}
-	return out
 }
 
 // noReferenceNote is shown on tooltips that have no real reference data — the

@@ -255,7 +255,7 @@ func TestHoverIdioms(t *testing.T) {
 			if native {
 				want = formatNativeAsm(inst.NativeText)
 			}
-			original, _ := asmhelp.ForDecoded(ui.CPU, ui.Arch, inst, native)
+			original, _ := asmhelp.ForDecoded(ui.Arch, inst, native)
 			if h.instruction != want || h.Description != original.Description || h.Explanation != original.Explanation {
 				t.Errorf("lost %q or its effect %q: %+v", want, original.Explanation, h)
 			}
