@@ -242,6 +242,14 @@ func (ui *UI) Reveal(c comments.Coord) {
 	ui.reveal = &c
 }
 
+// PendingReveal is the row requested before the listing has been laid out.
+func (ui *UI) PendingReveal() (comments.Coord, bool) {
+	if ui.reveal == nil {
+		return comments.Coord{}, false
+	}
+	return *ui.reveal, true
+}
+
 // includeSourceLine adds a missing context line to this view only.
 // Return the debug path so highlights and row selection agree.
 func (ui *UI) includeSourceLine(file string, line int) string {

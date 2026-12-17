@@ -118,11 +118,13 @@ func (ui *FileUI) layoutFind(gtx layout.Context) layout.Dimensions {
 	}
 	cols := [3]bool{ui.ShowGoAsm.Value, ui.ShowNativeAsm.Value, ui.ShowSource.Value}
 	if query := f.Editor.Text(); query != f.query || code.Code != f.code || cols != f.cols {
+		typed := query != f.query
 		f.query, f.code, f.cols = query, code.Code, cols
 		f.matches = findMatches(code.Code, query, cols[0], cols[1], cols[2])
 		f.at = -1
-		// Show the first match while typing.
-		ui.stepFind(1)
+		if _, pending := code.PendingReveal(); typed && !pending {
+			ui.stepFind(1)
+		}
 	}
 
 	th := ui.Theme
@@ -130,8 +132,10 @@ func (ui *FileUI) layoutFind(gtx layout.Context) layout.Dimensions {
 	switch {
 	case f.query == "":
 		count = ""
+	case len(f.matches) > 0 && f.at < 0:
+		count = fmt.Sprintf("0 of %d", len(f.matches))
 	case len(f.matches) > 0:
-		count = fmt.Sprintf("%d of %d", max(f.at, 0)+1, len(f.matches))
+		count = fmt.Sprintf("%d of %d", f.at+1, len(f.matches))
 	}
 	gtx.Constraints.Min.X = gtx.Constraints.Max.X
 	return layout.Flex{Axis: layout.Vertical}.Layout(gtx,

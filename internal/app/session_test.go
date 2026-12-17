@@ -12,6 +12,7 @@ import (
 	"gioui.org/widget/material"
 
 	"loov.dev/lensm/internal/codeview"
+	"loov.dev/lensm/internal/comments"
 	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
 	"loov.dev/lensm/internal/pprof"
@@ -173,5 +174,40 @@ func TestWasmSession(t *testing.T) {
 	s := TabSession{PC: 1, View: codeview.ViewNativeAsm}
 	if !s.matches(wasmSessionFunc{}) {
 		t.Fatal("rejected wasm index before loading")
+	}
+}
+
+func TestPendingNavigation(t *testing.T) {
+	ui := NewPreview()
+	defer ui.Close()
+	ui.Config.Path = filepath.Join(t.TempDir(), "bin")
+	ui.Settings.Sessions = []Session{{Path: ui.Config.Path, Tabs: []TabSession{{Func: "f", Entry: 16, View: codeview.ViewSource, File: "f.go", Line: 2}}}}
+	ui.SetFile(navigationTestFile{[]disasm.Func{sameNameFunc(32)}})
+	if got := ui.Settings.Sessions[0].Tabs[0]; got.Line != 2 || got.Entry != 32 {
+		t.Fatal(got)
+	}
+
+	code := ui.activeCode()
+	code.Insts = append(code.Insts, disasm.Inst{Text: "other", PC: 33})
+	ui.reveal(code, comments.Coord{View: comments.ViewGoAsm, PC: 33})
+	ui.Find.Open = true
+	ui.Find.Editor.SetText("RET")
+	ui.layoutFind(layout.Context{Ops: new(op.Ops), Constraints: layout.Exact(image.Pt(800, 200))})
+	ui.saveSessionState()
+	if got := ui.Settings.Sessions[0].Tabs[0]; got.PC != 33 || got.View != codeview.ViewGoAsm {
+		t.Fatal(got)
+	}
+}
+
+func TestWasmStaleSelection(t *testing.T) {
+	tab := newCodeTab(wasmSessionFunc{"f"}, false)
+	tab.Code.Code = &disasm.Code{Arch: "wasm", Insts: []disasm.Inst{{Text: "nop"}}}
+	saved := TabSession{View: codeview.ViewGoAsm, PC: 100}
+	if got := selectedRow(tab, saved); got.View != "" {
+		t.Fatal(got)
+	}
+	tab.Code.Reveal(comments.Coord{View: saved.View, PC: saved.PC})
+	if got := selectedRow(tab, saved); got.View != "" {
+		t.Fatal(got)
 	}
 }
