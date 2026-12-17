@@ -178,6 +178,13 @@ func TestCommentAcrossReload(t *testing.T) {
 	if got := current.ForAsm("f", comments.ViewGoAsm, 16); got != "note" {
 		t.Errorf("reloaded comment = %q", got)
 	}
+	app.SetFile(bin, namesakeFile{}, open())
+	if _, err := request.toolSetComment(json.RawMessage(`{"name":"f","view":"go_asm","pc":16,"text":"changed"}`)); err == nil {
+		t.Error("added a comment for a PC missing from the new build")
+	}
+	if got := open().ForAsm("f", comments.ViewGoAsm, 16); got != "note" {
+		t.Errorf("stale request changed comment to %q", got)
+	}
 }
 
 func (codeFunc) Name() string { return "f" }

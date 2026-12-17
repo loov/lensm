@@ -388,21 +388,31 @@ func (server *mcpServer) toolSetComment(args json.RawMessage) (any, error) {
 		return nil, fmt.Errorf("unsupported view %q", req.View)
 	}
 
+	// Validate against the same build whose store receives the edit.
+	session := server.session
+	if app := server.app; app != nil {
+		current, release := app.acquireSession()
+		defer release()
+		if current == nil || current.Path != session.Path || current.Comments.Path() != session.Comments.Path() {
+			return nil, errors.New("comment target changed")
+		}
+		session = current
+	}
 	// A rebuild can remove the instruction or even the entire function.
 	deleting := strings.TrimSpace(*req.Text) == ""
-	positionErr := server.session.checkCommentPosition(&coord, entrySpecified)
+	positionErr := session.checkCommentPosition(&coord, entrySpecified)
 	if positionErr != nil && !deleting {
 		return nil, positionErr
 	}
-	store := server.session.Comments
 	if app := server.app; app != nil {
-		// Validation can outlive the session that started this request.
 		app.mu.Lock()
-		if current := app.session; current != nil && current.Path == server.session.Path && current.Comments.Path() == store.Path() {
-			store = current.Comments
-		}
+		stale := app.session != session
 		app.mu.Unlock()
+		if stale {
+			return nil, errors.New("comment target changed during validation")
+		}
 	}
+	store := session.Comments
 	if positionErr != nil {
 		deleted, err := store.DeleteStored(coord, entrySpecified)
 		if err != nil {
