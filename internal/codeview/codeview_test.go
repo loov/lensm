@@ -471,3 +471,36 @@ func TestLongInstructionUsesEmptyCommentSpace(t *testing.T) {
 		t.Errorf("stored comment has no room, width %d", w)
 	}
 }
+
+func TestScrollbarRedraw(t *testing.T) {
+	var router input.Router
+	gtx := layout.Context{
+		Ops:         new(op.Ops),
+		Source:      router.Source(),
+		Metric:      unit.Metric{PxPerDp: 1, PxPerSp: 1},
+		Constraints: layout.Exact(image.Pt(20, 100)),
+	}
+	th := gui.NewTheme(material.NewTheme(), false)
+	var region scrollRegion
+	frame := func(bottom float32) (bool, bool) {
+		gtx.Ops.Reset()
+		moved := region.LayoutBar(gtx, th, 0, 20, 0, bottom)
+		router.Frame(gtx.Ops)
+		_, redraw := router.WakeupTime()
+		return moved, redraw
+	}
+	frame(1000)
+	router.Queue(
+		pointer.Event{Source: pointer.Mouse, PointerID: 1, Buttons: pointer.ButtonPrimary, Kind: pointer.Press, Position: f32.Pt(5, 60)},
+		pointer.Event{Source: pointer.Mouse, PointerID: 1, Kind: pointer.Release, Position: f32.Pt(5, 60)},
+	)
+	if moved, redraw := frame(1000); !moved || !redraw || region.Offset >= 0 {
+		t.Fatalf("click: offset %v, moved %v, redraw %v", region.Offset, moved, redraw)
+	}
+	if moved, redraw := frame(80); moved || !redraw || region.Offset != 0 {
+		t.Fatalf("shrink: offset %v, moved %v, redraw %v", region.Offset, moved, redraw)
+	}
+	if moved, redraw := frame(80); moved || redraw {
+		t.Fatalf("stable: moved %v, redraw %v", moved, redraw)
+	}
+}

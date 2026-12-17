@@ -584,11 +584,8 @@ func (ui Style) layoutScrollbars(gtx layout.Context, c codeColumns, sourceConten
 		}
 		stack.Pop()
 	}
-	// The columns are drawn already, so the other one follows a
-	// scrollbar drag in the next frame.
-	if moved && ui.SyncScroll {
+	if moved {
 		ui.syncScroll(gtx, c, fromAsm)
-		gtx.Execute(op.InvalidateCmd{})
 	}
 }
 

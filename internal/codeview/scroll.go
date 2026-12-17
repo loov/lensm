@@ -27,6 +27,8 @@ type scrollRegion struct {
 // so the viewport stays within [contentTop, contentBot]. It reports
 // whether a drag moved the offset.
 func (region *scrollRegion) LayoutBar(gtx layout.Context, th *gui.Theme, barX, barWidth int, contentTop, contentBot float32) bool {
+	before := region.Offset
+	region.Clamp(gtx, contentTop, contentBot)
 	viewTop := -region.Offset
 	viewBot := -region.Offset + float32(gtx.Constraints.Max.Y)
 
@@ -35,18 +37,24 @@ func (region *scrollRegion) LayoutBar(gtx layout.Context, th *gui.Theme, barX, b
 	bgtx.Constraints = layout.Exact(image.Pt(barWidth, gtx.Constraints.Max.Y))
 	bar := material.Scrollbar(th.Theme, &region.Bar)
 	th.StyleScrollbar(&bar)
-	bar.Layout(bgtx, layout.Vertical,
+	dims := bar.Layout(bgtx, layout.Vertical,
 		(viewTop-contentTop)/(contentBot-contentTop),
 		(viewBot-contentTop)/(contentBot-contentTop),
 	)
 	stack.Pop()
 
-	distance := region.Bar.ScrollDistance()
-	if distance != 0 {
-		region.Offset -= distance * (contentBot - contentTop)
+	// A hidden scrollbar skips Update and keeps its last distance.
+	dragged := dims.Size.Y > 0 && region.Bar.ScrollDistance() != 0
+	if dragged {
+		region.Anim.Stop()
+		region.Offset -= region.Bar.ScrollDistance() * (contentBot - contentTop)
+		region.Clamp(gtx, contentTop, contentBot)
 	}
-	region.Clamp(gtx, contentTop, contentBot)
-	return distance != 0
+	// The column was already drawn at the old offset.
+	if region.Offset != before {
+		gtx.Execute(op.InvalidateCmd{})
+	}
+	return dragged && region.Offset != before
 }
 
 // Clamp keeps the viewport within the content, stopping any running
