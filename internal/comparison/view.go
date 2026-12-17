@@ -23,7 +23,8 @@ import (
 // another build, with the instructions aligned.
 type View struct {
 	Path       string
-	File       disasm.File
+	File       *disasm.Shared
+	Run        func(func() func())
 	Stop       widget.Clickable
 	List       widget.List
 	Benchmarks benchmarkView
@@ -76,15 +77,32 @@ func (c *View) compare(current disasm.Func, fnData *analysis.Function, opts disa
 	code := fnData.Code()
 	c.other, c.rows = nil, nil
 	c.List.Position = layout.Position{}
+	c.summary = "Comparing..."
+	file, path := c.File.Acquire(), c.Path
+	work := func() func() {
+		defer file.Close()
+		other, rows, summary := compare(path, fn, current, code, opts)
+		return func() {
+			if c.File == file && c.code == code && c.selected >= 0 && c.bodies[c.selected] == fn {
+				c.other, c.rows, c.summary = other, rows, summary
+			}
+		}
+	}
+	if c.Run == nil {
+		work()()
+	} else {
+		c.Run(work)
+	}
+}
+
+func compare(path string, fn, current disasm.Func, code *disasm.Code, opts disasm.Options) (*disasm.Code, []asmdiff.Row, string) {
 	other, err := fn.Load(opts)
 	if err != nil {
-		c.summary = err.Error()
-		return
+		return nil, nil, err.Error()
 	}
-	c.other = other
-	c.rows = asmdiff.DiffInsts(other.Insts, code.Insts)
+	rows := asmdiff.DiffInsts(other.Insts, code.Insts)
 	removed, added := 0, 0
-	for _, r := range c.rows {
+	for _, r := range rows {
 		switch r.Op {
 		case asmdiff.Removed:
 			removed++
@@ -92,8 +110,8 @@ func (c *View) compare(current disasm.Func, fnData *analysis.Function, opts disa
 			added++
 		}
 	}
-	c.summary = fmt.Sprintf("%s → this build   ·   %d removed, %d added\n%s", filepath.Base(c.Path), removed, added,
-		compareStats(fn, analysis.New(other).Stats(), current, fnData.Stats()))
+	return other, rows, fmt.Sprintf("%s → this build   ·   %d removed, %d added\n%s", filepath.Base(path), removed, added,
+		compareStats(fn, analysis.New(other).Stats(), current, analysis.New(code).Stats()))
 }
 
 func compareStats(before disasm.Func, a analysis.Stats, after disasm.Func, b analysis.Stats) string {

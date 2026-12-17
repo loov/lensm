@@ -22,7 +22,10 @@ func (ui *FileUI) setCompare(path string, file disasm.File) {
 	if ui.Compare.File != nil {
 		_ = ui.Compare.File.Close()
 	}
-	ui.Compare = compareView{View: comparison.View{Path: path, File: file}}
+	ui.Compare = compareView{}
+	if file != nil {
+		ui.Compare.View = comparison.View{Path: path, File: disasm.Share(file), Run: ui.runDocumentTask}
+	}
 }
 
 // A package build lives in its own temporary directory until the last

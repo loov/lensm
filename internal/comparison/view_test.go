@@ -33,7 +33,7 @@ func TestCompareStats(t *testing.T) {
 }
 
 func TestCompareNamesakes(t *testing.T) {
-	c := View{File: navigationTestFile{[]disasm.Func{sameNameFunc(16), sameNameFunc(32)}}}
+	c := View{File: disasm.Share(navigationTestFile{[]disasm.Func{sameNameFunc(16), sameNameFunc(32)}})}
 	fn := sameNameFunc(32)
 	code, _ := fn.Load(disasm.Options{})
 	c.update(fn, analysis.New(code), disasm.Options{})
@@ -43,7 +43,7 @@ func TestCompareNamesakes(t *testing.T) {
 }
 
 func TestMovedNamesakes(t *testing.T) {
-	c := View{File: navigationTestFile{[]disasm.Func{sameNameFunc(16), sameNameFunc(32)}}}
+	c := View{File: disasm.Share(navigationTestFile{[]disasm.Func{sameNameFunc(16), sameNameFunc(32)}})}
 	fn := sameNameFunc(64)
 	code, _ := fn.Load(disasm.Options{})
 	data := analysis.New(code)
@@ -56,9 +56,31 @@ func TestMovedNamesakes(t *testing.T) {
 	if c.other.Insts[0].PC != 32 {
 		t.Fatal(c.other)
 	}
-	c = View{File: navigationTestFile{[]disasm.Func{sameNameFunc(16)}}}
+	c = View{File: disasm.Share(navigationTestFile{[]disasm.Func{sameNameFunc(16)}})}
 	c.update(fn, data, disasm.Options{})
 	if c.other.Insts[0].PC != 16 {
 		t.Fatal(c.other)
+	}
+}
+
+func TestLateComparison(t *testing.T) {
+	var work func() func()
+	file := disasm.Share(navigationTestFile{[]disasm.Func{sameNameFunc(16), sameNameFunc(32)}})
+	defer file.Close()
+	c := View{File: file, Run: func(w func() func()) { work = w }}
+	fn := sameNameFunc(16)
+	code, _ := fn.Load(disasm.Options{})
+	data := analysis.New(code)
+	c.update(fn, data, disasm.Options{})
+	if work == nil || c.other != nil {
+		t.Fatal("compared during layout")
+	}
+	first := work
+	c.selected = 1
+	c.compare(fn, data, disasm.Options{})
+	work()()
+	first()()
+	if c.other.Insts[0].PC != 32 {
+		t.Fatal("old comparison replaced selection")
 	}
 }
