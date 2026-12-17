@@ -5,6 +5,7 @@ import (
 	"image/color"
 	"regexp"
 	"slices"
+	"strings"
 
 	"gioui.org/f32"
 	"gioui.org/layout"
@@ -19,6 +20,7 @@ import (
 // A trace points from the hovered instruction to its sources above
 // and its users below. Only collect edges in the visible listing.
 type dependencyTrace struct {
+	code        *disasm.Code
 	view        View
 	row         int
 	edges       []dependencyEdge
@@ -30,21 +32,23 @@ type dependencyTrace struct {
 }
 
 type dependencyEdge struct {
-	from, to       int
-	reg            disasm.Register
-	mask           disasm.ByteMask
+	analysis.Dependency
+	to             int
 	writer, reader image.Rectangle
 }
 
 func (t *dependencyTrace) carry(header int, v analysis.LoopValue) {
 	for _, r := range v.Reads {
-		t.edges = append(t.edges, dependencyEdge{from: header + v.Writer, to: header + r.Row, reg: v.Register, mask: r.Mask})
+		t.edges = append(t.edges, dependencyEdge{Dependency: analysis.Dependency{From: header + v.Writer, Register: v.Register, Mask: r.Mask}, to: header + r.Row})
 	}
 	t.back = len(t.edges)
 }
 
 func (ui Style) dependencies(c codeColumns, hover codeHover, first, last int) dependencyTrace {
 	var trace dependencyTrace
+	if ui.UI != nil {
+		trace.code = ui.Code
+	}
 	if l := ui.LoopTrace; l != nil && (ui.ShowGo || ui.ShowNative) {
 		trace.view, trace.row = ViewGoAsm, -1
 		if !ui.ShowGo {
@@ -84,7 +88,7 @@ func (ui Style) dependencies(c codeColumns, hover codeHover, first, last int) de
 				continue
 			}
 			if trace.effects != nil || i == row || in.From == row {
-				trace.edges = append(trace.edges, dependencyEdge{from: in.From, to: i, reg: in.Register, mask: in.Mask})
+				trace.edges = append(trace.edges, dependencyEdge{Dependency: in, to: i})
 			}
 		}
 	}
@@ -97,7 +101,7 @@ var registerToken = regexp.MustCompile(`V[0-9]+\.[A-Za-z0-9]+|%?[A-Za-z0-9_]+`)
 // Use the actual shaped spans, including bold text and column clipping.
 // Implicit registers and condition flags attach to the mnemonic.
 func (t *dependencyTrace) capture(arch string, view View, row int) func(string, image.Rectangle) {
-	if view != t.view || row != t.row && !slices.ContainsFunc(t.edges, func(e dependencyEdge) bool { return e.from == row || e.to == row }) {
+	if view != t.view || row != t.row && !slices.ContainsFunc(t.edges, func(e dependencyEdge) bool { return e.From == row || e.to == row }) {
 		return nil
 	}
 	var mnemonic image.Rectangle
@@ -107,7 +111,7 @@ func (t *dependencyTrace) capture(arch string, view View, row int) func(string, 
 			mnemonic = rect
 			for j := range t.edges {
 				e := &t.edges[j]
-				if row == e.from {
+				if row == e.From {
 					e.writer = rect
 				}
 				if row == e.to {
@@ -132,12 +136,12 @@ func (t *dependencyTrace) capture(arch string, view View, row int) func(string, 
 			}
 			for j := range t.edges {
 				e := &t.edges[j]
-				if reg != e.reg || e.mask&disasm.RegisterByte(token) == 0 {
+				if reg != e.Register || e.Mask&disasm.RegisterByte(token) == 0 {
 					continue
 				}
 				// In a load like MOVQ (AX), AX the two occurrences have
 				// different roles. Respect the order of the displayed syntax.
-				if row == e.from && (!destFirst || e.writer == mnemonic) {
+				if row == e.From && (!destFirst || e.writer == mnemonic) && explicitWriter(t.code, e.Dependency) {
 					e.writer = box
 				}
 				if row == e.to && (destFirst || e.reader == mnemonic) {
@@ -153,7 +157,7 @@ func (t *dependencyTrace) capture(arch string, view View, row int) func(string, 
 func (t dependencyTrace) links() []dependencyEdge {
 	t.edges = t.edges[t.back:]
 	if t.focus.Empty() {
-		return slices.DeleteFunc(t.edges, func(e dependencyEdge) bool { return e.to != t.row && e.from != t.row })
+		return slices.DeleteFunc(t.edges, func(e dependencyEdge) bool { return e.to != t.row && e.From != t.row })
 	}
 	if !t.read && !t.write {
 		return nil
@@ -161,7 +165,7 @@ func (t dependencyTrace) links() []dependencyEdge {
 	reached := map[int]bool{}
 	for _, e := range slices.Backward(t.edges) {
 		if e.to == t.row && (!t.read || e.reader == t.focus) || reached[e.to] {
-			reached[e.from] = true
+			reached[e.From] = true
 		}
 	}
 	return slices.DeleteFunc(t.edges, func(e dependencyEdge) bool {
@@ -170,12 +174,12 @@ func (t dependencyTrace) links() []dependencyEdge {
 			return !reached[e.to]
 		case e.to == t.row:
 			return t.read && e.reader != t.focus
-		case e.from == t.row:
+		case e.From == t.row:
 			if t.write && e.writer != t.focus {
 				return true
 			}
 		default:
-			if !reached[e.from] {
+			if !reached[e.From] {
 				return true
 			}
 		}
@@ -217,12 +221,12 @@ func (t dependencyTrace) draw(gtx layout.Context, c codeColumns, palette *gui.UI
 	}
 	for i, e := range t.edges {
 		a, b, col := e.reader, e.writer, colors[0]
-		if e.from >= t.row {
+		if e.From >= t.row {
 			a, b, col = b, a, colors[1]
 		}
 		if i < len(back) {
 			a, b, col = e.writer, e.reader, palette.LoopCarry
-		} else if e.from != t.row && e.to != t.row {
+		} else if e.From != t.row && e.to != t.row {
 			col.A = 170
 		}
 		pair := [2]image.Rectangle{a, b}
@@ -299,4 +303,38 @@ func dependencyArrow(gtx layout.Context, a, b image.Rectangle, h, rail float32, 
 	head.LineTo(base.Sub(wing))
 	head.Close()
 	paint.FillShape(gtx.Ops, col, clip.Outline{Path: head.End()}.Op())
+}
+
+func explicitWriter(code *disasm.Code, in analysis.Dependency) bool {
+	if code == nil {
+		return true
+	}
+	e := code.Insts[in.From].Effects
+	return e != nil && e.WritesOperand(in.Register, in.Mask)
+}
+
+// DependencyName uses the displayed spelling only for a written operand.
+// An implicit write can share its register with an explicit input.
+func DependencyName(code *disasm.Code, in analysis.Dependency, native bool) string {
+	if in.Register == disasm.NoRegister {
+		return "stack"
+	}
+	ix := &code.Insts[in.From]
+	name := in.Register.String()
+	if !explicitWriter(code, in) {
+		return name
+	}
+	text := ix.Text
+	if native && ix.NativeText != "" {
+		text = ix.NativeText
+	}
+	for _, token := range registerToken.FindAllString(strings.ToUpper(text), -1) {
+		if disasm.ParseRegister(code.Arch, token) == in.Register && in.Mask&^disasm.RegisterByte(token) == 0 {
+			name = strings.TrimPrefix(token, "%")
+			if native && code.Arch == "arm64" {
+				break
+			}
+		}
+	}
+	return name
 }

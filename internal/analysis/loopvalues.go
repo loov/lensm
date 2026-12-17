@@ -124,3 +124,12 @@ func describeLoopValues(body []disasm.Inst, values []LoopValue, edges []loopEdge
 func (v LoopValue) Limiting(t LoopThroughput) bool {
 	return v.Cycles > 0 && float64(v.Cycles) == t.Cycles() && t.Recurrence == t.Cycles()
 }
+
+// Dependency identifies the bytes the next pass reads from this writer.
+func (v LoopValue) Dependency(header int) Dependency {
+	d := Dependency{From: header + v.Writer, Register: v.Register}
+	for _, r := range v.Reads {
+		d.Mask |= r.Mask
+	}
+	return d
+}

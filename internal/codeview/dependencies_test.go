@@ -36,7 +36,7 @@ func TestDependenciesFollowHover(t *testing.T) {
 		return trace
 	}
 	got := trace(50, 21)
-	if got.view != ViewGoAsm || len(got.edges) != 2 || got.edges[0].reg != disasm.RCX || got.edges[1].reg != disasm.RAX || ui.SelectedAsm != 2 {
+	if got.view != ViewGoAsm || len(got.edges) != 2 || got.edges[0].Register != disasm.RCX || got.edges[1].Register != disasm.RAX || ui.SelectedAsm != 2 {
 		t.Fatalf("hover changed selection or missed an edge: %+v", got)
 	}
 	if got := trace(140, 5); got.view != ViewNativeAsm || len(got.edges) != 1 || got.edges[0].to != 1 {
@@ -74,7 +74,10 @@ func TestDependencyAnchors(t *testing.T) {
 		{"arm64", ViewNativeAsm, disasm.V0 + 1, "D1", true},
 	} {
 		t.Run(tc.operand, func(t *testing.T) {
-			trace := dependencyTrace{view: tc.view, edges: []dependencyEdge{{from: 0, to: 1, reg: tc.reg, mask: disasm.AllBytes}, {from: 0, to: 1, reg: disasm.ZF}}}
+			trace := dependencyTrace{view: tc.view, edges: []dependencyEdge{
+				{Dependency: analysis.Dependency{From: 0, Register: tc.reg, Mask: disasm.AllBytes}, to: 1},
+				{Dependency: analysis.Dependency{Register: disasm.ZF}, to: 1},
+			}}
 			op, a, b := image.Rect(0, 0, 40, 16), image.Rect(50, 0, 70, 16), image.Rect(90, 0, 110, 16)
 			for i := range 2 {
 				capture := trace.capture(tc.arch, tc.view, i)
@@ -184,7 +187,7 @@ func TestRegisterHoverChain(t *testing.T) {
 		capture("DX", image.Rect(90, 48, 110, 64))
 		var got [][2]int
 		for _, e := range tr.links() {
-			got = append(got, [2]int{e.from, e.to})
+			got = append(got, [2]int{e.From, e.to})
 		}
 		if !slices.Equal(got, tc.want) {
 			t.Errorf("hover at %d: %v, want %v", tc.x, got, tc.want)
@@ -205,14 +208,14 @@ func TestRegisterHoverAliases(t *testing.T) {
 		{"arm64", ViewNativeAsm, "V1.8B", "V8.8B", disasm.V0 + 1, disasm.V0 + 8, 255, 255},
 	} {
 		tr := dependencyTrace{view: tc.view, row: 2, pointer: image.Pt(84, 4), effects: &disasm.Effects{Reads: disasm.Registers(tc.reg, tc.other)}, edges: []dependencyEdge{
-			{from: 0, to: 2, reg: tc.reg, mask: tc.mask},
-			{from: 1, to: 2, reg: tc.other, mask: tc.rest},
+			{Dependency: analysis.Dependency{From: 0, Register: tc.reg, Mask: tc.mask}, to: 2},
+			{Dependency: analysis.Dependency{From: 1, Register: tc.other, Mask: tc.rest}, to: 2},
 		}}
 		capture := tr.capture(tc.arch, tc.view, 2)
 		capture("OP", image.Rect(0, 0, 20, 16))
 		capture(tc.first, image.Rect(40, 0, 90, 16))
 		capture(tc.second, image.Rect(100, 0, 150, 16))
-		if got := tr.links(); len(got) != 1 || got[0].from != 0 {
+		if got := tr.links(); len(got) != 1 || got[0].From != 0 {
 			t.Errorf("%s matched %+v", tc.first, got)
 		}
 	}
@@ -230,7 +233,9 @@ func TestLoopTraceAnchors(t *testing.T) {
 		{"arm64", disasm.X0 + 3, true, "X3"},
 	} {
 		value := analysis.LoopValue{Register: tc.reg, Writer: 2, Reads: []analysis.LoopRead{{Row: 0, Mask: disasm.AllBytes}, {Row: 2, Mask: disasm.AllBytes}}}
-		ui := Style{ShowGo: !tc.native, ShowNative: tc.native, LoopTrace: &LoopTrace{Header: 5, Value: value}}
+		code := &disasm.Code{Arch: tc.arch, Insts: make([]disasm.Inst, 8)}
+		code.Insts[7].Effects = &disasm.Effects{Operands: []disasm.Operand{{Register: tc.reg, Kind: disasm.OperandRegister, Write: true}}}
+		ui := Style{UI: &UI{Code: code}, ShowGo: !tc.native, ShowNative: tc.native, LoopTrace: &LoopTrace{Header: 5, Value: value}}
 		trace := ui.dependencies(codeColumns{}, codeHover{asmIndex: -1}, 4, 10)
 		if trace.back != 2 || len(trace.links()) != 0 {
 			t.Fatal(trace)
@@ -254,5 +259,21 @@ func TestLoopTraceAnchors(t *testing.T) {
 		if x, y := trace.edges[0], trace.edges[1]; x.writer != b || x.reader != use || y.writer != b || y.reader != a {
 			t.Fatal(trace.edges)
 		}
+	}
+}
+
+func TestImplicitWriteAnchor(t *testing.T) {
+	code := &disasm.Code{Arch: "amd64", Insts: []disasm.Inst{
+		{Effects: disasm.DecodeEffects("amd64", []byte{0xf6, 0xe4})},
+		{Effects: disasm.DecodeEffects("amd64", []byte{0x0f, 0xb6, 0xdc})},
+	}}
+	ui := Style{UI: &UI{Code: code, keyboardRow: true, SelectedView: ViewGoAsm}, ShowDependencies: true}
+	trace := ui.dependencies(codeColumns{}, codeHover{asmIndex: 1}, 0, 2)
+	capture := trace.capture(code.Arch, ViewGoAsm, 0)
+	op := image.Rect(0, 0, 40, 16)
+	capture("MULB", op)
+	capture("AH", image.Rect(50, 0, 70, 16))
+	if trace.edges[0].writer != op {
+		t.Fatal("implicit product attached to source operand")
 	}
 }

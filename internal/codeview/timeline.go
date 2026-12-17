@@ -30,24 +30,16 @@ func (ui Style) timingLabels(i int) (string, string, string) {
 	span := fmt.Sprintf("%d–%d", t.Start, t.Ready)
 	var needs string
 	if t.From >= 0 {
-		input := "stack"
-		if t.Input != disasm.NoRegister {
-			input = WrittenRegister(ui.Arch, text(t.From), native, t.Input, t.Mask)
-		}
-		needs = fmt.Sprintf("Needs %s from row %d", input, t.From-first+1)
+		needs = fmt.Sprintf("Needs %s from row %d", DependencyName(ui.Code, t.Dependency, native), t.From-first+1)
 	}
 	for _, in := range ui.Analysis().Dependencies()[first+i] {
-		if in.From < first || in.From == t.From && in.Register == t.Input {
+		if in.From < first || in == t.Dependency {
 			continue
-		}
-		input := "stack"
-		if in.Register != disasm.NoRegister {
-			input = WrittenRegister(ui.Arch, text(in.From), native, in.Register, in.Mask)
 		}
 		if needs != "" {
 			needs += "\n"
 		}
-		needs += fmt.Sprintf("Uses %s from row %d", input, in.From-first+1)
+		needs += fmt.Sprintf("Uses %s from row %d", DependencyName(ui.Code, in, native), in.From-first+1)
 	}
 	return strconv.Itoa(i+1) + "  " + text(first+i), span, needs
 }

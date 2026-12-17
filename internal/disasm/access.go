@@ -273,3 +273,20 @@ func (e *Effects) ordered(set RegisterSet, write bool, yield func(Register) bool
 func (e *Effects) ReadsImplicitly(r Register) bool {
 	return r != NoRegister && (r == e.implicit || r == e.implicitSecond && !e.secondOutputOnly)
 }
+
+// WritesOperand reports whether the supplied bytes have an explicit
+// register destination, including members of ARM64 register lists.
+func (e *Effects) WritesOperand(reg Register, mask ByteMask) bool {
+	for _, op := range e.Operands {
+		if !op.Write || op.Kind != OperandRegister {
+			continue
+		}
+		if op.Register == reg && mask&^RegisterByte(op.Text) == 0 {
+			return true
+		}
+		if op.RegisterCount > 1 && reg >= V0 && (reg-op.Register)&31 < Register(op.RegisterCount) {
+			return true
+		}
+	}
+	return false
+}

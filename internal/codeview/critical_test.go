@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"loov.dev/lensm/internal/analysis"
 	"loov.dev/lensm/internal/disasm"
 )
 
@@ -78,11 +79,24 @@ func TestImplicitMultiply(t *testing.T) {
 	if p := ui.stats.path; p.Cycles != 34 || !p.Fallback {
 		t.Fatal(p)
 	}
-	if name := WrittenRegister("amd64", "MUL %AH", true, disasm.RAX, 1); name != "RAX" {
-		t.Fatal(name)
-	}
-	if name := WrittenRegister("amd64", "INC %AH", true, disasm.RAX, 2); name != "AH" {
-		t.Fatal(name)
+	for _, tc := range []struct {
+		op     string
+		bytes  []byte
+		source byte
+		want   string
+	}{
+		{"mul %ah", []byte{0xf6, 0xe4}, 0xd8, "RAX"},
+		{"inc %ah", []byte{0xfe, 0xc4}, 0xdc, "AH"},
+	} {
+		rows := []disasm.Inst{
+			{NativeText: tc.op, Effects: disasm.DecodeEffects("amd64", tc.bytes)},
+			{Effects: disasm.DecodeEffects("amd64", []byte{0x0f, 0xb6, tc.source})},
+		}
+		code := &disasm.Code{Arch: "amd64", Insts: rows}
+		in := analysis.Dependencies(rows)[1][0]
+		if got := DependencyName(code, in, true); got != tc.want {
+			t.Errorf("%s input %s", tc.op, got)
+		}
 	}
 }
 

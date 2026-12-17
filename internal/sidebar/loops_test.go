@@ -50,8 +50,7 @@ func TestThroughputText(t *testing.T) {
 }
 
 func TestCarriedLabelsFollowSyntax(t *testing.T) {
-	reg := disasm.X0 + 3
-	effect := &disasm.Effects{Reads: disasm.Registers(reg), Writes: disasm.Registers(reg)}
+	effect := disasm.DecodeEffects("arm64", []byte{0x63, 0, 4, 0x8b})
 	listing := &disasm.Code{Arch: "arm64", Insts: []disasm.Inst{
 		{Text: "ADD R4, R3, R3", NativeText: "add x3, x3, x4", Mnemonic: "ADD", Effects: effect},
 		{Text: "B", Effects: &disasm.Effects{Flow: disasm.FlowBranch}, RefOffset: -1},

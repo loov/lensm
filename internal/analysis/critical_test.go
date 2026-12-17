@@ -25,9 +25,9 @@ func TestCriticalPath(t *testing.T) {
 		t.Fatal(p)
 	}
 	if want := []Timing{
-		{From: -1, Ready: 2},
-		{From: -1, Ready: 4, Critical: true},
-		{Start: 4, Ready: 7, From: 1, Input: disasm.RBX, Mask: disasm.AllBytes, Critical: true},
+		{Dependency: Dependency{From: -1}, Ready: 2},
+		{Dependency: Dependency{From: -1}, Ready: 4, Critical: true},
+		{Start: 4, Ready: 7, Dependency: Dependency{1, disasm.RBX, disasm.AllBytes}, Critical: true},
 	}; !slices.Equal(p.Timeline, want) {
 		t.Fatalf("parallel producers: %+v", p.Timeline)
 	}
@@ -79,7 +79,7 @@ func TestCriticalPathInputTiming(t *testing.T) {
 	}
 	costs := New(&disasm.Code{Arch: "amd64", Insts: rows}).Costs("SKL")
 	p := estimate(rows, Dependencies(rows), costs, 0, 1)
-	if p.Cycles != 7 || p.Timeline[1].Start != 6 || p.Timeline[1].Ready != 7 || p.Timeline[1].Input != disasm.RAX || p.Fallback || !slices.Equal(p.Rows, []int{0, 1}) {
+	if p.Cycles != 7 || p.Timeline[1].Start != 6 || p.Timeline[1].Ready != 7 || p.Timeline[1].Register != disasm.RAX || p.Fallback || !slices.Equal(p.Rows, []int{0, 1}) {
 		t.Fatal(p, costs)
 	}
 	rows[0].Effects.Writes = disasm.Registers(disasm.RBX)

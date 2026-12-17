@@ -15,7 +15,6 @@ import (
 	"gioui.org/op/paint"
 
 	"loov.dev/lensm/internal/analysis"
-	"loov.dev/lensm/internal/disasm"
 )
 
 // LoopInfo describes one backward jump in the listing.
@@ -30,20 +29,6 @@ type LoopTrace struct {
 	Header   int
 	Value    analysis.LoopValue
 	Limiting bool
-}
-
-// WrittenRegister uses the spelling in the displayed destination operand.
-func WrittenRegister(arch, text string, native bool, reg disasm.Register, mask disasm.ByteMask) string {
-	name := reg.String()
-	for _, token := range registerToken.FindAllString(strings.ToUpper(text), -1) {
-		if disasm.ParseRegister(arch, token) == reg && mask&^disasm.RegisterByte(token) == 0 {
-			name = strings.TrimPrefix(token, "%")
-			if native && arch == "arm64" {
-				break
-			}
-		}
-	}
-	return name
 }
 
 // Keep the highlight while the complete loop is selected. Hovering

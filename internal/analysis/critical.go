@@ -12,9 +12,7 @@ import (
 // Start and Ready are cycles when every latency is known, steps otherwise.
 type Timing struct {
 	Start, Ready int
-	From         int // absolute producer row, or -1 for an input available at entry
-	Mask         disasm.ByteMask
-	Input        disasm.Register
+	Dependency   // From is -1 when the input is available at entry.
 	Critical     bool
 }
 
@@ -92,8 +90,7 @@ func estimate(insts []disasm.Inst, inputs [][]Dependency, perf []Measurement, fi
 			}
 			start := path.Timeline[in.From-first].Ready
 			if score := start + cost; score > best || score == best && row.From < 0 {
-				row.Start, row.From = start, in.From
-				row.Input, row.Mask = in.Register, in.Mask
+				row.Start, row.Dependency = start, in
 				best = score
 			}
 		}
