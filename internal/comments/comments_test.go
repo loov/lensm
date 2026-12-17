@@ -413,3 +413,22 @@ func TestExternalCommentChanges(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestCleanPathSymlinkParent(t *testing.T) {
+	dir := t.TempDir()
+	child := filepath.Join(dir, "pkg", "child")
+	if err := os.MkdirAll(child, 0755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link")
+	if err := os.Symlink(child, link); err != nil {
+		t.Skip(err)
+	}
+	want, err := filepath.EvalSymlinks(filepath.Dir(child))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := DefaultPath(link + "/../bin"); got != filepath.Join(want, "bin.lensm-comments.json") {
+		t.Fatal(got)
+	}
+}

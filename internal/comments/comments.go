@@ -527,6 +527,24 @@ func CleanPath(path string) string {
 	if path == "" {
 		return ""
 	}
+	// Abs cleans ".." lexically. Resolve its parents before that can
+	// move the session and comments to a different file through a symlink.
+	if strings.Contains(path, "..") {
+		prefix := filepath.ToSlash(path)
+		for {
+			i, name := filepath.Split(prefix)
+			if name == ".." {
+				if real, err := filepath.EvalSymlinks(prefix); err == nil {
+					path = filepath.Join(real, path[len(prefix):])
+				}
+				break
+			}
+			if i == "" || i == prefix {
+				break
+			}
+			prefix = strings.TrimSuffix(i, "/")
+		}
+	}
 	if abs, err := filepath.Abs(path); err == nil {
 		return filepath.Clean(abs)
 	}
