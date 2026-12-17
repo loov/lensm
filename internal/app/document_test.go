@@ -55,3 +55,22 @@ func TestCoalescePreviewLoads(t *testing.T) {
 		t.Fatal("latest preview did not load")
 	}
 }
+
+func TestReplaceDocumentDropsListingState(t *testing.T) {
+	ui := NewPreview()
+	defer ui.Close()
+	ui.Config.Path = t.TempDir() + "/a"
+	file := navigationTestFile{[]disasm.Func{sameNameFunc(16)}}
+	ui.SetFile(file)
+	ui.Find.Editor.SetText("RET")
+	ui.refreshFind(ui.activeCode().Code)
+	ui.openCall = disasm.Ref(file.funcs[0])
+	ui.Config.Path = t.TempDir() + "/b"
+	ui.SetFile(file)
+	if ui.Find.code != nil || len(ui.Find.matches) != 0 || ui.openCall.Name != "" {
+		t.Fatal("old listing still referenced")
+	}
+	if ui.Find.Editor.Text() != "RET" {
+		t.Fatal("lost search text")
+	}
+}

@@ -38,6 +38,14 @@ type View struct {
 	selected    int
 }
 
+// ResetListing keeps the baseline and drops the results for the previous build.
+func (c *View) ResetListing() {
+	c.Benchmarks.ClearAfter()
+	c.code, c.other, c.rows = nil, nil, nil
+	c.bodies, c.labels, c.summary = nil, nil, ""
+	c.picker.Menu.Open = false
+}
+
 // update diffs the current function against the other build once per load.
 func (c *View) update(current disasm.Func, fnData *analysis.Function, opts disasm.Options) {
 	code := fnData.Code()

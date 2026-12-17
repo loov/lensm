@@ -15,6 +15,11 @@ import (
 	"loov.dev/lensm/internal/sidebar"
 )
 
+// The selected paths survive a rebuild even if reading the profile fails.
+type profileSelection struct {
+	profilePath, baseProfilePath, profileSample string
+}
+
 type profileState struct {
 	Profile, BaseProfile        *pprof.Profile
 	ProfileFlat                 []int64 // in File.Funcs order
@@ -38,10 +43,9 @@ func (ui *FileUI) resetProfileViews() {
 	}
 }
 
-// loadProfile reads Config.ProfilePath for the open binary, or drops
-// the profile when there is none.
+// loadProfile loads the selected profile or clears the old one.
 func (ui *FileUI) loadProfile() {
-	ui.setProfile(ui.Config.ProfilePath, ui.Config.ProfileSample)
+	ui.setProfile(ui.profilePath, ui.profileSample)
 }
 
 func (ui *FileUI) setProfile(path, sample string) {
@@ -68,9 +72,9 @@ func (ui *FileUI) setProfile(path, sample string) {
 }
 
 func (ui *FileUI) applyProfile(path, sample string, stamp os.FileInfo, prof *pprof.Profile, flat []int64, err error) {
-	active := path == ui.Config.ProfilePath && sample == ui.Config.ProfileSample
+	active := path == ui.profilePath && sample == ui.profileSample
 	if err == nil || ui.Profile == nil || active {
-		ui.Config.ProfilePath, ui.Config.ProfileSample = path, sample
+		ui.profilePath, ui.profileSample = path, sample
 		ui.profileInfo = stamp
 	}
 	ui.profileError = nil
@@ -79,7 +83,7 @@ func (ui *FileUI) applyProfile(path, sample string, stamp os.FileInfo, prof *ppr
 		if ui.Profile != nil {
 			ui.profileError = fmt.Errorf("showing previous profile: %w", err)
 			if active && ui.loadingBase == nil {
-				ui.setBaseProfile(ui.Config.BaseProfilePath)
+				ui.setBaseProfile(ui.baseProfilePath)
 			}
 		}
 		return
@@ -89,7 +93,7 @@ func (ui *FileUI) applyProfile(path, sample string, stamp os.FileInfo, prof *ppr
 	}
 	ui.Profile, ui.ProfileFlat = prof, flat
 	ui.resetProfileViews()
-	base := ui.Config.BaseProfilePath
+	base := ui.baseProfilePath
 	if ui.loadingBase != nil {
 		base = *ui.loadingBase
 	}
@@ -102,7 +106,7 @@ func (ui *FileUI) setBaseProfile(path string) {
 	ui.baseError = nil
 	ui.loadingBase = nil
 	if path == "" || ui.Profile == nil {
-		ui.Config.BaseProfilePath = path
+		ui.baseProfilePath = path
 		ui.BaseProfile = nil
 		ui.baseInfo = nil
 		ui.Graphs.ResetProfile()
@@ -128,8 +132,8 @@ func (ui *FileUI) applyBaseProfile(path string, stamp os.FileInfo, base *pprof.P
 	if err == nil && base.Type != ui.Profile.Type {
 		err = fmt.Errorf("it has no %s", ui.Profile.Type)
 	}
-	if err == nil || ui.BaseProfile == nil || path == ui.Config.BaseProfilePath {
-		ui.Config.BaseProfilePath = path
+	if err == nil || ui.BaseProfile == nil || path == ui.baseProfilePath {
+		ui.baseProfilePath = path
 		ui.baseInfo = stamp
 	}
 	if err != nil {
@@ -153,14 +157,14 @@ func profileStat(path string) os.FileInfo {
 
 // Remember failed attempts too. Retry when the next write settles.
 func (ui *FileUI) profileChanged() bool {
-	if ui.loadingProfile != nil || ui.loadingBase != nil || !ui.Config.Watch || ui.File == nil || ui.Config.ProfilePath == "" {
+	if ui.loadingProfile != nil || ui.loadingBase != nil || !ui.Config.Watch || ui.File == nil || ui.profilePath == "" {
 		return false
 	}
 	changed := func(path string, last os.FileInfo) bool {
 		now := profileStat(path)
 		return !fileinfo.Same(last, now) && (now == nil || time.Since(now.ModTime()) > 500*time.Millisecond)
 	}
-	return changed(ui.Config.ProfilePath, ui.profileInfo) || ui.Profile != nil && changed(ui.Config.BaseProfilePath, ui.baseInfo)
+	return changed(ui.profilePath, ui.profileInfo) || ui.Profile != nil && changed(ui.baseProfilePath, ui.baseInfo)
 }
 
 // layoutProfileStatus names the loaded profile in the status bar; a
@@ -169,7 +173,7 @@ func (ui *FileUI) layoutProfileStatus(gtx layout.Context) layout.Dimensions {
 	th := ui.Theme
 	prof := ui.Profile
 	if i, ok := ui.ProfileMenu.Update(gtx); ok && i < len(prof.Types) && prof.Types[i] != prof.Type {
-		ui.setProfile(ui.Config.ProfilePath, prof.Types[i])
+		ui.setProfile(ui.profilePath, prof.Types[i])
 		if ui.Profile == nil {
 			return layout.Dimensions{}
 		}
@@ -181,9 +185,9 @@ func (ui *FileUI) layoutProfileStatus(gtx layout.Context) layout.Dimensions {
 	}
 	ui.ProfileMenu.Up = true
 	return ui.ProfileMenu.Layout(gtx, th, items, func(gtx layout.Context, open bool) layout.Dimensions {
-		text := fmt.Sprintf("%s · %s", filepath.Base(ui.Config.ProfilePath), prof.Type)
+		text := fmt.Sprintf("%s · %s", filepath.Base(ui.profilePath), prof.Type)
 		if ui.BaseProfile != nil {
-			text = fmt.Sprintf("%s − %s · %s", filepath.Base(ui.Config.ProfilePath), filepath.Base(ui.Config.BaseProfilePath), prof.Type)
+			text = fmt.Sprintf("%s − %s · %s", filepath.Base(ui.profilePath), filepath.Base(ui.baseProfilePath), prof.Type)
 		}
 		if len(prof.Types) > 1 {
 			text += " ▾"

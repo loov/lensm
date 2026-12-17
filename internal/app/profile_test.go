@@ -18,7 +18,7 @@ func TestWatchProfileRecovery(t *testing.T) {
 	ui := FileUI{Document: Document{loadedPath: filepath.Join(dir, "binary"), File: disasm.Share(navigationTestFile{[]disasm.Func{sameNameFunc(16)}})}}
 	defer ui.File.Close()
 	ui.Config.Watch = true
-	ui.Config.ProfilePath, ui.Config.BaseProfilePath = path, base
+	ui.profilePath, ui.baseProfilePath = path, base
 	stamp := time.Now().Add(-time.Hour)
 	write := func(path, name string) {
 		t.Helper()
@@ -62,7 +62,7 @@ func TestWatchProfileRecovery(t *testing.T) {
 	}
 	missing := filepath.Join(dir, "missing")
 	ui.finishPick(pickerResult{kind: pickProfile, ok: true, path: missing})
-	if ui.Profile != old || ui.profileError == nil || ui.Config.ProfilePath != path {
+	if ui.Profile != old || ui.profileError == nil || ui.profilePath != path {
 		t.Fatal("replacement changed active profile")
 	}
 	write(base, "f")
@@ -72,14 +72,14 @@ func TestWatchProfileRecovery(t *testing.T) {
 	ui.loadProfile()
 	old = ui.Profile
 	ui.finishPick(pickerResult{kind: pickBaseProfile, ok: true, path: missing})
-	if ui.Config.BaseProfilePath != base || ui.baseError == nil || ui.profileChanged() {
+	if ui.baseProfilePath != base || ui.baseError == nil || ui.profileChanged() {
 		t.Fatal("replacement changed active base")
 	}
 	if err := os.WriteFile(path, []byte("partial"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	ui.loadProfile()
-	if ui.Profile != old || ui.profileError == nil || ui.Config.ProfilePath != path || ui.profileChanged() {
+	if ui.Profile != old || ui.profileError == nil || ui.profilePath != path || ui.profileChanged() {
 		t.Fatal("failed to retain stale data")
 	}
 	write(path, "mismatch")
@@ -101,7 +101,7 @@ func TestWatchProfileRecovery(t *testing.T) {
 	}
 	ui.runMenuItem(layout.Context{}, menuCloseProfile)
 	s, _ := ui.Settings.session(ui.loadedPath)
-	if ui.Config.BaseProfilePath != "" || s.BaseProfile != "" || s.Profile != "" || ui.Profile != nil || ui.BaseProfile != nil {
+	if ui.baseProfilePath != "" || s.BaseProfile != "" || s.Profile != "" || ui.Profile != nil || ui.BaseProfile != nil {
 		t.Fatal(s)
 	}
 	ui.finishPick(pickerResult{kind: pickProfile, ok: true, path: base})
@@ -203,12 +203,12 @@ func TestProfileLoadSuperseded(t *testing.T) {
 	apply := <-ui.completed
 	ui.runMenuItem(layout.Context{}, menuCloseProfile)
 	apply()
-	if ui.profileError != nil || ui.Config.ProfilePath != "" {
+	if ui.profileError != nil || ui.profilePath != "" {
 		t.Fatal("stale load after close")
 	}
 	ui.setProfile(missing, "")
 	(<-ui.completed)()
-	if ui.profileError == nil || ui.Config.ProfilePath != missing {
+	if ui.profileError == nil || ui.profilePath != missing {
 		t.Fatal("lost profile error")
 	}
 }

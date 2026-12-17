@@ -24,9 +24,8 @@ import (
 func TestSessionPerBinary(t *testing.T) {
 	functions := []disasm.Func{navigationTestFunc("main.A"), navigationTestFunc("main.B"), navigationTestFunc("main.C")}
 	ui := &FileUI{
-		Theme:      gui.NewTheme(material.NewTheme(), false),
-		Funcs:      gui.NewFilterList[disasm.Func](),
-		Navigation: Navigation{ActiveTab: -1},
+		Theme: gui.NewTheme(material.NewTheme(), false),
+		Funcs: gui.NewFilterList[disasm.Func](),
 	}
 
 	ui.Config.Path = "/bin/a"
@@ -35,7 +34,7 @@ func TestSessionPerBinary(t *testing.T) {
 	ui.openTab(functions[1], false)
 	code := &ui.activeTab().Code
 	code.SelectedView, code.SelectedFile, code.SelectedLine = codeview.ViewSource, "b.go", 7
-	ui.Config.ProfilePath, ui.Config.ProfileSample = "/p/a.pprof", "alloc_space bytes"
+	ui.profilePath, ui.profileSample = "/p/a.pprof", "alloc_space bytes"
 
 	ui.Config.Path = "/bin/b"
 	if got := ui.currentPath(); got != ui.loadedPath {
@@ -43,8 +42,8 @@ func TestSessionPerBinary(t *testing.T) {
 	}
 	ui.SetFile(navigationTestFile{funcs: functions})
 	ui.openTab(functions[2], false)
-	if ui.Config.ProfilePath != "" {
-		t.Errorf("b has a's profile %q", ui.Config.ProfilePath)
+	if ui.profilePath != "" {
+		t.Errorf("b has a's profile %q", ui.profilePath)
 	}
 	// Going back to a loads its profile, which fails here for want of
 	// the file, so check what was kept for it.

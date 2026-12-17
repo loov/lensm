@@ -22,6 +22,9 @@ type Document struct {
 	IndexError     error
 	loadingCode    bool
 	pendingComment *comments.Coord
+	Navigation
+	openCall disasm.FuncRef
+	profileSelection
 	profileState
 }
 
@@ -54,33 +57,45 @@ func (ui *FileUI) finishLoad(result fileLoadResult) {
 		return
 	}
 	ui.Config.Path = ui.requested.path
-	ui.SetFile(result.file)
-	ui.loadedInputs = result.inputs
+	ui.replaceDocument(result.file, result.inputs)
 }
 
 func (ui *FileUI) SetFile(file disasm.File) {
+	ui.replaceDocument(file, nil)
+}
+
+// replaceDocument installs one build and retires its predecessor. Keep
+// window preferences, but invalidate every view tied to the old listing.
+func (ui *FileUI) replaceDocument(file disasm.File, inputs map[string]os.FileInfo) {
 	path := comments.CleanPath(ui.Config.Path)
-	reload := ui.File != nil && ui.loadedPath == path
+	previous := ui.Document
+	reload := previous.File != nil && previous.loadedPath == path
 	session, _ := ui.Settings.session(path)
 	if !reload {
 		ui.saveSessionState()
-		// The first binary keeps a profile given on the command line.
-		if ui.File != nil || ui.Config.ProfilePath == "" {
-			ui.Config.ProfilePath, ui.Config.ProfileSample = session.Profile, session.ProfileSample
-			ui.Config.BaseProfilePath = session.BaseProfile
-		}
 	}
-
-	ui.Graphs.ResetProfile()
-	previous := ui.Document
 	ui.loadCommentsForPath(path)
-	ui.side.resetDocument()
 	ctx, cancel := context.WithCancel(context.Background())
-	ui.Document = Document{ctx: ctx, cancel: cancel, loadedPath: path, File: disasm.Share(file), Comments: ui.Comments}
-	if disk, ok := file.(diskFile); ok {
-		ui.loadedInfo = disk.info
+	next := Document{
+		ctx: ctx, cancel: cancel, loadedPath: path, loadedInputs: inputs,
+		File: disasm.Share(file), Comments: ui.Comments, Navigation: previous.Navigation,
 	}
-	ui.Compare.Benchmarks.ClearAfter()
+	switch {
+	case reload:
+		next.profileSelection = previous.profileSelection
+	case previous.File == nil && ui.Config.ProfilePath != "":
+		next.profileSelection = profileSelection{ui.Config.ProfilePath, ui.Config.BaseProfilePath, ui.Config.ProfileSample}
+	default:
+		next.profileSelection = profileSelection{session.Profile, session.BaseProfile, session.ProfileSample}
+	}
+	if disk, ok := file.(diskFile); ok {
+		next.loadedInfo = disk.info
+	}
+	ui.Document = next
+	ui.Graphs.ResetProfile()
+	ui.side.resetDocument()
+	ui.Compare.ResetListing()
+	ui.Find.code, ui.Find.matches, ui.Find.at = nil, nil, -1
 	ui.LoadError = nil
 	ui.Funcs.SetItems(file.Funcs())
 	ui.QuickOpen.SetItems(file.Funcs())

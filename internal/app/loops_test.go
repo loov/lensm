@@ -20,7 +20,7 @@ func TestLoopSelection(t *testing.T) {
 		{Text: "D", PC: 28, Effects: branch, RefOffset: -1},
 		{Text: "failure", PC: 32, Marks: disasm.MarkBoundsCheck},
 	}}
-	ui := FileUI{Navigation: Navigation{CodeTabs: []*CodeTab{newCodeTab(navigationTestFunc("f"), false)}}}
+	ui := FileUI{Document: Document{Navigation: Navigation{CodeTabs: []*CodeTab{newCodeTab(navigationTestFunc("f"), false)}}}}
 	ui.activeCode().Code = code
 	ui.ShowNativeAsm.Value = true
 	ui.Profile = &pprof.Profile{Flat: []pprof.Sample{{PC: 16, Value: 3}, {PC: 24, Value: 2}, {PC: 28, Value: 5}}, Total: 10}
@@ -81,7 +81,7 @@ func TestRevealHiddenAssembly(t *testing.T) {
 func TestLoopLimitOnHover(t *testing.T) {
 	data := []byte{0x20, 0x7c, 0x02, 0x9b} // MUL X0, X1, X2
 	ix := disasm.Inst{Text: "MUL R2, R1, R0", Mnemonic: "MUL", Effects: disasm.DecodeEffects("arm64", data)}
-	ui := FileUI{Navigation: Navigation{CodeTabs: []*CodeTab{newCodeTab(navigationTestFunc("f"), false)}}}
+	ui := FileUI{Document: Document{Navigation: Navigation{CodeTabs: []*CodeTab{newCodeTab(navigationTestFunc("f"), false)}}}}
 	ui.activeCode().Code = &disasm.Code{Arch: "arm64", Insts: []disasm.Inst{
 		{}, ix, {Text: "B", Mnemonic: "B", Effects: &disasm.Effects{Flow: disasm.FlowBranch}, RefOffset: -1},
 	}}

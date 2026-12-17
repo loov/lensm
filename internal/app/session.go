@@ -51,9 +51,9 @@ func (ui *FileUI) saveSessionState() {
 	for _, tab := range old.Tabs {
 		oldRows[disasm.FuncRef{Name: tab.Func, Entry: tab.Entry}] = tab
 	}
-	session := Session{Path: ui.loadedPath, ProfileSample: ui.Config.ProfileSample}
-	session.Profile = comments.CleanPath(ui.Config.ProfilePath)
-	session.BaseProfile = comments.CleanPath(ui.Config.BaseProfilePath)
+	session := Session{Path: ui.loadedPath, ProfileSample: ui.profileSample}
+	session.Profile = comments.CleanPath(ui.profilePath)
+	session.BaseProfile = comments.CleanPath(ui.baseProfilePath)
 	for _, tab := range ui.CodeTabs {
 		if tab.Name == "" || tab.Preview {
 			continue

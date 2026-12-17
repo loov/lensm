@@ -216,7 +216,7 @@ func (ui *FileUI) runMenuItem(gtx layout.Context, item int) {
 		ui.setBaseProfile("")
 		ui.saveSessionState()
 	case menuCloseProfile:
-		ui.Config.ProfilePath, ui.Config.BaseProfilePath, ui.Config.ProfileSample = "", "", ""
+		ui.profilePath, ui.baseProfilePath, ui.profileSample = "", "", ""
 		ui.loadProfile()
 	case menuReload:
 		ui.reload()
@@ -307,9 +307,9 @@ func (ui *FileUI) commandStates() map[int]menuState {
 		menuReload:           {false, ui.currentPath() != ""},
 		menuWatch:            {ui.Config.Watch, true},
 		menuOpenProfile:      {false, ui.File != nil},
-		menuCloseProfile:     {false, ui.loadingProfile != nil || ui.Profile != nil || ui.Config.ProfilePath != ""},
+		menuCloseProfile:     {false, ui.loadingProfile != nil || ui.Profile != nil || ui.profilePath != ""},
 		menuBaseProfile:      {false, ui.Profile != nil},
-		menuCloseBaseProfile: {false, ui.loadingBase != nil || ui.BaseProfile != nil || ui.Config.BaseProfilePath != ""},
+		menuCloseBaseProfile: {false, ui.loadingBase != nil || ui.BaseProfile != nil || ui.baseProfilePath != ""},
 		menuPinBaseline:      {false, ui.File != nil && !ui.pickerOpen},
 		menuCompare:          {false, ui.File != nil},
 		menuStopCompare:      {false, ui.Compare.canStop()},

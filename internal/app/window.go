@@ -37,7 +37,7 @@ type FileUIConfig struct {
 	Watch        bool
 	Context      int
 	CommentsPath string
-	// ProfilePath is a pprof profile of the binary to show.
+	// ProfilePath is the initial profile for the first binary.
 	ProfilePath string
 	// BaseProfilePath is a profile to compare the profile with, in the
 	// graphs.
@@ -62,7 +62,6 @@ type FileUI struct {
 	Funcs     *gui.FilterList[disasm.Func]
 
 	// Active code view.
-	Navigation
 	Tabs gui.Tabs
 
 	// split divides the function list from the code view.
@@ -104,7 +103,6 @@ type FileUI struct {
 	// SettingsDialog is the state of the settings dialog.
 	SettingsDialog settingsDialog
 	Comment        codeview.CommentEditor
-	openCall       disasm.FuncRef
 	Find           findBar
 	Shortcuts      shortcutSheet
 	Compare        compareView
