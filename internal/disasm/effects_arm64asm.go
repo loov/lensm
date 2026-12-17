@@ -178,6 +178,7 @@ func armEffects(in arm.Inst) *Effects {
 		case arm.Cond:
 			a.Kind = OperandCondition
 		case arm.PCRel:
+			a.Immediate = int64(v)
 			a.Kind = OperandRelative
 			if e.Load {
 				a.Kind = OperandMemory

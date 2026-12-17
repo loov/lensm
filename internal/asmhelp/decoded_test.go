@@ -16,6 +16,8 @@ func TestDecodedHelpInBothSyntaxes(t *testing.T) {
 		{"amd64", "f20f10c1", "MOVSD_XMM", "MOVSD_XMM X1, X0", "movsd %xmm1,%xmm0", "low64(X0) := low64(X1)"},
 		{"amd64", "f30f1003", "MOVSS", "MOVSS 0(BX), X0", "movss (%rbx),%xmm0", "zeroExtend([RBX])"},
 		{"amd64", "c5f058c2", "VADDPS", "VADDPS X2, X1, X0", "vaddps %xmm2,%xmm1,%xmm0", ""},
+		{"arm64", "40000058", "LDR", "MOVD 2(PC), R0", "ldr x0, .+0x8", "memory[PC + 8]"},
+		{"arm64", "40000098", "LDRSW", "MOVW 2(PC), R0", "ldrsw x0, .+0x8", "signExtend32(memory[PC + 8])"},
 		{"arm64", "c700e5f8", "LDADDAL", "LDADDALD R5, (R6), R7", "ldaddal x5, x7, [x6]", "memory[X6] := old + X5; X7 := old"},
 		{"arm64", "c7fce588", "CASAL", "CASALW R5, (R6), R7", "casal w5, w7, [x6]", "if old == W5 then memory[X6] := W7; W5 := old"},
 		{"arm64", "c710e538", "LDCLRALB", "LDCLRALB R5, (R6), R7", "ldclralb w5, w7, [x6]", "old &^ low8(W5); W7 := zeroExtend(old)"},

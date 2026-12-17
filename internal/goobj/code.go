@@ -56,11 +56,7 @@ func disassemble(bin *objfile.Binary, sym *Func, opts disasm.Options) (*disasm.C
 		file, line := bin.PCToLine(pc)
 		call := callName(bin, sym, in)
 		var refPC uint64
-		if call == "" && inFunc(sym, in.Ref) && in.Op != "ADRP" && in.Op != "ADR" {
-			// A branch inside the function gets an arrow. Ref also holds
-			// data addresses, but only ADR and ADRP point into code, and
-			// objfile reports ADRP's unmasked pc+imm, often the
-			// instruction itself.
+		if call == "" && inFunc(sym, in.Ref) && jumpReference(bin.Arch, in.Op) {
 			refPC = in.Ref
 		}
 		effects := decodeEffects(sym, raw, in)
@@ -206,4 +202,15 @@ func setJumpOffsets(code *disasm.Code, pcToIndex map[uint64]int) {
 		}
 	}
 
+}
+
+// ARM64 PC-relative data references can point inside the function.
+func jumpReference(arch, op string) bool {
+	if arch == "arm64" {
+		switch op {
+		case "ADR", "ADRP", "LDR", "LDRSW", "PRFM":
+			return false
+		}
+	}
+	return true
 }

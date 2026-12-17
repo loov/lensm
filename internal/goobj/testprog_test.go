@@ -254,3 +254,14 @@ func TestCallerBodies(t *testing.T) {
 		t.Fatal(ix.Callers)
 	}
 }
+
+func TestARMReferences(t *testing.T) {
+	for _, op := range []string{"LDR", "LDRSW", "ADR", "ADRP", "PRFM"} {
+		if jumpReference("arm64", op) {
+			t.Errorf("%s is data", op)
+		}
+	}
+	if !jumpReference("arm64", "B") {
+		t.Fatal("missing branch")
+	}
+}

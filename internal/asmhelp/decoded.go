@@ -31,6 +31,27 @@ func ForDecoded(cpu, arch string, ix disasm.Inst, native bool) (Help, bool) {
 		return h, ok
 	}
 	a := ix.Effects.Operands
+	if arch == "arm64" && ix.Effects.Load && ix.Effects.Address == nil && len(a) == 2 && a[1].Kind == disasm.OperandMemory && (ix.Mnemonic == "LDR" || ix.Mnemonic == "LDRSW") {
+		dst := a[0].Text
+		if !native {
+			if _, args := asmref.SplitInstruction(ix.Text); len(args) == 2 {
+				dst = args[1]
+			}
+		}
+		offset := a[1].Immediate
+		op := " + "
+		if offset < 0 {
+			offset = -offset
+			op = " - "
+		}
+		value := "memory[PC" + op + strconv.FormatInt(offset, 10) + "]"
+		if ix.Mnemonic == "LDRSW" {
+			value = "signExtend32(" + value + ")"
+		}
+		h.Explanation = dst + " := " + value
+		h.Note = ""
+		return h, ok
+	}
 	if arch == "arm64" && ix.Effects.Load && ix.Effects.Store && len(a) == 3 && a[2].Kind == disasm.OperandMemory {
 		if explanation := atomicEffect(ix.Mnemonic, a); explanation != "" {
 			if h.Mnemonic == "" {
