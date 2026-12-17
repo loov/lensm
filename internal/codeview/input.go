@@ -93,7 +93,7 @@ func (ui Style) handleInput(gtx layout.Context, c codeColumns) (mouseClicked boo
 						ui.selectionMoved = false
 						gtx.Execute(pointer.GrabCmd{Tag: ui.UI, ID: ev.PointerID})
 						gtx.Execute(key.FocusCmd{Tag: ui.UI})
-					} else {
+					} else if !c.timeline.Contains(ev.Position.X) {
 						ui.Selection.Clear()
 					}
 				}
@@ -125,7 +125,7 @@ func (ui Style) handleInput(gtx layout.Context, c codeColumns) (mouseClicked boo
 				// frame isn't drawn scrolled past the end.
 				overflow := float32(lineHeight)
 				switch {
-				case c.assemblyView(ev.Position.X) != ViewNone:
+				case c.assemblyView(ev.Position.X) != ViewNone || c.timeline.Contains(ev.Position.X):
 					ui.asm.Anim.Stop()
 					ui.asm.Offset -= ev.Scroll.Y
 					ui.asm.Clamp(gtx, -overflow, float32(len(ui.Code.Insts)*lineHeight)+overflow)
@@ -242,8 +242,13 @@ func (ui Style) resolveHover(gtx layout.Context, c codeColumns, mouseClicked boo
 	if mouseInAsm || mouseInSource {
 		pointer.CursorText.Add(gtx.Ops)
 	}
+	if c.timeline.Contains(mousePosition.X) {
+		mouseInAsm = true
+		mouseClicked = false
+		view = ui.Selection.View
+	}
 	highlightAsmIndex := -1
-	if relative := mousePosition.Y - ui.asm.Offset; mouseInAsm && relative >= 0 {
+	if relative := mousePosition.Y - float32(int(ui.asm.Offset)); mouseInAsm && relative >= 0 {
 		highlightAsmIndex = int(relative) / lineHeight
 	}
 	if ui.keyboardRow {

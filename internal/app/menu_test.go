@@ -269,3 +269,14 @@ func TestGraphSearchOwnsQuestionMark(t *testing.T) {
 		t.Errorf("opened shortcuts while typing in graph search")
 	}
 }
+
+func TestTimelineMenu(t *testing.T) {
+	ui := NewPreview()
+	defer ui.Close()
+	for _, want := range []bool{true, false, true} {
+		if (ui.timelineColumn() != nil) != want || ui.appMenuItems()[menuTimeline].Checked != want || ui.ShowDependencies {
+			t.Fatalf("timeline toggle should be %t and leave arrows off", want)
+		}
+		ui.runMenuItem(layout.Context{}, menuTimeline)
+	}
+}

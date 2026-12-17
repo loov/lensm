@@ -264,7 +264,8 @@ Drag across two or more assembly rows to see their size and measured
 micro-ops at the top of Inspect. On x86 and ARM64, the panel also
 shows the critical path and any available port estimates. Pinning
 holds the instruction details while the stats follow your selection.
-With Inspect closed, the stats appear below the assembly.
+With Inspect closed, the stats appear below the assembly. The dependency
+timeline appears beside the assembly with Inspect open or closed.
 
 For copies and SIMD operations, follow the arrows from the inputs
 above to the results below. Matching labels identify the same value.
@@ -474,19 +475,29 @@ upper bounds and fallback estimates that use the whole instruction
 when an individual input lacks a measurement. Otherwise each
 instruction has equal weight and Lensm reports a length without cycles.
 
-In **Inspect**, the execution timeline lines up the selected rows on
-a shared scale. Blue bars labeled **Chain** trace one longest chain.
-A `>` marks the inspected instruction. Green bars show other work
-that can overlap it. Dots show time waiting for an input. For example,
-`Needs X0 from row 1` means row 1 supplies X0 and determines when
-this bar starts. `Uses` lists other inputs from the selection.
-A short tick marks zero latency. If timing is incomplete the whole
-chart uses dependency steps. The bars model data dependencies, so
-actual scheduling and resource contention can differ.
+The **Dependency Timeline** column lines up each bar with its instruction
+and scrolls with the assembly. Drag its left edge to resize it. The column
+hides when space is tight. Toggle it in the **View** menu on macOS or
+the lensm menu elsewhere.
+
+Blue bars trace one longest chain. Green bars show work that can overlap
+it. Dots show time waiting for an input. A short tick marks zero latency.
+If timing is incomplete the whole chart uses dependency steps. The bars
+model data dependencies, so actual scheduling and resource contention
+can differ.
+
+Hover over a bar to highlight its instruction and see its inputs. Rows
+are numbered from the top of the selection. For example, `Needs X0 from
+row 1` means row 1 supplies X0 and determines when this bar starts.
+`Uses` lists other inputs from the selection.
 
 Try `make run/amd64` and select the three rows from
 MULSD through INCQ in `main.dot`. ADDSD needs the product in X0 while
 the counter increment can run independently.
+
+For a longer example, run `make run/amd64 ARGS="-filter OnesCount64"`
+and select the first instruction through the last ANDL before RET in
+`math/bits.OnesCount64`.
 
 Port demand estimates the busiest measured Intel port group. For each
 observed group it counts micro-ops restricted to those ports, divided

@@ -11,7 +11,6 @@ import (
 	"gioui.org/unit"
 	"gioui.org/widget/material"
 
-	"loov.dev/lensm/internal/codeview"
 	"loov.dev/lensm/internal/disasm"
 	"loov.dev/lensm/internal/gui"
 	"loov.dev/lensm/internal/sidebar"
@@ -113,13 +112,13 @@ func (o Preview) Prepare(ctx context.Context, ui *FileUI) error {
 		if code == nil || code.Code == nil || o.Row >= len(code.Code.Insts) || code.Code.Insts[o.Row].Text == "" {
 			return fmt.Errorf("no instruction on row %d", o.Row)
 		}
-		code.SelectedAsm = o.Row
+		code.SelectedAsm, code.SelectedView = o.Row, ui.assemblyView()
 		if o.Through >= 0 {
 			if o.Through >= len(code.Insts) {
 				return fmt.Errorf("selection outside code")
 			}
-			code.Selection.Begin(codeview.ViewGoAsm, o.Row, false)
-			code.Selection.Extend(codeview.ViewGoAsm, o.Through)
+			code.Selection.Begin(code.SelectedView, o.Row, false)
+			code.Selection.Extend(code.SelectedView, o.Through)
 		}
 	}
 	if o.Loop > 0 {

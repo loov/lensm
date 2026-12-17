@@ -45,6 +45,7 @@ type AppSettings struct {
 	ShowGoAsm     bool `json:"show_go_asm"`
 	ShowNativeAsm bool `json:"show_native_asm"`
 	ShowSource    bool `json:"show_source"`
+	HideTimeline  bool `json:"hide_timeline,omitempty"`
 	// HiddenMarks are the run time cost marks turned off in the
 	// Diagnostics panel.
 	HiddenMarks disasm.Mark `json:"hidden_marks,omitempty"`

@@ -6,21 +6,24 @@ import (
 	"image/color"
 	"strconv"
 
-	"gioui.org/font"
+	"gioui.org/gesture"
+	"gioui.org/io/pointer"
 	"gioui.org/io/semantic"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 
-	"loov.dev/lensm/internal/disasm"
-	"loov.dev/lensm/internal/gui"
+	"loov.dev/lensm/internal/analysis"
 )
 
 // Number rows within the selection, including when it was dragged upwards.
 func (ui Style) timingLabels(i int) (string, string, string) {
 	first, _, _ := ui.stats.selection.Range()
 	native := ui.stats.selection.View == ViewNativeAsm
+	if ui.ShowGo != ui.ShowNative {
+		native = ui.ShowNative
+	}
 	text := func(row int) string {
 		ix := ui.Insts[row]
 		if native && ix.NativeText != "" {
@@ -46,97 +49,147 @@ func (ui Style) timingLabels(i int) (string, string, string) {
 	return strconv.Itoa(i+1) + "  " + text(first+i), span, needs
 }
 
-func (ui Style) layoutTiming(gtx layout.Context, i int, inspected *disasm.Inst) layout.Dimensions {
-	p := ui.stats.path
-	t := p.Timeline[i]
-	total := p.Cycles
-	unit := "est. cycles"
-	if p.Timed != p.Count {
-		total = len(p.Rows)
-		unit = "steps"
+func (ui Style) resizeTimeline(gtx layout.Context, initial, assembly int) int {
+	limit := initial + assembly/2
+	width := gtx.Dp(*ui.TimelineWidth)
+	if width == 0 {
+		width = initial
 	}
-	th := ui.Theme
-	name, span, needs := ui.timingLabels(i)
-	first, _, _ := ui.stats.selection.Range()
-	current := &ui.Insts[first+i] == inspected
-	if current {
-		name = "> " + name
-	} else {
-		name = "  " + name
-	}
-	inst := th.Label(name, 0.87)
-	inst.Font.Typeface = gui.Monospace
-	inst.MaxLines = 2
-	bar := th.Colors.Dependencies[1]
-	if t.Critical {
-		bar = th.Colors.Accent
-		inst.Font.Weight = font.SemiBold
-		span = "Chain · " + span
-	}
-	timing := th.Label(span, 0.82)
-
-	return layout.Inset{Left: 16, Right: 12, Bottom: 9}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-		if current {
-			semantic.DescriptionOp("Inspected instruction").Add(gtx.Ops)
+	width = min(limit, max(gtx.Dp(112), width))
+	// All drag events in a frame use the same divider position.
+	initialWidth := width
+	for {
+		ev, ok := ui.timelineDrag.Update(gtx.Metric, gtx.Source, gesture.Horizontal)
+		if !ok {
+			break
 		}
-		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				if i != 0 {
-					return layout.Dimensions{}
-				}
-				return layout.Inset{Bottom: 6}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return timingPair(gtx, th.Label("0 · start", 0.79).Layout, th.Label(fmt.Sprintf("%d %s", total, unit), 0.79).Layout)
-				})
-			}),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return timingPair(gtx, inst.Layout, timing.Layout)
-			}),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				if needs == "" {
-					return layout.Dimensions{}
-				}
-				return th.Label(needs, 0.82).Layout(gtx)
-			}),
-			layout.Rigid(layout.Spacer{Height: 3}.Layout),
-			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				w, h := gtx.Constraints.Max.X, max(1, gtx.Dp(6))
-				fill := func(r image.Rectangle, c color.NRGBA) {
-					if !r.Empty() {
-						paint.FillShape(gtx.Ops, c, clip.Rect(r).Op())
-					}
-				}
-				fill(image.Rect(0, 0, w, h), th.Colors.Fill)
-				x := func(at int) int { return int(int64(w) * int64(at) / int64(max(total, 1))) }
-				left, right := x(t.Start), x(t.Ready)
-				step := max(1, gtx.Dp(2))
-				for j := 0; j < left; j += step * 3 {
-					fill(image.Rect(j, h/3, min(j+step, left), h-h/3), th.Colors.MutedText)
-				}
-				// A zero-latency result still needs a visible marker.
-				if left == right {
-					left = max(0, min(left, w-step))
-					right = min(w, left+step)
-				}
-				fill(image.Rect(left, 0, right, h), bar)
-				return layout.Dimensions{Size: image.Pt(w, h)}
-			}))
-	})
+		if ev.Kind == pointer.Drag {
+			width = min(limit, max(gtx.Dp(112), initialWidth-int(ev.Position.X)))
+			*ui.TimelineWidth = gtx.Metric.PxToDp(width)
+		}
+	}
+	return width
 }
 
-// Give both labels the full width before deciding whether they fit side by side.
-// Reuse the shaped text when stacking the pair in a narrow inspector.
-func timingPair(gtx layout.Context, left, right layout.Widget) layout.Dimensions {
-	gtx.Constraints.Min = image.Point{}
-	a := left(gtx)
-	m := op.Record(gtx.Ops)
-	b := right(gtx)
-	call := m.Stop()
-	x := gtx.Constraints.Max.X - b.Size.X
-	y := 0
-	if a.Size.X+gtx.Dp(5) > x {
-		y = a.Size.Y
+func timingScale(p *analysis.CriticalPath) (int, string) {
+	if p.Timed != p.Count {
+		return len(p.Rows), "steps"
 	}
-	defer op.Offset(image.Pt(x, y)).Push(gtx.Ops).Pop()
-	call.Add(gtx.Ops)
-	return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, max(a.Size.Y, y+b.Size.Y))}
+	return p.Cycles, "est. cycles"
+}
+
+// layoutTimeline shares the assembly's visible rows, line height and offset.
+func (ui Style) layoutTimeline(gtx layout.Context, c codeColumns, hover codeHover, first, last int) {
+	left, right := int(c.timeline.Min), int(c.timeline.Max)
+	height := gtx.Constraints.Max.Y
+	colors := ui.Theme.Colors
+	fill := func(x0, y0, x1, y1 int, col color.NRGBA) {
+		if x1 > x0 && y1 > y0 {
+			paint.FillShape(gtx.Ops, col, clip.Rect(image.Rect(x0, y0, x1, y1)).Op())
+		}
+	}
+	fill(left, 0, left+1, height, colors.Splitter)
+	handle := op.Offset(image.Pt(left, 0)).Push(gtx.Ops)
+	area := clip.Rect(image.Rect(-gtx.Dp(4), 0, gtx.Dp(4), height)).Push(gtx.Ops)
+	ui.timelineDrag.Add(gtx.Ops)
+	pointer.CursorColResize.Add(gtx.Ops)
+	area.Pop()
+	handle.Pop()
+
+	path := ui.stats.path
+	if path == nil || len(path.Timeline) == 0 {
+		return
+	}
+	start, end, _ := ui.stats.selection.Range()
+	lh := c.lineHeight
+	y := func(row int) int { return row*lh + int(ui.asm.Offset) }
+	total, unit := timingScale(path)
+	gap := gtx.Dp(8)
+	x0, x1 := left+min(2*lh, (right-left)/4), right-gap
+	x := func(at int) int { return x0 + (x1-x0)*at/max(total, 1) }
+	label := func(text string, at, top int, alignRight bool) {
+		line := sourceLine{Text: text, TextHeight: ui.TextHeight * .8, Color: colors.MutedText}
+		if alignRight {
+			at -= glyphWidth(gtx, ui.Theme.Theme, line)
+		}
+		line.TopLeft = image.Pt(at, top+lh/10)
+		line.Layout(ui.Theme.Theme, gtx)
+	}
+	defer clip.Rect(image.Rect(left+1, 0, right, height)).Push(gtx.Ops).Pop()
+	axis := y(start) - lh
+	if axis < 0 {
+		axis = y(end + 1)
+	}
+	scale := fmt.Sprintf("%d %s", total, unit)
+	scaleWidth := glyphWidth(gtx, ui.Theme.Theme, sourceLine{Text: scale, TextHeight: ui.TextHeight * .8})
+	if scaleWidth+lh < x1-x0 {
+		label("0", x0, axis, false)
+	}
+	label(scale, x1, axis, true)
+	stride := 1
+	for total/stride > (x1-x0)/max(1, lh) {
+		stride *= 2
+	}
+	for i := 0; i < total; i += stride {
+		fill(x(i), y(start), x(i)+1, y(end+1), colors.Divider)
+		if i > 0 && i%(2*stride) == 0 && x(i)+lh*2 < x1-scaleWidth {
+			label(strconv.Itoa(i), x(i), axis, false)
+		}
+	}
+	fill(x1, y(start), x1+1, y(end+1), colors.Divider)
+	for row := max(first, start); row < min(last, end+1); row++ {
+		t := path.Timeline[row-start]
+		top := y(row)
+		if row == hover.asmIndex || row == ui.SelectedAsm {
+			fill(left+1, top, right, top+lh, colors.Selection)
+		}
+		area := clip.Rect(image.Rect(left, top, right, top+lh)).Push(gtx.Ops)
+		semantic.DescriptionOp(ui.timingDescription(row - start)).Add(gtx.Ops)
+		area.Pop()
+		label(strconv.Itoa(row-start+1), x0-gap, top, true)
+		color := colors.Dependencies[1]
+		if t.Critical {
+			color = colors.Accent
+		}
+		a, b := x(t.Start), x(t.Ready)
+		step := max(1, gtx.Dp(2))
+		middle := top + lh/2
+		for j := x0; j < a; j += step * 3 {
+			fill(j, middle-step/2, min(j+step, a), middle-step/2+step, colors.MutedText)
+		}
+		// Zero latency and subpixel bars still need a visible tick.
+		if a == b {
+			a = min(a, x1-step)
+			b = a + step
+		}
+		fill(a, top+lh/4, b, top+lh-lh/4, color)
+	}
+}
+
+func (ui Style) timingDescription(i int) string {
+	name, span, needs := ui.timingLabels(i)
+	_, unit := timingScale(ui.stats.path)
+	text := name + "\n" + span + " " + unit
+	if ui.stats.path.Timeline[i].Critical {
+		text += " · Critical path"
+	}
+	if needs != "" {
+		text += "\n" + needs
+	}
+	return text
+}
+
+func (ui Style) layoutTimingTip(gtx layout.Context, c codeColumns, hover codeHover) {
+	first, _, _ := ui.stats.selection.Range()
+	i := hover.asmIndex - first
+	p := ui.stats.path
+	if ui.selecting || p == nil || i < 0 || i >= len(p.Timeline) || ui.timelineDrag.Dragging() {
+		return
+	}
+	text := ui.timingDescription(i)
+	content := gtx
+	content.Constraints = layout.Constraints{Max: image.Pt(min(gtx.Dp(360), gtx.Constraints.Max.X), gtx.Constraints.Max.Y)}
+	m := op.Record(gtx.Ops)
+	dims := layout.UniformInset(8).Layout(content, ui.Theme.Label(text, .93).Layout)
+	ui.drawTooltip(gtx, hover.position, c.timeline, dims, m.Stop())
 }

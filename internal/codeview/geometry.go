@@ -33,8 +33,9 @@ type codeColumns struct {
 	native bounds
 	// marks is the lane for the run time cost marks, right of the
 	// assembly. It has zero width when no marks are shown.
-	marks  bounds
-	gutter bounds
+	marks    bounds
+	timeline bounds
+	gutter   bounds
 	// sourceMarks is the marks lane at the right edge of the source
 	// column, zero width when no source line has a shown mark. The
 	// marks draw over the source text, which only lines with marks cut
@@ -88,7 +89,7 @@ type codeHover struct {
 func (ui Style) columns(gtx layout.Context) codeColumns {
 	// The layout has the following sections, hidden columns and their
 	// padding take no space:
-	// pad | Profile | pad/2 | Cost | pad/2 | Jump | pad/2 | Go asm | pad | Native asm | pad | Marks | pad | Gutter | pad | Profile | pad/2 | Source | pad
+	// pad | Profile | pad/2 | Cost | pad/2 | Jump | pad/2 | Go asm | pad | Native asm | pad | Marks | pad | Timeline | Gutter | pad | Profile | pad/2 | Source | pad
 	lineHeight := codeLineHeightPx(gtx, ui.TextHeight)
 	pad := lineHeight
 	jumpStep := lineHeight / 2
@@ -155,6 +156,16 @@ func (ui Style) columns(gtx layout.Context) codeColumns {
 		fixedWidth += profileWidth + pad/2
 	}
 	blocksWidth := max(0, gtx.Constraints.Max.X-fixedWidth)
+	// Keep the source edge fixed while the divider moves within the
+	// combined assembly and timeline area.
+	reserve := 0
+	if ui.TimelineWidth != nil && showAsm && ui.stats.multiple() && ui.stats.path != nil && len(ui.stats.path.Timeline) > 0 {
+		reserve = min(gtx.Dp(300), blocksWidth/3)
+		if reserve < gtx.Dp(112) {
+			reserve = 0
+		}
+		blocksWidth -= reserve
+	}
 	var widths [3]int
 	for i := range widths {
 		if total > 0 {
@@ -162,6 +173,14 @@ func (ui Style) columns(gtx layout.Context) codeColumns {
 		}
 	}
 	ui.fitColumns(gtx, &widths, shares, lineHeight/2)
+	timelineWidth := 0
+	if reserve > 0 {
+		asmWidth := widths[0] + widths[1]
+		timelineWidth = ui.resizeTimeline(gtx, reserve, asmWidth)
+		available := asmWidth + reserve - timelineWidth
+		widths[0] = widths[0] * available / max(1, asmWidth)
+		widths[1] = available - widths[0]
+	}
 	width := func(i int) int { return widths[i] }
 
 	x := pad
@@ -189,6 +208,7 @@ func (ui Style) columns(gtx layout.Context) codeColumns {
 	asm := next(width(0), ui.ShowGo, pad)
 	native := next(width(1), ui.ShowNative, pad)
 	marks := next(marksWidth, showMarks, pad)
+	timeline := next(timelineWidth, timelineWidth > 0, 0)
 	gutter := next(gutterWidth, ui.ShowSource, pad)
 	sourceProfile := next(0, false, 0)
 	if showProfile && ui.ShowSource {
@@ -209,6 +229,7 @@ func (ui Style) columns(gtx layout.Context) codeColumns {
 		asm:           asm,
 		native:        native,
 		marks:         marks,
+		timeline:      timeline,
 		gutter:        gutter,
 		source:        source,
 	}

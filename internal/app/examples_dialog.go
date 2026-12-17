@@ -213,8 +213,9 @@ func (s *exampleSheet) layoutCode(gtx layout.Context, ui *FileUI) layout.Dimensi
 	viewStyle := codeview.Style{
 		UI: &s.code, Theme: th, TextHeight: th.TextSize,
 		CPU: loops.CPU, LoopInfo: loops.Info, Cost: ui.Settings.Cost, ShowDependencies: ui.ShowDependencies,
-		Syntax: syntax.PaletteFor(ui.Settings.SyntaxStyle, codeview.SyntaxColors(th.Colors)),
-		ShowGo: !s.native.Value, ShowNative: s.native.Value, ShowSource: true, ShowHelp: true,
+		TimelineWidth: ui.timelineColumn(),
+		Syntax:        syntax.PaletteFor(ui.Settings.SyntaxStyle, codeview.SyntaxColors(th.Colors)),
+		ShowGo:        !s.native.Value, ShowNative: s.native.Value, ShowSource: true, ShowHelp: true,
 		Marks: disasm.AllMarks, SyncScroll: true,
 		CopyText: func(gtx layout.Context, text string) { ui.writeClipboardText(gtx, text, "Copied selection") },
 	}

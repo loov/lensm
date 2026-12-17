@@ -95,6 +95,7 @@ var commands = [...]command{
 	menuX86CPU:           {"x86 CPU", ""},
 	menuARM64CPU:         {"ARM64 CPU", ""},
 	menuDependencies:     {"Dependencies", ""},
+	menuTimeline:         {"Dependency Timeline", ""},
 	menuCopy:             {"Copy Selection", ""},
 	menuBack:             {"Back", "["},
 	menuForward:          {"Forward", "]"},
@@ -162,6 +163,7 @@ var menuBar = []nativeMenuDef{
 		{Label: commands[menuX86CPU].label, Submenu: func() []nativeMenuItem { return nativeCPUItems(menuCPUBase, cpuIDs()) }},
 		{Label: commands[menuARM64CPU].label, Submenu: func() []nativeMenuItem { return nativeCPUItems(menuARMCPUBase, armCPUIDs) }},
 		nativeCommand(menuDependencies),
+		nativeCommand(menuTimeline),
 		{},
 		nativeCommand(menuSyncScroll),
 		nativeCommand(menuProfileGraph),
@@ -244,6 +246,8 @@ func (ui *FileUI) runMenuItem(gtx layout.Context, item int) {
 		ui.toggleColumn(&ui.ShowSource)
 	case menuDiagnostics:
 		ui.applySetting(func(s *AppSettings) { s.HideDiagnostics = !s.HideDiagnostics })
+	case menuTimeline:
+		ui.saveSetting(func(s *AppSettings) { s.HideTimeline = !s.HideTimeline })
 	case menuDependencies:
 		ui.ShowDependencies = !ui.ShowDependencies
 	case menuSyncScroll:
@@ -324,6 +328,7 @@ func (ui *FileUI) commandStates() map[int]menuState {
 		menuDiagnostics:      {!ui.Settings.HideDiagnostics, true},
 		menuSyncScroll:       {ui.Settings.SyncScroll, true},
 		menuDependencies:     {ui.ShowDependencies, true},
+		menuTimeline:         {!ui.Settings.HideTimeline, true},
 	}
 }
 
@@ -383,6 +388,7 @@ const (
 	menuX86CPU
 	menuARM64CPU
 	menuDependencies
+	menuTimeline
 	sepFile
 	menuCopy
 	menuBack

@@ -135,6 +135,9 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 	viewHeight := gtx.Constraints.Max.Y
 	first := max(0, -int(ui.asm.Offset)/lineHeight)
 	last := min(len(ui.Code.Insts), first+viewHeight/lineHeight+2)
+	if c.timeline.Width() > 0 {
+		ui.layoutTimeline(gtx, c, hover, first, last)
+	}
 	trace := ui.dependencies(c, hover, first, last)
 	for i := first; i < last; i++ {
 		ix := ui.Code.Insts[i]
@@ -150,10 +153,10 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 				Max: image.Pt(int(native.Max), (i+1)*lineHeight+int(ui.asm.Offset)),
 			}.Op())
 		}
-		if ui.SelectedAsm == i {
+		if ui.SelectedAsm == i || c.timeline.Width() > 0 && highlightAsmIndex == i && ui.Selection.Contains(ui.Selection.View, i) {
 			paint.FillShape(gtx.Ops, ui.Theme.Colors.Selection, clip.Rect{
 				Min: image.Pt(int(asm.Min), i*lineHeight+int(ui.asm.Offset)),
-				Max: image.Pt(int(gutter.Min), (i+1)*lineHeight+int(ui.asm.Offset)),
+				Max: image.Pt(int(c.timeline.Min), (i+1)*lineHeight+int(ui.asm.Offset)),
 			}.Op())
 		}
 		if ui.ShowDependencies && ui.stats.path != nil {
@@ -162,7 +165,7 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 				paint.FillShape(gtx.Ops, ui.Theme.Colors.Accent, clip.Rect(image.Rect(x-gtx.Dp(4), top, x, top+lineHeight)).Op())
 				tint := ui.Theme.Colors.Accent
 				tint.A = 38
-				paint.FillShape(gtx.Ops, tint, clip.Rect(image.Rect(x, top, int(c.gutter.Min), top+lineHeight)).Op())
+				paint.FillShape(gtx.Ops, tint, clip.Rect(image.Rect(x, top, int(c.timeline.Min), top+lineHeight)).Op())
 			}
 		}
 		indent := ix.Indent * c.indentStep

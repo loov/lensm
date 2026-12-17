@@ -443,31 +443,87 @@ func TestPinnedARM64CPU(t *testing.T) {
 	}
 }
 
-func TestTimelineLayout(t *testing.T) {
-	base := material.NewTheme()
-	base.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
-	for _, dark := range []bool{false, true} {
-		th := gui.NewTheme(base, dark)
-		for _, size := range []unit.Sp{12, 28, 48} {
-			th.TextSize = size
-			gtx := layout.Context{Ops: new(op.Ops), Constraints: layout.Constraints{Max: image.Pt(188, 1000)}, Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}
-			d := timingPair(gtx, th.Label("0 · start", 0.79).Layout, th.Label("13 est. cycles", 0.79).Layout)
-			if d.Size.X != 188 || d.Size.Y <= 0 || d.Size.Y > int(5*size) {
-				t.Fatalf("size %v: %v", size, d.Size)
-			}
-		}
-	}
-}
-
-func TestHoverKeepsTimelinePosition(t *testing.T) {
+func TestHoverKeepsSummaryPosition(t *testing.T) {
 	code := &disasm.Code{Arch: "amd64", Insts: []disasm.Inst{{Text: "INCQ AX"}, {Text: "INCQ BX"}}}
 	ui := Style{UI: &UI{Code: code}, ShowGo: true}
 	var s Inspector
 	s.show(inspectedRow(ui, 0, ViewGoAsm), "")
-	s.timelineEnd = 12
-	s.list.Position = layout.Position{First: 8, Offset: 10}
+	s.selection = make([]detail, 3)
+	s.list.Position = layout.Position{First: 1, Offset: 10}
 	s.show(inspectedRow(ui, 1, ViewGoAsm), "")
-	if s.list.Position.First != 8 || s.list.Position.Offset != 10 {
+	if s.list.Position.First != 1 || s.list.Position.Offset != 10 {
 		t.Fatal(s.list.Position)
+	}
+}
+
+func TestTimelineColumn(t *testing.T) {
+	base := material.NewTheme()
+	base.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
+	add := disasm.Inst{Text: "ADDQ AX, BX", NativeText: "add %rax,%rbx", Mnemonic: "ADD", Size: 3, Effects: disasm.DecodeEffects("amd64", []byte{0x48, 0x01, 0xc3})}
+	code := &disasm.Code{Arch: "amd64", Insts: slices.Repeat([]disasm.Inst{add}, 48)}
+	var width unit.Dp
+	var inspector Inspector
+	ui := Style{UI: &UI{Code: code, SelectedAsm: -1}, ShowNative: true, ShowSource: true, CPU: "SKL", TextHeight: 12, Theme: gui.NewTheme(base, false), TimelineWidth: &width}
+	var router input.Router
+	gtx := layout.Context{Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Constraints: layout.Exact(image.Pt(1000, 360))}
+	draw := func(events ...pointer.Event) {
+		for _, e := range events {
+			router.Queue(e)
+		}
+		gtx.Ops, gtx.Source = new(op.Ops), router.Source()
+		ui.Layout(gtx)
+		router.Frame(gtx.Ops)
+	}
+	draw()
+	if ui.columns(gtx).timeline.Width() != 0 {
+		t.Fatal("empty selection took space")
+	}
+	ui.Selection.Begin(ViewNativeAsm, 20, false)
+	ui.Selection.Extend(ViewNativeAsm, 2)
+	draw()
+	draw()
+	c := ui.columns(gtx)
+	if c.timeline.Width() <= 0 || c.timeline.Min < c.native.Max || c.timeline.Max > c.source.Min {
+		t.Fatal("timeline outside assembly and source", c.timeline)
+	}
+	if total, unit := timingScale(ui.stats.path); total != 19 || unit != "est. cycles" {
+		t.Fatal(total, unit)
+	}
+	ui.Inspector = &inspector
+	pos := f32.Pt(c.timeline.Lerp(.5), float32(4*c.lineHeight+2))
+	draw(pointer.Event{Source: pointer.Mouse, Kind: pointer.Move, Position: pos})
+	if inspector.hoverRow != 4 || inspector.hoverView != ViewNativeAsm {
+		t.Fatal("timeline hover did not follow row", inspector.hoverRow)
+	}
+	draw(pointer.Event{Source: pointer.Mouse, Kind: pointer.Scroll, Position: pos, Scroll: f32.Pt(0, float32(c.lineHeight))})
+	if inspector.hoverRow != 5 || ui.asm.Offset != -float32(c.lineHeight) {
+		t.Fatalf("hover %d offset %v", inspector.hoverRow, ui.asm.Offset)
+	}
+	pos.X = c.timeline.Min
+	draw(pointer.Event{Source: pointer.Mouse, Kind: pointer.Press, Position: pos, Buttons: pointer.ButtonPrimary})
+	pos.X -= 40
+	draw(
+		pointer.Event{Source: pointer.Mouse, Kind: pointer.Move, Position: pos.Add(f32.Pt(20, 0)), Buttons: pointer.ButtonPrimary},
+		pointer.Event{Source: pointer.Mouse, Kind: pointer.Move, Position: pos, Buttons: pointer.ButtonPrimary},
+	)
+	draw(pointer.Event{Source: pointer.Mouse, Kind: pointer.Release, Position: pos})
+	after := ui.columns(gtx)
+	if after.timeline.Width() != c.timeline.Width()+40 || after.source != c.source || !ui.Selection.Active {
+		t.Fatalf("resize %v to %v, source %v to %v", c.timeline, after.timeline, c.source, after.source)
+	}
+	ui.TimelineWidth = nil
+	if ui.columns(gtx).timeline.Width() != 0 {
+		t.Fatal("disabled timeline took space")
+	}
+	ui.TimelineWidth = &width
+	ui.CPU = "unknown"
+	draw()
+	if total, unit := timingScale(ui.stats.path); total != 19 || unit != "steps" {
+		t.Fatal(total, unit)
+	}
+	gtx.Constraints = layout.Exact(image.Pt(240, 360))
+	draw()
+	if ui.columns(gtx).timeline.Width() != 0 {
+		t.Fatal("narrow window squeezed instructions")
 	}
 }

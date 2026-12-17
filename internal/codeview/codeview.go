@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"gioui.org/f32"
+	"gioui.org/gesture"
 	"gioui.org/io/pointer"
 	"gioui.org/layout"
 	"gioui.org/op"
@@ -34,7 +35,8 @@ type UI struct {
 
 	hl highlightCache
 
-	stats selectionStats
+	stats        selectionStats
+	timelineDrag gesture.Drag
 
 	mousePosition f32.Point
 	SelectedAsm   int
@@ -362,6 +364,8 @@ type Style struct {
 	ShowSource       bool
 	ShowHelp         bool
 	ShowDependencies bool
+	// TimelineWidth shares the preferred column width across tabs. Nil hides it.
+	TimelineWidth *unit.Dp
 	// SyncScroll scrolls the assembly and the source together.
 	SyncScroll bool
 	// Marks picks the run time cost marks to show next to the assembly.
@@ -434,8 +438,8 @@ func (ui Style) Layout(gtx layout.Context) layout.Dimensions {
 	}
 
 	hover := ui.resolveHover(gtx, c, mouseClicked)
-	if ui.updateSelectionStats() && ui.Inspector != nil {
-		// Inspect was drawn before the selection handled this frame's input.
+	if ui.updateSelectionStats() && (ui.Inspector != nil || ui.TimelineWidth != nil) {
+		// Both Inspect and the column widths use the previous selection.
 		gtx.Execute(op.InvalidateCmd{})
 	}
 	var highlightRanges []disasm.LineRange
@@ -454,7 +458,9 @@ func (ui Style) Layout(gtx layout.Context) layout.Dimensions {
 	if ui.Inspector == nil || !ui.stats.multiple() {
 		ui.layoutSelectionPerf(gtx, c)
 	}
-	if tip.text != "" {
+	if c.timeline.Contains(hover.position.X) && !ui.keyboardRow {
+		ui.layoutTimingTip(gtx, c, hover)
+	} else if tip.text != "" {
 		ui.layoutLoopTip(gtx, tip)
 	} else {
 		ui.layoutHelp(gtx, c, hover)

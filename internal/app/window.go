@@ -19,6 +19,7 @@ import (
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 	"gioui.org/text"
+	"gioui.org/unit"
 	"gioui.org/widget"
 	"gioui.org/widget/material"
 	"gioui.org/x/explorer"
@@ -98,6 +99,7 @@ type FileUI struct {
 	ShowSource       widget.Bool
 	ShowAsmHelp      widget.Bool
 	ShowDependencies bool
+	timelineWidth    unit.Dp
 	HoverLinksOnly   widget.Bool
 	SyncScroll       widget.Bool
 	// SettingsDialog is the state of the settings dialog.
@@ -500,6 +502,7 @@ func (ui *FileUI) layoutMain(gtx layout.Context, colors gui.UIColors) layout.Dim
 							ShowSource:       ui.ShowSource.Value,
 							ShowHelp:         ui.ShowAsmHelp.Value,
 							ShowDependencies: ui.ShowDependencies,
+							TimelineWidth:    ui.timelineColumn(),
 							HoverLinksOnly:   ui.HoverLinksOnly.Value,
 							SyncScroll:       ui.SyncScroll.Value,
 							Marks:            marks,
@@ -526,6 +529,13 @@ func (ui *FileUI) layoutMain(gtx layout.Context, colors gui.UIColors) layout.Dim
 		ui.saveSetting(func(s *AppSettings) { s.SidebarRatio = ui.split.Ratio })
 	}
 	return dims
+}
+
+func (ui *FileUI) timelineColumn() *unit.Dp {
+	if ui.Settings.HideTimeline {
+		return nil
+	}
+	return &ui.timelineWidth
 }
 
 // withGraph puts the profile graph, when shown, right of content.
