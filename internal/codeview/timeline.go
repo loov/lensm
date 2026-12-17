@@ -16,7 +16,7 @@ import (
 )
 
 // Number rows within the selection, including when it was dragged upwards.
-func (ui Style) timingLabels(i int) (string, string) {
+func (ui Style) timingLabels(i int) (string, string, string) {
 	first, _, _ := ui.stats.selection.Range()
 	native := ui.stats.selection.View == ViewNativeAsm
 	text := func(row int) string {
@@ -28,28 +28,48 @@ func (ui Style) timingLabels(i int) (string, string) {
 	}
 	t := ui.stats.path.Timeline[i]
 	span := fmt.Sprintf("%d–%d", t.Start, t.Ready)
+	var needs string
 	if t.From >= 0 {
 		input := "stack"
 		if t.Input != disasm.NoRegister {
 			input = WrittenRegister(ui.Arch, text(t.From), native, t.Input, t.Mask)
 		}
-		span += fmt.Sprintf("  %s ← %d", input, t.From-first+1)
+		needs = fmt.Sprintf("Needs %s from row %d", input, t.From-first+1)
 	}
-	return strconv.Itoa(i+1) + "  " + text(first+i), span
+	for _, in := range ui.Analysis().Dependencies()[first+i] {
+		if in.From < first || in.From == t.From && in.Register == t.Input {
+			continue
+		}
+		input := "stack"
+		if in.Register != disasm.NoRegister {
+			input = WrittenRegister(ui.Arch, text(in.From), native, in.Register, in.Mask)
+		}
+		if needs != "" {
+			needs += "\n"
+		}
+		needs += fmt.Sprintf("Uses %s from row %d", input, in.From-first+1)
+	}
+	return strconv.Itoa(i+1) + "  " + text(first+i), span, needs
 }
 
-func (ui Style) layoutTiming(gtx layout.Context, i int) layout.Dimensions {
+func (ui Style) layoutTiming(gtx layout.Context, i int, inspected *disasm.Inst) layout.Dimensions {
 	p := ui.stats.path
 	t := p.Timeline[i]
 	total := p.Cycles
+	unit := "est. cycles"
 	if p.Timed != p.Count {
 		total = len(p.Rows)
+		unit = "steps"
 	}
 	th := ui.Theme
-	name, span := ui.timingLabels(i)
+	name, span, needs := ui.timingLabels(i)
 	inst := th.Label(name, 0.87)
 	inst.Font.Typeface = gui.Monospace
-	inst.MaxLines = 1
+	inst.MaxLines = 2
+	first, _, _ := ui.stats.selection.Range()
+	if &ui.Insts[first+i] == inspected {
+		inst.Color = th.Colors.Accent
+	}
 	bar := th.Colors.Dependencies[1]
 	if t.Critical {
 		bar = th.Colors.Accent
@@ -60,10 +80,24 @@ func (ui Style) layoutTiming(gtx layout.Context, i int) layout.Dimensions {
 	return layout.Inset{Left: 16, Right: 12, Bottom: 9}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				if i != 0 {
+					return layout.Dimensions{}
+				}
+				return layout.Inset{Bottom: 6}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+					return layout.Flex{}.Layout(gtx, layout.Rigid(th.Muted("0 · selection start", 0.79).Layout), layout.Flexed(1, layout.Spacer{}.Layout), layout.Rigid(th.Muted(fmt.Sprintf("%d %s", total, unit), 0.79).Layout))
+				})
+			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
 					layout.Flexed(1, inst.Layout),
 					layout.Rigid(layout.Spacer{Width: 5}.Layout),
 					layout.Rigid(timing.Layout))
+			}),
+			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
+				if needs == "" {
+					return layout.Dimensions{}
+				}
+				return th.Label(needs, 0.82).Layout(gtx)
 			}),
 			layout.Rigid(layout.Spacer{Height: 3}.Layout),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {

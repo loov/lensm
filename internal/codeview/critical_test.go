@@ -20,11 +20,11 @@ func TestSelectionStats(t *testing.T) {
 	rows := ui.stats.rows
 	if len(rows) != 4 || rows[0].value != "2 instructions · 6 B · 2 uops (SKL)" ||
 		rows[1].label != "Critical path" || rows[1].value != "≈2 cycles · 2 instructions" ||
-		rows[3].label != "Execution timeline · estimated cycles" || rows[2].label != "Port demand" || !strings.Contains(rows[2].value, "0.50 cycles") {
+		rows[3].label != "Dependency timeline" || !strings.Contains(rows[3].value, "1 → 2") || rows[2].label != "Port demand" || !strings.Contains(rows[2].value, "0.50 cycles") {
 		t.Fatalf("selection in Inspect: %+v", rows)
 	}
-	if name, span := ui.timingLabels(1); name != "2  ADD %RAX,%RBX" || span != "1–2  RBX ← 1" {
-		t.Fatal(name, span)
+	if name, span, needs := ui.timingLabels(1); name != "2  ADD %RAX,%RBX" || span != "1–2" || needs != "Needs RBX from row 1" {
+		t.Fatal(name, span, needs)
 	}
 	ui.ShowDependencies = true
 	if ui.updateSelectionStats() || !slices.Equal(ui.stats.rows, rows) {
@@ -83,5 +83,17 @@ func TestImplicitMultiply(t *testing.T) {
 	}
 	if name := WrittenRegister("amd64", "INC %AH", true, disasm.RAX, 2); name != "AH" {
 		t.Fatal(name)
+	}
+}
+
+func TestTimelineShowsOtherInputs(t *testing.T) {
+	inc := disasm.Inst{Text: "INCQ AX", NativeText: "inc %rax", Mnemonic: "INC", Effects: disasm.DecodeEffects("amd64", []byte{0x48, 0xff, 0xc0})}
+	add := disasm.Inst{Text: "ADDQ (BX), AX", NativeText: "add (%rbx),%rax", Mnemonic: "ADD", Effects: disasm.DecodeEffects("amd64", []byte{0x48, 0x03, 0x03})}
+	ui := Style{UI: &UI{Code: &disasm.Code{Arch: "amd64", Insts: []disasm.Inst{inc, add}}}, CPU: "SKL"}
+	ui.Selection.Begin(ViewNativeAsm, 0, false)
+	ui.Selection.Extend(ViewNativeAsm, 1)
+	ui.updateSelectionStats()
+	if _, span, needs := ui.timingLabels(1); span != "0–6" || needs != "Uses RAX from row 1" {
+		t.Fatal(span, needs)
 	}
 }

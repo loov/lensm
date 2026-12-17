@@ -142,7 +142,7 @@ func (s *Inspector) Layout(gtx layout.Context, ui Style) layout.Dimensions {
 		offset := len(selection) + len(timeline)
 		return list.Layout(gtx, offset+len(s.rows), func(gtx layout.Context, i int) layout.Dimensions {
 			if i >= len(selection) && i < offset {
-				return ui.layoutTiming(gtx, i-len(selection))
+				return ui.layoutTiming(gtx, i-len(selection), s.shown.Inst)
 			}
 			var row detail
 			if i < len(selection) {
@@ -197,11 +197,20 @@ func (s selectionStats) details(function string) []detail {
 			rows = append(rows, detail{label: "Port demand", value: ports})
 		}
 		if len(s.path.Timeline) > 0 {
-			label := "Execution timeline · estimated cycles"
+			label := "Dependency timeline"
 			if s.path.Count != s.path.Timed {
 				label = "Dependency steps · untimed"
 			}
-			rows = append(rows, detail{label: label, value: "Blue marks a longest chain. Dots show waits. Arrows point to the input’s producer."})
+			first, _, _ := s.selection.Range()
+			var chain []string
+			for i, row := range s.path.Rows {
+				if i == 6 && len(s.path.Rows) > 7 {
+					chain = append(chain, "…", fmt.Sprint(s.path.Rows[len(s.path.Rows)-1]-first+1))
+					break
+				}
+				chain = append(chain, fmt.Sprint(row-first+1))
+			}
+			rows = append(rows, detail{label: label, value: "Longest chain (blue) · " + strings.Join(chain, " → ") + "\nGreen bars show other work. Bars can overlap. Dots lead up to a required input."})
 		}
 	}
 	return rows
