@@ -475,12 +475,14 @@ when an individual input lacks a measurement. Otherwise each
 instruction has equal weight and Lensm reports a length without cycles.
 
 In **Inspect**, the execution timeline lines up the selected rows on
-a shared scale. Blue bars trace one longest chain. Green bars show
-other work that can overlap it. Dots show time waiting for the input
-that determines when each result is ready. For example, `X0 ← 1`
-means row 1 supplies X0. A short tick marks zero latency. If timing is
-incomplete the whole chart uses dependency steps. The bars model data
-dependencies, so actual scheduling and resource contention can differ.
+a shared scale. Blue bars labeled **Chain** trace one longest chain.
+A `>` marks the inspected instruction. Green bars show other work
+that can overlap it. Dots show time waiting for an input. For example,
+`Needs X0 from row 1` means row 1 supplies X0 and determines when
+this bar starts. `Uses` lists other inputs from the selection.
+A short tick marks zero latency. If timing is incomplete the whole
+chart uses dependency steps. The bars model data dependencies, so
+actual scheduling and resource contention can differ.
 
 Try `make run/amd64` and select the three rows from
 MULSD through INCQ in `main.dot`. ADDSD needs the product in X0 while

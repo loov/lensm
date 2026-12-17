@@ -7,7 +7,9 @@ import (
 	"strconv"
 
 	"gioui.org/font"
+	"gioui.org/io/semantic"
 	"gioui.org/layout"
+	"gioui.org/op"
 	"gioui.org/op/clip"
 	"gioui.org/op/paint"
 
@@ -55,35 +57,39 @@ func (ui Style) layoutTiming(gtx layout.Context, i int, inspected *disasm.Inst) 
 	}
 	th := ui.Theme
 	name, span, needs := ui.timingLabels(i)
+	first, _, _ := ui.stats.selection.Range()
+	current := &ui.Insts[first+i] == inspected
+	if current {
+		name = "> " + name
+	} else {
+		name = "  " + name
+	}
 	inst := th.Label(name, 0.87)
 	inst.Font.Typeface = gui.Monospace
 	inst.MaxLines = 2
-	first, _, _ := ui.stats.selection.Range()
-	if &ui.Insts[first+i] == inspected {
-		inst.Color = th.Colors.Accent
-	}
 	bar := th.Colors.Dependencies[1]
 	if t.Critical {
 		bar = th.Colors.Accent
 		inst.Font.Weight = font.SemiBold
+		span = "Chain · " + span
 	}
 	timing := th.Label(span, 0.82)
-	timing.MaxLines = 1
+
 	return layout.Inset{Left: 16, Right: 12, Bottom: 9}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
+		if current {
+			semantic.DescriptionOp("Inspected instruction").Add(gtx.Ops)
+		}
 		return layout.Flex{Axis: layout.Vertical}.Layout(gtx,
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				if i != 0 {
 					return layout.Dimensions{}
 				}
 				return layout.Inset{Bottom: 6}.Layout(gtx, func(gtx layout.Context) layout.Dimensions {
-					return layout.Flex{}.Layout(gtx, layout.Rigid(th.Muted("0 · selection start", 0.79).Layout), layout.Flexed(1, layout.Spacer{}.Layout), layout.Rigid(th.Muted(fmt.Sprintf("%d %s", total, unit), 0.79).Layout))
+					return timingPair(gtx, th.Label("0 · start", 0.79).Layout, th.Label(fmt.Sprintf("%d %s", total, unit), 0.79).Layout)
 				})
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
-				return layout.Flex{Alignment: layout.Baseline}.Layout(gtx,
-					layout.Flexed(1, inst.Layout),
-					layout.Rigid(layout.Spacer{Width: 5}.Layout),
-					layout.Rigid(timing.Layout))
+				return timingPair(gtx, inst.Layout, timing.Layout)
 			}),
 			layout.Rigid(func(gtx layout.Context) layout.Dimensions {
 				if needs == "" {
@@ -115,4 +121,22 @@ func (ui Style) layoutTiming(gtx layout.Context, i int, inspected *disasm.Inst) 
 				return layout.Dimensions{Size: image.Pt(w, h)}
 			}))
 	})
+}
+
+// Give both labels the full width before deciding whether they fit side by side.
+// Reuse the shaped text when stacking the pair in a narrow inspector.
+func timingPair(gtx layout.Context, left, right layout.Widget) layout.Dimensions {
+	gtx.Constraints.Min = image.Point{}
+	a := left(gtx)
+	m := op.Record(gtx.Ops)
+	b := right(gtx)
+	call := m.Stop()
+	x := gtx.Constraints.Max.X - b.Size.X
+	y := 0
+	if a.Size.X+gtx.Dp(5) > x {
+		y = a.Size.Y
+	}
+	defer op.Offset(image.Pt(x, y)).Push(gtx.Ops).Pop()
+	call.Add(gtx.Ops)
+	return layout.Dimensions{Size: image.Pt(gtx.Constraints.Max.X, max(a.Size.Y, y+b.Size.Y))}
 }

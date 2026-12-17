@@ -19,12 +19,13 @@ import (
 
 // Inspector follows the pointer or keyboard, or holds a pinned instruction.
 type Inspector struct {
-	pin       widget.Bool
-	list      widget.List
-	shown     inspected
-	cpu       string
-	rows      []detail
-	selection []detail
+	pin         widget.Bool
+	list        widget.List
+	shown       inspected
+	cpu         string
+	rows        []detail
+	selection   []detail
+	timelineEnd int
 
 	// Keep the last instruction while the pointer crosses into the panel.
 	hoverCode *disasm.Code
@@ -98,9 +99,11 @@ func inspectedRow(ui Style, row int, view View) inspected {
 
 func (s *Inspector) show(item inspected, cpu string) {
 	if item != s.shown || s.cpu != cpu {
+		if s.shown.fn != item.fn || s.cpu != cpu || s.list.Position.First >= s.timelineEnd {
+			s.list.Position = layout.Position{}
+		}
 		s.shown, s.cpu = item, cpu
 		s.rows = item.details(cpu)
-		s.list.Position = layout.Position{}
 	}
 }
 
@@ -127,6 +130,7 @@ func (s *Inspector) Layout(gtx layout.Context, ui Style) layout.Dimensions {
 			timeline = ui.stats.path.Timeline
 		}
 	}
+	s.timelineEnd = len(selection) + len(timeline)
 	if !slices.Equal(s.selection, selection) {
 		s.selection = selection
 		s.list.Position = layout.Position{}
@@ -139,7 +143,7 @@ func (s *Inspector) Layout(gtx layout.Context, ui Style) layout.Dimensions {
 		list := material.List(th.Theme, &s.list)
 		th.StyleScrollbar(&list.ScrollbarStyle)
 		list.AnchorStrategy = material.Overlay
-		offset := len(selection) + len(timeline)
+		offset := s.timelineEnd
 		return list.Layout(gtx, offset+len(s.rows), func(gtx layout.Context, i int) layout.Dimensions {
 			if i >= len(selection) && i < offset {
 				return ui.layoutTiming(gtx, i-len(selection), s.shown.Inst)

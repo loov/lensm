@@ -441,3 +441,32 @@ func TestPinnedARM64CPU(t *testing.T) {
 		}
 	}
 }
+
+func TestTimelineLayout(t *testing.T) {
+	base := material.NewTheme()
+	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	for _, dark := range []bool{false, true} {
+		th := gui.NewTheme(base, dark)
+		for _, size := range []unit.Sp{12, 28, 48} {
+			th.TextSize = size
+			gtx := layout.Context{Ops: new(op.Ops), Constraints: layout.Constraints{Max: image.Pt(188, 1000)}, Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}
+			d := timingPair(gtx, th.Label("0 · start", 0.79).Layout, th.Label("13 est. cycles", 0.79).Layout)
+			if d.Size.X != 188 || d.Size.Y <= 0 || d.Size.Y > int(5*size) {
+				t.Fatalf("size %v: %v", size, d.Size)
+			}
+		}
+	}
+}
+
+func TestHoverKeepsTimelinePosition(t *testing.T) {
+	code := &disasm.Code{Arch: "amd64", Insts: []disasm.Inst{{Text: "INCQ AX"}, {Text: "INCQ BX"}}}
+	ui := Style{UI: &UI{Code: code}, ShowGo: true}
+	var s Inspector
+	s.show(inspectedRow(ui, 0, ViewGoAsm), "")
+	s.timelineEnd = 12
+	s.list.Position = layout.Position{First: 8, Offset: 10}
+	s.show(inspectedRow(ui, 1, ViewGoAsm), "")
+	if s.list.Position.First != 8 || s.list.Position.Offset != 10 {
+		t.Fatal(s.list.Position)
+	}
+}
