@@ -267,3 +267,49 @@ func TestLoadUnnamedLeafAndDefaultMetric(t *testing.T) {
 		t.Fatalf("explicit %s %+v", q.Type, q.Funcs)
 	}
 }
+
+func TestReturnAddressAtNextFunction(t *testing.T) {
+	f := &profile.Function{ID: 1, Name: "leaf"}
+	g := &profile.Function{ID: 2, Name: "caller"}
+	a := &profile.Location{ID: 1, Address: 16, Line: []profile.Line{{Function: f}}}
+	b := &profile.Location{ID: 2, Address: 32, Line: []profile.Line{{Function: g}}}
+	p := profile.Profile{
+		SampleType: []*profile.ValueType{{Type: "cpu", Unit: "nanoseconds"}},
+		Function:   []*profile.Function{f, g},
+		Location:   []*profile.Location{a, b},
+		Sample: []*profile.Sample{
+			{Location: []*profile.Location{a, b}, Value: []int64{100}},
+			{Location: []*profile.Location{b}, Value: []int64{1}},
+		},
+	}
+	path := t.TempDir() + "/pc.pprof"
+	file, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Write(file); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	lookup := Lookup{"leaf": {{16, 8}}, "pkg.caller": {{24, 8}}, "unrelated": {{32, 8}}}
+	at := func(pc uint64) string {
+		for name, r := range lookup {
+			if pc >= r[0].Addr && pc < r[0].Addr+r[0].Size {
+				return name
+			}
+		}
+		return ""
+	}
+	q, err := Load(path, "", lookup, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q.Flat[1].PC != 32 || q.Calls[0].PC != 31 {
+		t.Fatalf("flat %v, calls %v", q.Flat, q.Calls)
+	}
+	if q.Stacks[0].Funcs[1] != at(q.Calls[0].PC) {
+		t.Fatalf("caller=%s, recorded address in %s", q.Stacks[0].Funcs[1], at(q.Calls[0].PC))
+	}
+}
