@@ -23,7 +23,7 @@ import (
 // the settings to put back on Cancel.
 type settingsDialog struct {
 	open     bool
-	snapshot AppSettings
+	snapshot dialogSettings
 
 	CPU, ARM64CPU             gui.SelectList
 	Nav                       gui.NavList
@@ -50,7 +50,7 @@ func (ui *FileUI) openSettings() {
 		return
 	}
 	ui.SettingsDialog.open = true
-	ui.SettingsDialog.snapshot = ui.Settings
+	ui.SettingsDialog.snapshot = ui.Settings.dialogSettings
 	ui.SettingsDialog.CPU = gui.NewVerticalSelectList()
 	ui.SettingsDialog.CPU.Selected = -1
 	ui.SettingsDialog.ARM64CPU = gui.NewVerticalSelectList()
@@ -60,7 +60,9 @@ func (ui *FileUI) openSettings() {
 
 func (ui *FileUI) closeSettings(keep bool) {
 	if !keep {
-		ui.applySettings(ui.SettingsDialog.snapshot)
+		s := ui.Settings
+		s.dialogSettings = ui.SettingsDialog.snapshot
+		ui.applySettings(s)
 	}
 	ui.SettingsDialog.open = false
 }

@@ -17,21 +17,33 @@ import (
 	"loov.dev/lensm/internal/syntax"
 )
 
-type AppSettings struct {
-	Cost          string `json:"cost,omitempty"`
-	CPU           string `json:"cpu"`
-	ARM64CPU      string `json:"arm64_cpu"`
-	SyntaxStyle   string `json:"syntax_style"`
-	Dark          bool   `json:"dark,omitempty"`
-	ShowGoAsm     bool   `json:"show_go_asm"`
-	ShowNativeAsm bool   `json:"show_native_asm"`
-	ShowSource    bool   `json:"show_source"`
-	ShowAsmHelp   bool   `json:"show_asm_help"`
+// dialogSettings contains exactly the preferences that Cancel restores.
+type dialogSettings struct {
+	Cost        string `json:"cost,omitempty"`
+	CPU         string `json:"cpu"`
+	ARM64CPU    string `json:"arm64_cpu"`
+	SyntaxStyle string `json:"syntax_style"`
+	Dark        bool   `json:"dark,omitempty"`
+	ShowAsmHelp bool   `json:"show_asm_help"`
 	// HoverLinksOnly draws only the hovered line's source-to-assembly
 	// link instead of all of them.
 	HoverLinksOnly bool `json:"hover_links_only,omitempty"`
 	// SyncScroll scrolls the assembly and the source together.
 	SyncScroll bool `json:"sync_scroll,omitempty"`
+	TextSize   int  `json:"text_size,omitempty"`
+	// FlameRight puts the flame graph right of the code instead of
+	// below, and CallGraphBelow the call graph below instead of right.
+	FlameRight     bool `json:"flame_right,omitempty"`
+	CallGraphBelow bool `json:"call_graph_below,omitempty"`
+	// FlameUp draws the flame graph's root at the bottom.
+	FlameUp bool `json:"flame_up,omitempty"`
+}
+
+type AppSettings struct {
+	dialogSettings
+	ShowGoAsm     bool `json:"show_go_asm"`
+	ShowNativeAsm bool `json:"show_native_asm"`
+	ShowSource    bool `json:"show_source"`
 	// HiddenMarks are the run time cost marks turned off in the
 	// Diagnostics panel.
 	HiddenMarks disasm.Mark `json:"hidden_marks,omitempty"`
@@ -41,18 +53,11 @@ type AppSettings struct {
 	// HideDiagnostics turns off every mark and note at once, keeping
 	// the kinds chosen above for when they come back.
 	HideDiagnostics bool    `json:"hide_diagnostics,omitempty"`
-	TextSize        int     `json:"text_size,omitempty"`
 	SidebarRatio    float32 `json:"sidebar_ratio,omitempty"`
 	// HideSidebar collapses the panel left of the code to its icon strip.
 	HideSidebar bool `json:"hide_sidebar,omitempty"`
 	// GraphRatio is the code's share of the width beside the profile graph.
 	GraphRatio float32 `json:"graph_ratio,omitempty"`
-	// FlameRight puts the flame graph right of the code instead of
-	// below, and CallGraphBelow the call graph below instead of right.
-	FlameRight     bool `json:"flame_right,omitempty"`
-	CallGraphBelow bool `json:"call_graph_below,omitempty"`
-	// FlameUp draws the flame graph's root at the bottom.
-	FlameUp bool `json:"flame_up,omitempty"`
 	// BelowRatio is the share of the height above a graph below the code.
 	BelowRatio float32 `json:"below_ratio,omitempty"`
 	LastPath   string  `json:"last_path,omitempty"`
@@ -116,14 +121,16 @@ func (settings AppSettings) withSession(s Session) AppSettings {
 
 func DefaultAppSettings() AppSettings {
 	return AppSettings{
-		CPU:           asmref.DefaultCPU,
-		ARM64CPU:      cpucost.Firestorm,
-		SyntaxStyle:   syntax.StyleXcode,
+		dialogSettings: dialogSettings{
+			CPU:         asmref.DefaultCPU,
+			ARM64CPU:    cpucost.Firestorm,
+			SyntaxStyle: syntax.StyleXcode,
+			ShowAsmHelp: true,
+			TextSize:    12,
+		},
 		ShowGoAsm:     true,
 		ShowNativeAsm: true,
 		ShowSource:    true,
-		ShowAsmHelp:   true,
-		TextSize:      12,
 		SidebarRatio:  0.15,
 		GraphRatio:    0.55,
 		BelowRatio:    0.6,

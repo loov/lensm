@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"loov.dev/lensm/internal/disasm"
 )
 
 func TestSettingsKeepUnreadableConfig(t *testing.T) {
@@ -39,5 +41,24 @@ func TestSettingsKeepUnreadableConfig(t *testing.T) {
 	check(backup, "{")
 	if _, err := LoadAppSettings(path); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestCancelPreservesSession(t *testing.T) {
+	ui := NewPreview()
+	defer ui.Close()
+	dir := t.TempDir()
+	ui.Config.Path = filepath.Join(dir, "a")
+	file := navigationTestFile{[]disasm.Func{navigationTestFunc("f")}}
+	ui.SetFile(file)
+	ui.openSettings()
+	ui.applySetting(func(s *AppSettings) { s.Dark = true })
+	ui.Config.Path = filepath.Join(dir, "b")
+	ui.SetFile(file)
+	ui.openTab(file.funcs[0], false)
+	ui.closeSettings(false)
+	session, ok := ui.Settings.session(ui.loadedPath)
+	if ui.Settings.Dark || !ok || len(session.Tabs) != 1 || ui.Settings.LastPath != ui.loadedPath {
+		t.Errorf("Cancel restored unrelated state: %+v", ui.Settings)
 	}
 }
