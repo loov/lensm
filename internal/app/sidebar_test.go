@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"gioui.org/f32"
+	"gioui.org/font/gofont"
 	"gioui.org/io/input"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
@@ -237,7 +238,7 @@ func drawForClicks(size image.Point, w layout.Widget) func(f32.Point) {
 
 func TestCallsViews(t *testing.T) {
 	base := material.NewTheme()
-	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	base.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
 	ui := FileUI{Theme: gui.NewTheme(base, false), side: sidebarState{Panel: panelCalls}}
 	click := drawForClicks(image.Pt(240, 400), ui.layoutPanel)
 	for _, step := range []struct {

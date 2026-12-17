@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"gioui.org/font/gofont"
 	"gioui.org/io/input"
 	"gioui.org/io/key"
 	"gioui.org/layout"
@@ -22,7 +23,7 @@ import (
 
 func TestCommentShortcutsStayInEditor(t *testing.T) {
 	base := material.NewTheme()
-	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	base.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
 	base.TextSize = 12
 	var r input.Router
 	var ops op.Ops

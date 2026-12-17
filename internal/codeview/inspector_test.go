@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"gioui.org/f32"
+	"gioui.org/font/gofont"
 	"gioui.org/io/input"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
@@ -58,7 +59,7 @@ func TestInspectEffects(t *testing.T) {
 
 func TestInspectorFollowsKeyboard(t *testing.T) {
 	base := material.NewTheme()
-	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	base.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
 	th := gui.NewTheme(base, false)
 	view := Style{UI: &UI{Code: &disasm.Code{Arch: "amd64", Insts: []disasm.Inst{
 		{Text: "ADDQ AX, BX", NativeText: "add %rax,%rbx", Mnemonic: "ADD"}, {}, {Text: "RET", NativeText: "ret", Mnemonic: "RET"},
@@ -99,7 +100,7 @@ func TestInspectorFollowsKeyboard(t *testing.T) {
 
 func TestInspectorHoverAndDoubleClick(t *testing.T) {
 	base := material.NewTheme()
-	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	base.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
 	code := &disasm.Code{Arch: "amd64", Insts: []disasm.Inst{
 		{PC: 1, Text: "JMP 0x4", NativeText: "jmp 0x4", RefOffset: 2},
 		{},
@@ -202,7 +203,7 @@ func TestInspectorHoverAndDoubleClick(t *testing.T) {
 
 func TestInspectorIdioms(t *testing.T) {
 	base := material.NewTheme()
-	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	base.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
 	code := &disasm.Code{Arch: "amd64", Insts: []disasm.Inst{
 		{PC: 1, Text: "TESTQ AX, AX", Mnemonic: "TEST", Effects: disasm.DecodeEffects("amd64", []byte{0x48, 0x85, 0xc0})},
 		{PC: 4, Text: "JE 0x10", Mnemonic: "JE", TargetPC: 16, Effects: disasm.DecodeEffects("amd64", []byte{0x74, 0x0a})},
@@ -288,7 +289,7 @@ func TestRegisterDiagram(t *testing.T) {
 		t.Fatal(got)
 	}
 	base := material.NewTheme()
-	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	base.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
 	ui := Style{Theme: gui.NewTheme(base, false), ShowGo: true, UI: &UI{Code: &disasm.Code{Arch: "amd64", Insts: []disasm.Inst{
 		{Text: "ADDQ AX, BX", Mnemonic: "ADD", Effects: disasm.DecodeEffects("amd64", []byte{0x48, 1, 0xc3})},
 		{Text: "MOVB $1, AH", Mnemonic: "MOV", Effects: disasm.DecodeEffects("amd64", []byte{0xb4, 1})},
@@ -359,7 +360,7 @@ func TestInspectLaneFlow(t *testing.T) {
 		t.Fatalf("flow %+v, registers %v", flow, regs)
 	}
 	base := material.NewTheme()
-	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	base.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
 	for _, dark := range []bool{false, true} {
 		th := gui.NewTheme(base, dark)
 		gtx := layout.Context{Ops: new(op.Ops), Constraints: layout.Exact(image.Pt(185, 800)), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}
@@ -372,7 +373,7 @@ func TestInspectLaneFlow(t *testing.T) {
 
 func TestLaneAddressWraps(t *testing.T) {
 	base := material.NewTheme()
-	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	base.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
 	th := gui.NewTheme(base, false)
 	height := func(addr string) int {
 		gtx := layout.Context{Ops: new(op.Ops), Constraints: layout.Constraints{Max: image.Pt(185, 800)}, Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}}
@@ -416,7 +417,7 @@ func TestArm64LaneLabelsFollowView(t *testing.T) {
 func TestPinnedARM64CPU(t *testing.T) {
 	ix := disasm.Inst{Text: "MUL R2, R1, R0", NativeText: "mul x0, x1, x2", Mnemonic: "MUL", Size: 4, Effects: disasm.DecodeEffects("arm64", []byte{0x20, 0x7c, 2, 0x9b})}
 	base := material.NewTheme()
-	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	base.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
 	ui := Style{UI: &UI{Code: &disasm.Code{Arch: "arm64", Insts: []disasm.Inst{ix}}}, Theme: gui.NewTheme(base, false), ShowNative: true, TextHeight: 12, CPU: cpucost.Firestorm}
 	var s Inspector
 	s.Pin(ui, 0, ViewNativeAsm)
@@ -444,7 +445,7 @@ func TestPinnedARM64CPU(t *testing.T) {
 
 func TestTimelineLayout(t *testing.T) {
 	base := material.NewTheme()
-	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	base.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
 	for _, dark := range []bool{false, true} {
 		th := gui.NewTheme(base, dark)
 		for _, size := range []unit.Sp{12, 28, 48} {

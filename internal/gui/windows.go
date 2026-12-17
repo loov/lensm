@@ -39,20 +39,20 @@ func (windows *Windows) Wait() {
 // LoadFonts when given, then Go Mono, then whatever the system has.
 const Monospace font.Typeface = "override-monospace,Go,monospace"
 
-func LoadFonts(userfont string) []font.FontFace {
+func LoadFonts(userfont string) ([]font.FontFace, error) {
 	collection := gofont.Collection()
 	if userfont == "" {
-		return collection
+		return collection, nil
 	}
 	b, err := os.ReadFile(userfont)
 	if err != nil {
-		panic(fmt.Errorf("failed to parse font: %v", err))
+		return nil, fmt.Errorf("read font: %w", err)
 	}
 	face, err := opentype.Parse(b)
 	if err != nil {
-		panic(fmt.Errorf("failed to parse font: %v", err))
+		return nil, fmt.Errorf("parse font %q: %w", userfont, err)
 	}
 	fnt := font.Font{Typeface: "override-monospace,monospace", Weight: font.Normal}
 	fface := font.FontFace{Font: fnt, Face: face}
-	return append(collection, fface)
+	return append(collection, fface), nil
 }

@@ -13,11 +13,15 @@ import (
 	"loov.dev/lensm/internal/gui"
 )
 
-func Open(config FileUIConfig, font, filter string, textSize int, explicitTextSize bool) *gui.Windows {
+func Open(config FileUIConfig, font, filter string, textSize int, explicitTextSize bool) (*gui.Windows, error) {
+	fonts, err := gui.LoadFonts(font)
+	if err != nil {
+		return nil, err
+	}
 	windows := &gui.Windows{}
 
 	theme := material.NewTheme()
-	theme.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts(font)))
+	theme.Shaper = text.NewShaper(text.WithCollection(fonts))
 	theme.TextSize = unit.Sp(textSize)
 
 	ui := NewFileUI(windows, theme)
@@ -36,5 +40,5 @@ func Open(config FileUIConfig, font, filter string, textSize int, explicitTextSi
 	// macOS puts the content under a transparent title bar.
 	windows.Open("lensm", image.Pt(1400, 900), ui.Run, app.Decorated(!customTitleBar))
 
-	return windows
+	return windows, nil
 }

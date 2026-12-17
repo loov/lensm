@@ -4,6 +4,7 @@ import (
 	"image"
 	"testing"
 
+	"gioui.org/font/gofont"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/text"
@@ -22,7 +23,7 @@ func TestRevealOutsideContext(t *testing.T) {
 	ui := &UI{Code: code}
 	ui.Reveal(comments.Coord{View: comments.ViewSource, File: "./main.go", Line: 1})
 	base := material.NewTheme()
-	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	base.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
 	style := Style{UI: ui, Theme: gui.NewTheme(base, false), ShowSource: true, TextHeight: 12}
 	style.Layout(layout.Context{Ops: new(op.Ops), Constraints: layout.Exact(image.Pt(800, 200))})
 	if ui.SelectedFile != "main.go" || ui.SelectedLine != 1 || ui.Source[0].Blocks[0].Lines[0] != "// note" {
@@ -79,7 +80,7 @@ func TestReveal(t *testing.T) {
 
 func TestClippedCallTargets(t *testing.T) {
 	theme := material.NewTheme()
-	theme.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	theme.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
 	ix := disasm.Inst{Text: "JMP cmpbody(SB)", NativeText: "jmp 0x401000 <cmpbody>", Call: "internal/bytealg.cmpbody", PC: 16}
 	ui := Style{UI: &UI{Code: &disasm.Code{Name: "compare", Arch: "amd64", Insts: []disasm.Inst{ix}}}, Theme: gui.NewTheme(theme, false), ShowGo: true, ShowNative: true, TextHeight: 12, Comments: comments.NewMemory("")}
 	ui.hl.update(ui.Code, ui.Syntax)

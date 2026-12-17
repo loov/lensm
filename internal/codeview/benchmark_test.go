@@ -5,6 +5,7 @@ import (
 	"os"
 	"testing"
 
+	"gioui.org/font/gofont"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/text"
@@ -90,7 +91,7 @@ func BenchmarkListing(b *testing.B) {
 	})
 	b.Run("Scroll", func(b *testing.B) {
 		base := material.NewTheme()
-		base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+		base.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
 		view := Style{UI: &UI{Code: code}, ShowGo: true, ShowNative: true, TextHeight: 12, Theme: gui.NewTheme(base, false)}
 		gtx := layout.Context{Ops: new(op.Ops), Metric: unit.Metric{PxPerSp: 1, PxPerDp: 1}, Constraints: layout.Exact(image.Pt(1200, 720))}
 		view.Layout(gtx)
@@ -107,7 +108,7 @@ func BenchmarkListing(b *testing.B) {
 	for _, action := range []string{"ScrollAnalysis", "Hover", "Switch"} {
 		b.Run(action, func(b *testing.B) {
 			base := material.NewTheme()
-			base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+			base.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
 			view := Style{
 				UI: &UI{Code: code}, Inspector: new(Inspector), Theme: gui.NewTheme(base, false), TextHeight: 12,
 				ShowGo: true, ShowNative: true, ShowSource: true, ShowHelp: true, ShowDependencies: true,

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"gioui.org/f32"
+	"gioui.org/font/gofont"
 	"gioui.org/io/input"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
@@ -27,7 +28,7 @@ import (
 
 func TestCodeUIStyleLayoutWithHelpAndSelection(t *testing.T) {
 	base := material.NewTheme()
-	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	base.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
 	base.TextSize = unit.Sp(12)
 	theme := gui.NewTheme(base, false)
 	state := &UI{Code: &disasm.Code{
@@ -168,7 +169,7 @@ func TestAlignCounterpart(t *testing.T) {
 
 func TestSelectingCommentDoesNotEdit(t *testing.T) {
 	base := material.NewTheme()
-	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	base.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
 	store := comments.NewMemory("bin")
 	c := comments.Coord{Function: "f", View: ViewGoAsm, PC: 1}
 	if err := store.Set(c, "one\ntwo"); err != nil {
@@ -206,7 +207,7 @@ func TestSelectingCommentDoesNotEdit(t *testing.T) {
 
 func newCommentTest(t *testing.T) (Style, comments.Coord, *input.Router, func()) {
 	base := material.NewTheme()
-	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	base.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
 	store := comments.NewMemory("bin")
 	c := comments.Coord{Function: "f", View: ViewGoAsm, PC: 1}
 	if err := store.Set(c, "saved"); err != nil {
@@ -431,7 +432,7 @@ func TestChangeCPUInOpenTab(t *testing.T) {
 
 func TestLongInstructionUsesEmptyCommentSpace(t *testing.T) {
 	base := material.NewTheme()
-	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	base.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
 	inst := disasm.Inst{Text: "CALL internal/chacha8rand.block", Call: "internal/chacha8rand.block", PC: 1}
 	ui := Style{UI: &UI{Code: &disasm.Code{Name: "main.f", Insts: []disasm.Inst{inst}}, SelectedAsm: -1},
 		Theme: gui.NewTheme(base, false), Comments: comments.NewMemory("bin"), CommentEditor: new(CommentEditor),
@@ -508,7 +509,7 @@ func TestScrollbarRedraw(t *testing.T) {
 func TestLinkedJumpScroll(t *testing.T) {
 	gtx := layout.Context{Ops: new(op.Ops), Now: time.Now(), Metric: unit.Metric{PxPerDp: 1, PxPerSp: 1}, Constraints: layout.Exact(image.Pt(1000, 200))}
 	base := material.NewTheme()
-	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	base.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
 	code := &disasm.Code{
 		Insts:  make([]disasm.Inst, 100),
 		Source: []disasm.Source{{File: "a.go", Blocks: []disasm.SourceBlock{{From: 1, To: 100, Lines: make([]string, 100)}}}},

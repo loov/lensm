@@ -44,9 +44,13 @@ func main() {
 		os.Exit(2)
 	}
 
-	windows := lensm.Open(lensm.FileUIConfig{
+	windows, err := lensm.Open(lensm.FileUIConfig{
 		Path: exePath, Watch: *watch, Context: *context, CommentsPath: *comments, ProfilePath: *profilePath,
 	}, *font, *filter, *textSize, explicitTextSize)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 
 	go func() {
 		profile(*cpuprofile, windows.Wait)

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"gioui.org/font/gofont"
 	"gioui.org/layout"
 	"gioui.org/text"
 	"gioui.org/unit"
@@ -30,7 +31,7 @@ type Preview struct {
 
 func NewPreview() *FileUI {
 	theme := material.NewTheme()
-	theme.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	theme.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
 	theme.TextSize = unit.Sp(12)
 	return newFileUI(&gui.Windows{}, theme, DefaultAppSettings())
 }

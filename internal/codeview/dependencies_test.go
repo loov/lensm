@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"gioui.org/f32"
+	"gioui.org/font/gofont"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/text"
@@ -16,7 +17,7 @@ import (
 
 	"loov.dev/lensm/internal/analysis"
 	"loov.dev/lensm/internal/disasm"
-	"loov.dev/lensm/internal/gui"
+
 	"loov.dev/lensm/internal/syntax"
 )
 
@@ -100,7 +101,7 @@ func TestDependencyAnchors(t *testing.T) {
 
 func TestDecodedDependencyAnchors(t *testing.T) {
 	th := material.NewTheme()
-	th.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	th.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
 	for _, seq := range [][2]string{{"4889d8", "0fb6c8"}, {"0f1000", "0f57c1"}, {"c5fc1000", "c5fc58c1"}, {"62f1fe486f00", "62f17c4858c1"}} {
 		code := &disasm.Code{Arch: "amd64"}
 		for _, inst := range seq {

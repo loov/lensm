@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"gioui.org/f32"
+	"gioui.org/font/gofont"
 	"gioui.org/io/input"
 	"gioui.org/io/key"
 	"gioui.org/io/pointer"
@@ -131,7 +132,7 @@ func TestInstructionCostMenu(t *testing.T) {
 // Exercise the in-window menu even on systems that use a native menu.
 func TestWindowSubmenus(t *testing.T) {
 	base := material.NewTheme()
-	base.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	base.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
 	ui := FileUI{Settings: DefaultAppSettings(), Theme: gui.NewTheme(base, false)}
 	ui.AppMenu.Open = true
 	ui.AppMenu.MaxHeight = 600

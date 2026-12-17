@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"gioui.org/font/gofont"
 	"gioui.org/layout"
 	"gioui.org/op"
 	"gioui.org/text"
@@ -97,7 +98,7 @@ func TestPerformanceFilters(t *testing.T) {
 
 func TestInspectObservation(t *testing.T) {
 	th := material.NewTheme()
-	th.Shaper = text.NewShaper(text.WithCollection(gui.LoadFonts("")))
+	th.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
 	code := &codeview.UI{SelectedAsm: 2, Code: &disasm.Code{Arch: "arm64", Insts: []disasm.Inst{
 		{Text: "NOP"}, {}, {Text: "BL", PC: 8, Marks: disasm.MarkAlloc},
 	}}}
