@@ -117,7 +117,8 @@ func TestLoaderWatchPackage(t *testing.T) {
 	pkg := filepath.Join(root, "cmd", "app")
 	for path, data := range map[string]string{
 		"go.mod":            "module example.com/app\n",
-		"cmd/app/main.go":   "package main\n",
+		"cmd/app/main.go":   "package main\nimport _ \"embed\"\n//go:embed data.gz\nvar data []byte\n",
+		"cmd/app/data.gz":   "v1",
 		"lib/lib.go":        "package lib\n",
 		"lib/old.go":        "package lib\n",
 		".hidden/hidden.go": "package hidden\n",
@@ -149,6 +150,16 @@ func TestLoaderWatchPackage(t *testing.T) {
 	case <-l.Results():
 		t.Fatal("reloaded for a file in an ignored directory")
 	case <-time.After(600 * time.Millisecond):
+	}
+
+	touch("cmd/app/data.gz", time.Now().Add(time.Second))
+	select {
+	case r := <-l.Results():
+		if r.err != nil {
+			t.Fatal(r.err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no reload after an embedded asset changed")
 	}
 
 	touch("lib/lib.go", time.Now().Add(2*time.Second))
@@ -327,11 +338,11 @@ func TestWatchInputs(t *testing.T) {
 	if err := os.WriteFile(path, []byte("v1"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	before, err := watchInputs("bin")
+	before, err := watchInputs(t.Context(), "bin", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	after, err := watchInputs(path)
+	after, err := watchInputs(t.Context(), path, nil)
 	if err != nil || !maps.EqualFunc(before, after, fileinfo.Same) {
 		t.Fatal("different keys when resuming watch", err)
 	}
@@ -345,7 +356,7 @@ func TestWatchInputs(t *testing.T) {
 	if err := os.Rename("next", path); err != nil {
 		t.Fatal(err)
 	}
-	after, err = watchInputs(path)
+	after, err = watchInputs(t.Context(), path, nil)
 	if err != nil || maps.EqualFunc(before, after, fileinfo.Same) {
 		t.Fatal("missed replacement", err)
 	}

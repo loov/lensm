@@ -50,7 +50,8 @@ func TestInputsAssembly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := Inputs(dir)
+	var watch Watch
+	files, err := watch.Inputs(t.Context(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,8 +78,53 @@ func TestPackagePath(t *testing.T) {
 	if err := os.Symlink(path, link); err != nil {
 		t.Skip(err)
 	}
-	files, err := Inputs(link)
+	var watch Watch
+	files, err := watch.Inputs(t.Context(), link)
 	if err != nil || len(files) != 2 {
 		t.Fatal(files, err)
+	}
+}
+
+func TestWorkspaceInputs(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, text string) {
+		path := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(text), 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("go.work", "go 1.24\nuse (\n ./cmd\n ./lib\n)\n")
+	t.Setenv("GOWORK", filepath.Join(root, "go.work"))
+	write("cmd/go.mod", "module example.com/cmd\ngo 1.24\n")
+	write("cmd/main.go", "package main\nimport _ \"example.com/lib\"\nfunc main(){}\n")
+	write("lib/go.mod", "module example.com/lib\ngo 1.24\n")
+	write("lib/lib.go", `package lib
+import "embed"
+//go:embed data/*.gz
+var data embed.FS
+`)
+	write("lib/data/table.json.gz", "first")
+	dir := filepath.Join(root, "cmd")
+	var watch Watch
+	files, err := watch.Inputs(t.Context(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"go.work", "lib/go.mod", "lib/lib.go", "lib/data/table.json.gz"} {
+		if files[filepath.Join(root, name)] == nil {
+			t.Errorf("missing %s", name)
+		}
+	}
+	t.Setenv("PATH", "") // A poll must not need the go command.
+	write("lib/data/added.gz", "second")
+	files, err = watch.Inputs(t.Context(), dir)
+	if err != nil || files[filepath.Join(root, "lib/data/added.gz")] == nil {
+		t.Fatalf("missed new embed match: %v", err)
 	}
 }

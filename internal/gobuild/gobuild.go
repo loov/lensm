@@ -196,39 +196,135 @@ func uriPath(uri string) string {
 	return filepath.FromSlash(path)
 }
 
-// Inputs lists the watched files of the module containing dir.
-// Include the paths so renaming or deleting an older file also rebuilds.
-// Other workspace modules are not watched.
-func Inputs(dir string) (map[string]os.FileInfo, error) {
-	dir, err := filepath.EvalSymlinks(dir)
-	if err != nil {
-		return nil, err
+// Watch caches local dependencies and embed patterns for one build.
+// Inputs expands the patterns on each poll so new matches count too.
+type Watch struct {
+	roots map[string]bool
+	embed map[string][]string
+	work  string
+}
+
+func (w *Watch) discover(ctx context.Context, dir string) error {
+	w.roots = make(map[string]bool)
+	w.embed = make(map[string][]string)
+	work, err := goCommand(ctx, dir, "env", "GOWORK")
+	if err == nil && strings.TrimSpace(work) != "off" {
+		w.work = strings.TrimSpace(work)
 	}
-	dir, err = filepath.Abs(dir)
-	if err != nil {
-		return nil, err
+	out, err := goCommand(ctx, dir, "list", "-deps", "-e", "-json=Dir,Module,EmbedPatterns", ".")
+	// A broken go.mod must stay watched. The build reports the error.
+	if err != nil && ctx.Err() != nil {
+		return ctx.Err()
 	}
-	root := moduleRoot(dir)
+	dec := json.NewDecoder(strings.NewReader(out))
+	for dec.More() {
+		var pkg struct {
+			Dir           string
+			EmbedPatterns []string
+			Module        *struct {
+				Dir     string
+				Main    bool
+				Replace *struct{ Version string }
+			}
+		}
+		if err := dec.Decode(&pkg); err != nil {
+			return err
+		}
+		m := pkg.Module
+		if m == nil || m.Dir == "" || !m.Main && (m.Replace == nil || m.Replace.Version != "") {
+			continue
+		}
+		w.roots[m.Dir] = true
+		if pkg.Dir != "" && len(pkg.EmbedPatterns) > 0 {
+			w.embed[pkg.Dir] = pkg.EmbedPatterns
+		}
+	}
+	if len(w.roots) == 0 {
+		dir, err := filepath.EvalSymlinks(dir)
+		if err != nil {
+			return err
+		}
+		dir, err = filepath.Abs(dir)
+		if err != nil {
+			return err
+		}
+		w.roots[moduleRoot(dir)] = true
+	}
+	return nil
+}
+
+func (w *Watch) Inputs(ctx context.Context, dir string) (map[string]os.FileInfo, error) {
+	if w.roots == nil {
+		if err := w.discover(ctx, dir); err != nil {
+			return nil, err
+		}
+	}
 	files := make(map[string]os.FileInfo)
-	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	if w.work != "" {
+		for _, path := range []string{w.work, w.work + ".sum"} {
+			if info, err := os.Stat(path); err == nil {
+				files[path] = info
+			} else if !os.IsNotExist(err) {
+				return nil, err
+			}
+		}
+	}
+	for root := range w.roots {
+		root, err := filepath.EvalSymlinks(root)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if err := collectInputs(files, root, false, false); err != nil {
+			return nil, err
+		}
+	}
+	for dir, patterns := range w.embed {
+		for _, pattern := range patterns {
+			pattern, all := strings.CutPrefix(pattern, "all:")
+			matches, err := fs.Glob(os.DirFS(dir), pattern)
+			if err != nil {
+				return nil, err
+			}
+			for _, name := range matches {
+				if err := collectInputs(files, filepath.Join(dir, name), true, all); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+	return files, nil
+}
+
+func collectInputs(files map[string]os.FileInfo, root string, embed, all bool) error {
+	return filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		name := d.Name()
-		if d.IsDir() {
-			// The go command ignores these directories too.
-			if path != root && (strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_")) {
+		if embed && d.IsDir() && (name == ".git" || name == ".hg" || name == ".svn" || name == ".bzr") {
+			return filepath.SkipDir
+		}
+		if path != root && !all && (strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_")) {
+			if d.IsDir() {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		switch filepath.Ext(name) {
-		case ".go", ".s", ".S", ".sx", ".syso",
-			".c", ".cc", ".cpp", ".cxx", ".C", ".m", ".h", ".hh", ".hpp", ".hxx",
-			".f", ".F", ".for", ".f90", ".swig", ".swigcxx":
-		default:
-			if name != "go.mod" && name != "go.sum" {
-				return nil
+		if d.IsDir() {
+			return nil
+		}
+		if !embed {
+			switch filepath.Ext(name) {
+			case ".go", ".s", ".S", ".sx", ".syso",
+				".c", ".cc", ".cpp", ".cxx", ".C", ".m", ".h", ".hh", ".hpp", ".hxx",
+				".f", ".F", ".for", ".f90", ".swig", ".swigcxx":
+			default:
+				if name != "go.mod" && name != "go.sum" {
+					return nil
+				}
 			}
 		}
 		info, err := d.Info()
@@ -238,7 +334,6 @@ func Inputs(dir string) (map[string]os.FileInfo, error) {
 		files[path] = info
 		return nil
 	})
-	return files, err
 }
 
 func moduleRoot(dir string) string {

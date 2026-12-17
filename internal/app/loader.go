@@ -96,6 +96,7 @@ func (l *loader) run(ctx context.Context) {
 	var path string
 	var generation uint64
 	var lastError string
+	var watch gobuild.Watch
 	tick := time.NewTicker(150 * time.Millisecond)
 	defer tick.Stop()
 
@@ -104,7 +105,12 @@ func (l *loader) run(ctx context.Context) {
 			return
 		}
 
-		inputs, err := watchInputs(path)
+		// A source or module edit can change the dependency graph.
+		settled := pending != nil && now.Sub(pendingSince) >= 300*time.Millisecond
+		if settled {
+			watch = gobuild.Watch{}
+		}
+		inputs, err := watchInputs(ctx, path, &watch)
 		if err != nil {
 			// Renaming the original file back preserves its timestamp.
 			last, pending = nil, nil
@@ -125,7 +131,7 @@ func (l *loader) run(ctx context.Context) {
 				pendingSince = now
 				return
 			}
-			if now.Sub(pendingSince) < 300*time.Millisecond {
+			if !settled {
 				return
 			}
 		}
@@ -141,6 +147,7 @@ func (l *loader) run(ctx context.Context) {
 		case req := <-l.requests:
 			lastError = ""
 			path = req.path
+			watch = gobuild.Watch{}
 			generation = req.generation
 			last, pending = req.resume, nil
 			if last == nil {
@@ -157,13 +164,13 @@ func (l *loader) run(ctx context.Context) {
 }
 
 // watchInputs tracks the binary or the files of a package's module.
-func watchInputs(path string) (map[string]os.FileInfo, error) {
+func watchInputs(ctx context.Context, path string, watch *gobuild.Watch) (map[string]os.FileInfo, error) {
 	stat, err := os.Stat(path)
 	if err != nil {
 		return nil, err
 	}
 	if stat.IsDir() && gobuild.IsPackage(path) {
-		return gobuild.Inputs(path)
+		return watch.Inputs(ctx, path)
 	}
 	// The same binary can be resumed under its absolute path.
 	return map[string]os.FileInfo{"": stat}, nil
