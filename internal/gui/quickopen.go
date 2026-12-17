@@ -147,6 +147,7 @@ func (q *QuickOpen[T]) search() {
 		}
 	}
 	slices.SortStableFunc(matches, func(a, b match) int { return b.score - a.score })
+	clear(q.Results)
 	q.Results = q.Results[:0]
 	if q.Lookup != nil {
 		if item, ok := q.Lookup(q.pattern); ok {

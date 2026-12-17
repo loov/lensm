@@ -72,3 +72,13 @@ func TestInvalidFilterDropsPreviousFile(t *testing.T) {
 		t.Fatalf("corrected filter returned %q", list.Filtered)
 	}
 }
+
+func TestQuickOpenReleasesRemovedItems(t *testing.T) {
+	var q QuickOpen[named]
+	q.SetItems([]named{"one", "two"})
+	old := q.Results
+	q.SetItems([]named{"three"})
+	if old[1] != "" {
+		t.Fatalf("retained %q", old[1])
+	}
+}
