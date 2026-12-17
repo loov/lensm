@@ -60,23 +60,28 @@ func newCodeTab(fn disasm.Func, preview bool) *CodeTab {
 
 // loadTabCode starts disassembly without disturbing a restored view.
 func (ui *FileUI) loadTabCode(tab *CodeTab) {
-	fn := tab.Func
-	opts := ui.loadOptions()
-	if ui.codeResults == nil || ui.File == nil {
-		code, err := fn.Load(opts)
-		ui.setTabCode(codeResult{tab, fn, code, err})
+	tab.loading = true
+	if ui.loadingCode {
 		return
 	}
-	tab.loading = true
-	// Hold the file open: a reload may close it while this runs.
-	file := ui.File.Acquire()
-	results, exited := ui.codeResults, ui.exited
-	ui.workers.Go(func() {
-		defer file.Close()
+	ui.loadingCode = true
+	fn, opts := tab.Func, ui.loadOptions()
+	ui.runDocumentTask(func() func() {
 		code, err := fn.Load(opts)
-		select {
-		case results <- codeResult{tab, fn, code, err}:
-		case <-exited:
+		return func() {
+			ui.loadingCode = false
+			ui.setTabCode(codeResult{tab, fn, code, err})
+			// The live tabs are the queue. Replaced previews disappear from it.
+			if active := ui.activeTab(); active != nil && active.loading {
+				ui.loadTabCode(active)
+				return
+			}
+			for _, next := range ui.CodeTabs {
+				if next.loading {
+					ui.loadTabCode(next)
+					return
+				}
+			}
 		}
 	})
 }

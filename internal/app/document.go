@@ -20,6 +20,7 @@ type Document struct {
 	Comments     *comments.Store
 	Index        *disasm.Index
 	IndexError   error
+	loadingCode  bool
 	profileState
 }
 

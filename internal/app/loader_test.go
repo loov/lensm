@@ -368,7 +368,6 @@ func (f closingIndex) Close() error { return os.Remove(f.dir) }
 func TestCloseWaitsForReaders(t *testing.T) {
 	ui := NewPreview()
 	ui.exited = make(chan struct{})
-	ui.codeResults = make(chan codeResult)
 	ui.completed = make(chan func())
 	dir := t.TempDir()
 	ui.SetFile(closingIndex{navigationTestFile{[]disasm.Func{navigationTestFunc("f")}}, make(chan struct{}), dir})
