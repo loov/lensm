@@ -406,7 +406,7 @@ func TestSourceCommentBody(t *testing.T) {
 	for _, tc := range []struct {
 		entry string
 		valid bool
-	}{{"", true}, {`"entry":16,`, false}, {`"entry":"0x20",`, true}} {
+	}{{"", true}, {`"entry":0,`, false}, {`"entry":16,`, false}, {`"entry":"0x20",`, true}} {
 		_, err := s.toolSetComment(json.RawMessage(`{` + tc.entry + `"name":"f","view":"source","file":"f.go","line":32,"text":"second"}`))
 		if (err == nil) != tc.valid {
 			t.Fatal(tc, err)

@@ -290,14 +290,7 @@ func (ui *UI) applyReveal(gtx layout.Context, lineHeight int) {
 		}
 		return
 	}
-	// The instruction that holds the PC: a return address from a stack
-	// trace points past the start of the call's successor.
-	at := -1
-	for i, ix := range ui.Code.Insts {
-		if ix.Text != "" && ix.PC <= c.PC && (ui.Arch != "wasm" || ix.PC == c.PC) {
-			at = i
-		}
-	}
+	at := c.View.AssemblyRow(ui.Code, c.PC)
 	if at >= 0 {
 		ui.SelectedAsm, ui.SelectedView = at, c.View
 		middle(&ui.asm, at, len(ui.Code.Insts))

@@ -167,7 +167,7 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 		}
 		indent := ix.Indent * c.indentStep
 		top := i*lineHeight + int(ui.asm.Offset)
-		if ui.ShowGo && ix.Text != "" {
+		if ui.ShowGo && ViewGoAsm.HasRow(ix) {
 			line := sourceLine{
 				TopLeft:    image.Pt(c.goCol.textLeft+indent, top),
 				Text:       ix.Text,
@@ -194,7 +194,7 @@ func (ui Style) layoutAssembly(gtx layout.Context, c codeColumns, hover codeHove
 				tip = t
 			}
 		}
-		if ui.ShowNative && !ix.IsSpacer() {
+		if ui.ShowNative && ViewNativeAsm.HasRow(ix) {
 			left := c.nativeCol.textLeft
 			if ui.Code.Statements {
 				left += indent

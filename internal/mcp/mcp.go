@@ -370,14 +370,10 @@ func (server *mcpServer) toolSetComment(args json.RawMessage) (any, error) {
 	switch req.View {
 	case comments.ViewSource:
 		coord.File, coord.Line = req.File, req.Line
-		entry, specified, err := parsePC(req.Entry)
+		var err error
+		coord.Entry, entrySpecified, err = parsePC(req.Entry)
 		if err != nil {
 			return nil, fmt.Errorf("entry: %w", err)
-		}
-		entrySpecified = specified
-		if specified {
-			coord.Entry = entry
-
 		}
 	case comments.ViewGoAsm, comments.ViewNativeAsm:
 		pc, ok, err := parsePC(req.PC)
@@ -395,13 +391,7 @@ func (server *mcpServer) toolSetComment(args json.RawMessage) (any, error) {
 	// A rebuild can remove the instruction or even the entire function.
 	deleting := strings.TrimSpace(*req.Text) == ""
 	if !deleting || server.session.Comments.Get(coord) == "" {
-		if entrySpecified {
-			ref := disasm.FuncRef{Name: req.Name, Entry: coord.Entry}
-			if disasm.Ref(disasm.Resolve(server.session.File, ref)) != ref {
-				return nil, fmt.Errorf("no function %q at %#x", req.Name, coord.Entry)
-			}
-		}
-		if err := server.session.checkCommentPosition(&coord); err != nil {
+		if err := server.session.checkCommentPosition(&coord, entrySpecified); err != nil {
 			return nil, err
 		}
 	}
@@ -431,11 +421,14 @@ func (server *mcpServer) toolSetComment(args json.RawMessage) (any, error) {
 	}, nil
 }
 
-func (s *Session) checkCommentPosition(c *comments.Coord) error {
+func (s *Session) checkCommentPosition(c *comments.Coord, entrySpecified bool) error {
 	if c.View == comments.ViewSource {
 		fn, err := comments.SourceBody(s.File, *c, disasm.Options{Context: maxMCPSourceContext})
 		if err != nil {
 			return err
+		}
+		if entrySpecified && (fn == nil || disasm.Ref(fn).Entry != c.Entry) {
+			return fmt.Errorf("no matching source line in %q at %#x", c.Function, c.Entry)
 		}
 		if fn != nil {
 			c.Entry = disasm.Ref(fn).Entry

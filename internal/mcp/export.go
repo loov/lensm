@@ -164,20 +164,6 @@ func lineRangesDTO(ranges []disasm.LineRange) []LineRangeDTO {
 }
 
 func asmPCExists(code *disasm.Code, view comments.View, pc uint64) bool {
-	if code == nil {
-		return false
-	}
-	for _, inst := range code.Insts {
-		switch view {
-		case comments.ViewGoAsm:
-			if inst.PC == pc && inst.Text != "" {
-				return true
-			}
-		case comments.ViewNativeAsm:
-			if inst.PC == pc && !inst.IsSpacer() {
-				return true
-			}
-		}
-	}
-	return false
+	row := view.AssemblyRow(code, pc)
+	return row >= 0 && code.Insts[row].PC == pc
 }

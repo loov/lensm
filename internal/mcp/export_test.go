@@ -30,3 +30,13 @@ func TestBuildFunctionCodeDTOStatements(t *testing.T) {
 		t.Errorf("got statement %q, native %q", got.Statement, got.Native)
 	}
 }
+
+func TestCommentAtInstructionStart(t *testing.T) {
+	code := &disasm.Code{Arch: "amd64", Insts: []disasm.Inst{{PC: 16, Size: 4, Text: "NOP"}}}
+	if comments.ViewGoAsm.AssemblyRow(code, 18) != 0 || asmPCExists(code, comments.ViewGoAsm, 18) {
+		t.Fatal("only navigation accepts an interior PC")
+	}
+	if comments.ViewGoAsm.AssemblyRow(code, 20) != -1 {
+		t.Fatal("selected past end of function")
+	}
+}

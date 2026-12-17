@@ -50,3 +50,36 @@ func sourceLineExists(code *disasm.Code, file string, line int) bool {
 	}
 	return false
 }
+
+// HasRow reports whether this assembly column can hold a comment.
+// An empty Wasm statement can still have an instruction on its row.
+func (v View) HasRow(ix disasm.Inst) bool {
+	switch v {
+	case ViewGoAsm:
+		return ix.Text != ""
+	case ViewNativeAsm:
+		return !ix.IsSpacer()
+	}
+	return false
+}
+
+// AssemblyRow locates a saved comment or a stack trace address. Wasm
+// PCs are instruction indices, while native PCs can be inside an instruction.
+func (v View) AssemblyRow(code *disasm.Code, pc uint64) int {
+	if code == nil {
+		return -1
+	}
+	at := -1
+	for i, ix := range code.Insts {
+		if !v.HasRow(ix) || ix.PC > pc {
+			continue
+		}
+		if ix.PC == pc {
+			return i
+		}
+		if code.Arch != "wasm" && (ix.Size == 0 || pc-ix.PC < uint64(ix.Size)) {
+			at = i
+		}
+	}
+	return at
+}
