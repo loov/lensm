@@ -43,6 +43,19 @@ func TestWatchProfileRecovery(t *testing.T) {
 	write(path, "f")
 	write(base, "f")
 	ui.loadProfile()
+	replacement := filepath.Join(dir, "replacement")
+	write(replacement, "f")
+	when := ui.profileInfo.ModTime()
+	if err := os.Chtimes(replacement, when, when); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(replacement, path); err != nil {
+		t.Fatal(err)
+	}
+	if !ui.profileChanged() {
+		t.Fatal("missed profile replacement with preserved time")
+	}
+	ui.loadProfile()
 	old := ui.Profile
 	if old == nil || ui.BaseProfile == nil {
 		t.Fatal(ui.profileError, ui.baseError)

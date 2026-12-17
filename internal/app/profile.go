@@ -9,15 +9,16 @@ import (
 	"gioui.org/layout"
 
 	"loov.dev/lensm/internal/analysis"
+	"loov.dev/lensm/internal/fileinfo"
 	"loov.dev/lensm/internal/gui"
 	"loov.dev/lensm/internal/pprof"
 )
 
 type profileState struct {
-	Profile, BaseProfile        *pprof.Profile
-	ProfileFlat                 []int64 // in File.Funcs order
-	profileModTime, baseModTime time.Time
-	profileError, baseError     error
+	Profile, BaseProfile    *pprof.Profile
+	ProfileFlat             []int64 // in File.Funcs order
+	profileInfo, baseInfo   os.FileInfo
+	profileError, baseError error
 }
 
 // loadProfile reads Config.ProfilePath for the open binary, or drops
@@ -33,12 +34,12 @@ func (ui *FileUI) setProfile(path, sample string) {
 		ui.profileState = profileState{}
 		return
 	}
-	stamp := profileTime(path)
+	stamp := profileStat(path)
 	prof, flat, err := analysis.LoadProfile(ui.File.Funcs(), path, sample)
 	active := path == ui.Config.ProfilePath && sample == ui.Config.ProfileSample
 	if err == nil || ui.Profile == nil || active {
 		ui.Config.ProfilePath, ui.Config.ProfileSample = path, sample
-		ui.profileModTime = stamp
+		ui.profileInfo = stamp
 	}
 	ui.profileError = nil
 	if err != nil {
@@ -65,17 +66,17 @@ func (ui *FileUI) setBaseProfile(path string) {
 	if path == "" || ui.Profile == nil {
 		ui.Config.BaseProfilePath = path
 		ui.BaseProfile = nil
-		ui.baseModTime = time.Time{}
+		ui.baseInfo = nil
 		return
 	}
-	stamp := profileTime(path)
+	stamp := profileStat(path)
 	base, err := ui.Profile.LoadBase(path)
 	if err == nil && base.Type != ui.Profile.Type {
 		err = fmt.Errorf("it has no %s", ui.Profile.Type)
 	}
 	if err == nil || ui.BaseProfile == nil || path == ui.Config.BaseProfilePath {
 		ui.Config.BaseProfilePath = path
-		ui.baseModTime = stamp
+		ui.baseInfo = stamp
 	}
 	if err != nil {
 		ui.baseError = fmt.Errorf("base profile: %w", err)
@@ -87,13 +88,12 @@ func (ui *FileUI) setBaseProfile(path string) {
 	ui.BaseProfile = base
 }
 
-func profileTime(path string) time.Time {
-	if path != "" {
-		if info, err := os.Stat(path); err == nil {
-			return info.ModTime()
-		}
+func profileStat(path string) os.FileInfo {
+	if path == "" {
+		return nil
 	}
-	return time.Time{}
+	info, _ := os.Stat(path)
+	return info
 }
 
 // Remember failed attempts too. Retry when the next write settles.
@@ -101,11 +101,11 @@ func (ui *FileUI) profileChanged() bool {
 	if !ui.Config.Watch || ui.File == nil || ui.Config.ProfilePath == "" {
 		return false
 	}
-	changed := func(path string, last time.Time) bool {
-		now := profileTime(path)
-		return !now.Equal(last) && time.Since(now) > 500*time.Millisecond
+	changed := func(path string, last os.FileInfo) bool {
+		now := profileStat(path)
+		return !fileinfo.Same(last, now) && (now == nil || time.Since(now.ModTime()) > 500*time.Millisecond)
 	}
-	return changed(ui.Config.ProfilePath, ui.profileModTime) || ui.Profile != nil && changed(ui.Config.BaseProfilePath, ui.baseModTime)
+	return changed(ui.Config.ProfilePath, ui.profileInfo) || ui.Profile != nil && changed(ui.Config.BaseProfilePath, ui.baseInfo)
 }
 
 // layoutProfileStatus names the loaded profile in the status bar; a
