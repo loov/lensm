@@ -369,7 +369,7 @@ func blockCalculation(op string, a []disasm.Operand) LaneFlow {
 		src := a[1:]
 		if op == "PCLMULQDQ" {
 			imm := int(a[len(a)-1].Immediate)
-			x, y = imm&1, imm>>4&1
+			x, y = disasm.CLMulLane(imm, 0), disasm.CLMulLane(imm, 1)
 			src = a[len(a)-3 : len(a)-1]
 		} else if a[1].LaneBits != 64 {
 			return LaneFlow{}

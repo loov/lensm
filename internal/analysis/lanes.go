@@ -145,30 +145,17 @@ func (i Instruction) laneFlow() LaneFlow {
 		switch op {
 		case "EXT", "PALIGNR", "VPALIGNR":
 			return alignFlow(a, op, int(uint8(last.Immediate)))
-		case "VPERM2I128", "VPERM2F128", "PSHUFD", "VPSHUFD", "SHUFPS", "VSHUFPS", "VPERMILPS", "SHUFPD", "VSHUFPD", "VPERMILPD", "PSHUFLW", "PSHUFHW", "VPSHUFLW", "VPSHUFHW":
-			if dst.Bits >= 128 && a[len(a)-2].Bits == dst.Bits {
-				return shuffleFlow(a, op)
-			}
+		}
+		if shuffle := disasm.ImmediateShuffle(op); shuffle.Bits > 0 && dst.Bits >= 128 && a[len(a)-2].Bits == dst.Bits {
+			return shuffleFlow(a, shuffle)
 		}
 	}
-	switch strings.TrimPrefix(op, "V") {
-	case "UNPCKLPS", "UNPCKHPS", "PUNPCKLDQ", "PUNPCKHDQ",
-		"UNPCKLPD", "UNPCKHPD", "PUNPCKLQDQ", "PUNPCKHQDQ",
-		"PUNPCKLBW", "PUNPCKHBW", "PUNPCKLWD", "PUNPCKHWD":
+	if bits, high := disasm.Unpack(op); bits != 0 {
 		if dst.Bits < 128 || len(a) > 3 || a[len(a)-1].Bits != dst.Bits {
 			return LaneFlow{}
 		}
-		bits := 32
-		switch {
-		case strings.HasSuffix(op, "BW"):
-			bits = 8
-		case strings.HasSuffix(op, "WD"):
-			bits = 16
-		case strings.HasSuffix(op, "PD"), strings.HasSuffix(op, "QDQ"):
-			bits = 64
-		}
 		zip := "ZIP1"
-		if strings.Contains(op, "CKH") {
+		if high {
 			zip = "ZIP2"
 		}
 		return pairFlow(a, zip, bits, 128)

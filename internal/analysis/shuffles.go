@@ -2,7 +2,6 @@ package analysis
 
 import (
 	"fmt"
-	"strings"
 
 	"loov.dev/lensm/internal/disasm"
 )
@@ -79,29 +78,10 @@ func alignFlow(a []disasm.Operand, op string, offset int) LaneFlow {
 	return f
 }
 
-func shuffleFlow(a []disasm.Operand, op string) LaneFlow {
+func shuffleFlow(a []disasm.Operand, shuffle disasm.Shuffle) LaneFlow {
 	imm := uint8(a[len(a)-1].Immediate)
-	bits, n, shift, base := 32, 4, 2, 0
-	sources := 1
-	switch strings.TrimPrefix(op, "V") {
-	case "PSHUFLW", "PSHUFHW":
-		bits = 16
-		if strings.HasSuffix(op, "HW") {
-			base = 4
-		}
-	case "SHUFPS":
-		sources = 2
-	case "SHUFPD", "PERMILPD":
-		bits, n, shift = 64, 2, 1
-		if strings.HasSuffix(op, "SHUFPD") {
-			sources = 2
-		}
-	case "PERM2I128", "PERM2F128":
-		if imm&0x88 != 0 || len(a) != 4 {
-			return LaneFlow{}
-		}
-		bits, n, shift, sources = 128, 2, 4, 2
-	}
+	bits, n := shuffle.Bits, shuffle.Count
+	sources, base := shuffle.Sources, shuffle.Base
 	f := LaneFlow{Title: "Shuffle", Caption: fmt.Sprintf("%d-bit lanes · mask %#02x", bits, imm)}
 	if a[0].Bits > n*bits {
 		f.Caption += fmt.Sprintf(" · lanes %d–%d", base, base+n-1)
@@ -115,12 +95,11 @@ func shuffleFlow(a []disasm.Operand, op string) LaneFlow {
 	}
 	out := LaneGroup{Name: laneName(a[0])}
 	for j := range n {
-		selector := int(imm) >> (shift * j)
-		s := j * sources / n
-		if bits == 128 {
-			s = selector >> 1 & 1
+		source, lane := shuffle.Select(int(imm), 0, j)
+		if source < 0 {
+			return LaneFlow{}
 		}
-		out.Lanes = append(out.Lanes, f.Inputs[s].Lanes[selector&(n-1)])
+		out.Lanes = append(out.Lanes, f.Inputs[source].Lanes[lane])
 	}
 	f.Outputs = []LaneGroup{out}
 	return f

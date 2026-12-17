@@ -11,6 +11,8 @@ func TestLaneFlow(t *testing.T) {
 		arch, hex, op, dst string
 		want               []Lane
 	}{
+		{"amd64", "660f3a0cc103", "BLENDPS", "X0", []Lane{{1, 0}, {1, 1}, {0, 2}, {0, 3}}},
+		{"amd64", "62f37d4819c101", "VEXTRACTF32X4", "X1", []Lane{{0, 1}}},
 		{"amd64", "660f70c11b", "PSHUFD", "X0", []Lane{{0, 3}, {0, 2}, {0, 1}, {0, 0}}},
 		{"amd64", "c5fd70c100", "VPSHUFD", "Y0", []Lane{{0, 0}, {0, 0}, {0, 0}, {0, 0}}},
 		{"amd64", "0fc6c11b", "SHUFPS", "X0", []Lane{{0, 3}, {0, 2}, {1, 1}, {1, 0}}},

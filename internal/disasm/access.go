@@ -199,9 +199,13 @@ func x86Masks(in x86.Inst, op string, reg x86.Reg, bits, i int, vectorPrefix boo
 		scalar = ScalarFloatBits(base)
 	}
 	if scalar == 0 {
-		return read, write
+		source := i
+		if vectorPrefix {
+			source -= first
+		}
+		return vectorSelection(&in, base, source, bits), write
 	}
-	return scalarMasks(in, base, i, first, scalar, vectorPrefix)
+	return scalarMasks(&in, base, i, first, scalar, vectorPrefix)
 }
 
 func wideningFactor(op string) int {
@@ -217,7 +221,7 @@ func wideningFactor(op string) int {
 	return 0
 }
 
-func scalarMasks(in x86.Inst, base string, i, first, scalar int, vectorPrefix bool) (ByteMask, ByteMask) {
+func scalarMasks(in *x86.Inst, base string, i, first, scalar int, vectorPrefix bool) (ByteMask, ByteMask) {
 	read, write := lowBytes(128), AllBytes
 	input := scalar
 	switch base {
