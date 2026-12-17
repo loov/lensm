@@ -45,6 +45,7 @@ type Effects struct {
 	Zero bool
 	// Implicit inputs precede explicit operands in dependency order.
 	implicit, implicitSecond Register
+	secondOutputOnly         bool
 	// Address describes the explicit memory operand, including LEA.
 	Address *Address
 	// Partial explains which inputs or outputs depend on runtime values.
@@ -374,6 +375,7 @@ func x86Effects(in x86.Inst) *Effects {
 				}
 				e.touch(acc, lowBytes(bits), dest)
 				e.implicitSecond = high
+				e.secondOutputOnly = !div
 				e.touch(high, when(div, lowBytes(bits)), dest)
 			}
 		} else {

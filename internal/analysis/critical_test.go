@@ -27,7 +27,7 @@ func TestCriticalPath(t *testing.T) {
 	if want := []Timing{
 		{From: -1, Ready: 2},
 		{From: -1, Ready: 4, Critical: true},
-		{Start: 4, Ready: 7, From: 1, Input: disasm.RBX, Critical: true},
+		{Start: 4, Ready: 7, From: 1, Input: disasm.RBX, Mask: disasm.AllBytes, Critical: true},
 	}; !slices.Equal(p.Timeline, want) {
 		t.Fatalf("parallel producers: %+v", p.Timeline)
 	}

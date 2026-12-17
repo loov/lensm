@@ -33,10 +33,10 @@ type LoopTrace struct {
 }
 
 // WrittenRegister uses the spelling in the displayed destination operand.
-func WrittenRegister(arch, text string, native bool, reg disasm.Register) string {
+func WrittenRegister(arch, text string, native bool, reg disasm.Register, mask disasm.ByteMask) string {
 	name := reg.String()
 	for _, token := range registerToken.FindAllString(strings.ToUpper(text), -1) {
-		if disasm.ParseRegister(arch, token) == reg {
+		if disasm.ParseRegister(arch, token) == reg && mask&^disasm.RegisterByte(token) == 0 {
 			name = strings.TrimPrefix(token, "%")
 			if native && arch == "arm64" {
 				break

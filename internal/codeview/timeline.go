@@ -31,7 +31,7 @@ func (ui Style) timingLabels(i int) (string, string) {
 	if t.From >= 0 {
 		input := "stack"
 		if t.Input != disasm.NoRegister {
-			input = WrittenRegister(ui.Arch, text(t.From), native, t.Input)
+			input = WrittenRegister(ui.Arch, text(t.From), native, t.Input, t.Mask)
 		}
 		span += fmt.Sprintf("  %s ← %d", input, t.From-first+1)
 	}

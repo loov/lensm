@@ -13,6 +13,7 @@ import (
 type Timing struct {
 	Start, Ready int
 	From         int // absolute producer row, or -1 for an input available at entry
+	Mask         disasm.ByteMask
 	Input        disasm.Register
 	Critical     bool
 }
@@ -91,7 +92,8 @@ func estimate(insts []disasm.Inst, inputs [][]Dependency, perf []Measurement, fi
 			}
 			start := path.Timeline[in.From-first].Ready
 			if score := start + cost; score > best || score == best && row.From < 0 {
-				row.Start, row.From, row.Input = start, in.From, in.Register
+				row.Start, row.From = start, in.From
+				row.Input, row.Mask = in.Register, in.Mask
 				best = score
 			}
 		}

@@ -68,3 +68,20 @@ func TestIncompleteSelection(t *testing.T) {
 		}
 	}
 }
+
+func TestImplicitMultiply(t *testing.T) {
+	mul := disasm.Inst{Text: "MULQ AX", NativeText: "mul %rax", Mnemonic: "MUL", Effects: disasm.DecodeEffects("amd64", []byte{0x48, 0xf7, 0xe0})}
+	ui := Style{UI: &UI{Code: &disasm.Code{Arch: "amd64", Insts: []disasm.Inst{mul, mul}}}, CPU: "BNL"}
+	ui.Selection.Begin(ViewNativeAsm, 0, false)
+	ui.Selection.Extend(ViewNativeAsm, 1)
+	ui.updateSelectionStats()
+	if p := ui.stats.path; p.Cycles != 34 || !p.Fallback {
+		t.Fatal(p)
+	}
+	if name := WrittenRegister("amd64", "MUL %AH", true, disasm.RAX, 1); name != "RAX" {
+		t.Fatal(name)
+	}
+	if name := WrittenRegister("amd64", "INC %AH", true, disasm.RAX, 2); name != "AH" {
+		t.Fatal(name)
+	}
+}

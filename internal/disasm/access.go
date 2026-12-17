@@ -267,3 +267,9 @@ func (e *Effects) ordered(set RegisterSet, write bool, yield func(Register) bool
 	}
 	set.All(yield)
 }
+
+// ReadsImplicitly distinguishes the accumulator from an explicit
+// operand even when they name the same register.
+func (e *Effects) ReadsImplicitly(r Register) bool {
+	return r != NoRegister && (r == e.implicit || r == e.implicitSecond && !e.secondOutputOnly)
+}

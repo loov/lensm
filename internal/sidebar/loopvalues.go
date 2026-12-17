@@ -39,7 +39,7 @@ func (p *Loops) describe(header int, s analysis.LoopStats) []carriedRow {
 	for i, v := range s.Carried {
 		row := &rows[i]
 		row.trace = codeview.LoopTrace{Header: header, Value: v, Limiting: v.Limiting(s.Throughput)}
-		row.name = codeview.WrittenRegister(p.code.Arch, text(v.Writer), p.native, v.Register)
+		row.name = codeview.WrittenRegister(p.code.Arch, text(v.Writer), p.native, v.Register, p.code.Insts[header+v.Writer].Effects.WriteMask(v.Register))
 		row.flow = op(v.Writer) + " → " + op(v.Reads[0].Row)
 		if len(v.Reads) > 1 {
 			row.flow += fmt.Sprintf(" +%d", len(v.Reads)-1)

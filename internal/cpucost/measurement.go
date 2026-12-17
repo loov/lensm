@@ -141,7 +141,7 @@ var (
 // measurement combines inputs, keep the conservative instruction cost.
 func (p Perf) InputLatency(e *disasm.Effects, reg disasm.Register) (int, bool, bool) {
 	m := p.inputs
-	if m == nil || e.X86.SameRegister && m.Same != nil {
+	if m == nil || e.ReadsImplicitly(reg) || e.X86.SameRegister && m.Same != nil {
 		return p.Latency, p.Upper, false
 	}
 	// A memory input has no register, just like an absent base or index.
