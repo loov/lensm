@@ -190,7 +190,9 @@ func (s selectionStats) details(function string) []detail {
 		rows = append(rows, detail{label: title, value: value})
 		if ports := portDemand(*s.path); ports != "" {
 			label := "Port demand"
-			if s.path.Truncated {
+			if s.path.Loop {
+				label += " · one loop pass"
+			} else if s.path.Truncated {
 				label += " · first block only"
 			}
 			rows = append(rows, detail{label: label, value: ports})
@@ -200,14 +202,16 @@ func (s selectionStats) details(function string) []detail {
 			if s.path.Count != s.path.Timed {
 				label = "Dependency steps · untimed"
 			}
-			first := s.path.First
+			number := func(row int) string {
+				return fmt.Sprint(s.path.Timeline[row-s.path.First].Number)
+			}
 			var chain []string
 			for i, row := range s.path.Rows {
 				if i == 6 && len(s.path.Rows) > 7 {
-					chain = append(chain, "…", fmt.Sprint(s.path.Rows[len(s.path.Rows)-1]-first+1))
+					chain = append(chain, "…", number(s.path.Rows[len(s.path.Rows)-1]))
 					break
 				}
-				chain = append(chain, fmt.Sprint(row-first+1))
+				chain = append(chain, number(row))
 			}
 			rows = append(rows, detail{label: label, value: "Longest chain (blue) · " + strings.Join(chain, " → ") + "\nGreen bars show other work. Bars can overlap. Dots lead up to a required input."})
 		}

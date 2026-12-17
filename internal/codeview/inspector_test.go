@@ -461,7 +461,7 @@ func TestTimelineColumn(t *testing.T) {
 	base.Shaper = text.NewShaper(text.WithCollection(gofont.Collection()))
 	add := disasm.Inst{Text: "ADDQ AX, BX", NativeText: "add %rax,%rbx", Mnemonic: "ADD", Size: 3, Effects: disasm.DecodeEffects("amd64", []byte{0x48, 0x01, 0xc3})}
 	code := &disasm.Code{Arch: "amd64", Insts: slices.Repeat([]disasm.Inst{add}, 48)}
-	code.Insts[1] = disasm.Inst{Text: "JMP loop", RefOffset: 20}
+	code.Insts[1] = disasm.Inst{Text: "JMP loop", RefOffset: 20, Effects: disasm.DecodeEffects("amd64", []byte{0xeb, 0x07})}
 	code.Insts[21] = disasm.Inst{Text: "CMPQ BX, CX", Effects: disasm.DecodeEffects("amd64", []byte{0x48, 0x39, 0xcb})}
 	code.Insts[22] = disasm.Inst{Text: "JL body", RefOffset: -20, Effects: disasm.DecodeEffects("amd64", []byte{0x7c, 0xf4})}
 	var width unit.Dp
@@ -524,15 +524,21 @@ func TestTimelineColumn(t *testing.T) {
 	if total, unit := timingScale(ui.stats.path); total != 19 || unit != "steps" {
 		t.Fatal(total, unit)
 	}
-	// Extending past a jump target keeps the first block's bars.
+	// The loop test is a jump target on entry and falls through from the body.
 	ui.Selection.Begin(ViewNativeAsm, 2, false)
 	ui.Selection.Extend(ViewNativeAsm, 22)
 	draw()
 	draw()
-	if ui.columns(gtx).timeline != after.timeline || len(ui.stats.path.Timeline) != 19 || !slices.ContainsFunc(router.AppendSemantics(nil), func(n input.SemanticNode) bool {
-		return strings.Contains(n.Desc.Label, "first basic block")
+	if ui.columns(gtx).timeline != after.timeline || len(ui.stats.path.Timeline) != 21 || !slices.ContainsFunc(router.AppendSemantics(nil), func(n input.SemanticNode) bool {
+		return strings.Contains(n.Desc.Label, "loop continues")
 	}) {
-		t.Fatal("expected a basic block warning in the same timeline column")
+		t.Fatal("expected the loop test and assumption in the same timeline column")
+	}
+	if _, _, needs := ui.timingLabels(19); !strings.Contains(needs, "Needs RBX from row 19") {
+		t.Fatal(needs)
+	}
+	if _, _, needs := ui.timingLabels(20); !strings.Contains(needs, "from row 20") {
+		t.Fatal(needs)
 	}
 	ui.Selection.Begin(ViewNativeAsm, 21, false)
 	ui.Selection.Extend(ViewNativeAsm, 22)

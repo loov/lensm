@@ -40,7 +40,7 @@ func (f *Function) Selection(cpu string, first, last int) Selection {
 		}
 	}
 	if s.Instructions > 1 && disasm.SupportsEffects(f.code.Arch) {
-		path := estimate(f.code.Insts, f.dependencies(), costs, start, end)
+		path := f.estimate(costs, start, end)
 		s.Path = &path
 	}
 	return s

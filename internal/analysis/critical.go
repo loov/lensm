@@ -4,27 +4,28 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-
-	"loov.dev/lensm/internal/disasm"
 )
 
 // Timing is the input that determines a result's earliest ready time.
 // Start and Ready are cycles when every latency is known, steps otherwise.
 type Timing struct {
+	Number          int // one-based instruction number, zero for visual spacers
 	Start, Ready    int
 	Dependency      // From is -1 when the input is available at entry.
 	Critical        bool
 	upper, fallback bool
 }
 
-// CriticalPath covers the selected instructions up to the first block boundary.
+// CriticalPath covers one basic block or a single pass through a linear loop.
 type CriticalPath struct {
 	First           int // index of the first instruction in the listing
 	Truncated       bool
+	Loop            bool // assume the loop continues across block boundaries
 	Upper, Fallback bool
 	Incomplete      string // first instruction with missing or partial effects
 	Rows            []int
-	Timeline        []Timing // in selection order
+	Timeline        []Timing       // indexed by listing row minus First
+	Inputs          [][]Dependency // same indices as Timeline
 	Cycles          int
 	Count           int
 	Timed           int
@@ -33,17 +34,60 @@ type CriticalPath struct {
 	Group           string
 }
 
-func estimate(insts []disasm.Inst, graph dependencyGraph, perf []Measurement, first, last int) CriticalPath {
+func (f *Function) pathInputs(first, last int) (inputs [][]Dependency, loop bool) {
+	insts := f.code.Insts
+	graph := f.dependencies()
+	limit := last
+	for i := first; i <= last; i++ {
+		e := insts[i].Effects
+		if (i > first && graph.targets[i]) || (e == nil && insts[i].Text == "") {
+			limit = i - 1
+			break
+		}
+		if e != nil && e.Flow != "" {
+			limit = i
+			break
+		}
+	}
+	if limit == last {
+		return graph.inputs[first : last+1], false
+	}
+	span, ok := f.LoopAt(first)
+	if !ok || limit+1 >= span.To || !f.LoopStats(f.cpu, span).Linear {
+		return graph.inputs[first : limit+1], false
+	}
+
+	// On the continuing path, carry writes across joins and untaken exits.
+	// Leave the cached block graph intact for other selections.
+	limit = min(last, span.To-1)
+	inputs = make([][]Dependency, limit-first+1)
+	var w writers
+	for i := span.From; i <= limit; i++ {
+		if e := insts[i].Effects; e != nil {
+			in := w.step(e, i, nil)
+			if i >= first {
+				inputs[i-first] = in
+			}
+		}
+	}
+	return inputs, true
+}
+
+func (f *Function) estimate(perf []Measurement, first, last int) CriticalPath {
+	insts := f.code.Insts
 	var path CriticalPath
 	if first < 0 || last >= len(insts) || last < first {
 		return path
 	}
 	path.First = first
+	path.Inputs, path.Loop = f.pathInputs(first, last)
+	path.Truncated = len(path.Inputs) < last-first+1
 	groups := map[string]int{}
-	for i := first; i <= last; i++ {
+	for j := range path.Inputs {
+		i := first + j
 		e := insts[i].Effects
-		if (i > first && graph.targets[i]) || (e == nil && insts[i].Text == "") {
-			break
+		if e == nil && insts[i].Text == "" {
+			continue
 		}
 		if e == nil || e.Partial != "" {
 			return CriticalPath{First: first, Incomplete: insts[i].Text}
@@ -58,22 +102,24 @@ func estimate(insts []disasm.Inst, graph dependencyGraph, perf []Measurement, fi
 				path.Ports++
 			}
 		}
-		if e.Flow != "" {
-			break
-		}
 	}
 	if path.Count == 0 {
 		return path
 	}
-	path.Truncated = path.Count < last-first+1
 	path.Pressure, path.Group = portPressure(groups)
 	// Never mix cycles and instruction counts. If timings are incomplete,
 	// weight every instruction equally and show only the chain length.
-	path.Timeline = make([]Timing, path.Count)
+	path.Timeline = make([]Timing, len(path.Inputs))
 	end := first
+	number := 0
 	for j := range path.Timeline {
 		i := first + j
+		if insts[i].Effects == nil {
+			continue
+		}
 		row := &path.Timeline[j]
+		number++
+		row.Number = number
 		row.From = -1
 		best := 1
 		timed := path.Timed == path.Count
@@ -82,7 +128,7 @@ func estimate(insts []disasm.Inst, graph dependencyGraph, perf []Measurement, fi
 			row.upper = perf[i].Upper
 		}
 		// Inputs ready at entry can still dominate a shorter chain.
-		for _, in := range graph.inputs[i] {
+		for _, in := range path.Inputs[j] {
 			if in.From < first {
 				continue
 			}

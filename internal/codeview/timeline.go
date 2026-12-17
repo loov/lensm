@@ -20,7 +20,8 @@ import (
 
 // Number rows within the selection, including when it was dragged upwards.
 func (ui Style) timingLabels(i int) (string, string, string) {
-	first := ui.stats.path.First
+	path := ui.stats.path
+	first := path.First
 	native := ui.stats.selection.View == ViewNativeAsm
 	if ui.ShowGo != ui.ShowNative {
 		native = ui.ShowNative
@@ -32,22 +33,22 @@ func (ui Style) timingLabels(i int) (string, string, string) {
 		}
 		return ix.Text
 	}
-	t := ui.stats.path.Timeline[i]
+	t := path.Timeline[i]
 	span := fmt.Sprintf("%d–%d", t.Start, t.Ready)
 	var needs string
 	if t.From >= 0 {
-		needs = fmt.Sprintf("Needs %s from row %d", DependencyName(ui.Code, t.Dependency, native), t.From-first+1)
+		needs = fmt.Sprintf("Needs %s from row %d", DependencyName(ui.Code, t.Dependency, native), path.Timeline[t.From-first].Number)
 	}
-	for _, in := range ui.Analysis().Dependencies()[first+i] {
+	for _, in := range path.Inputs[i] {
 		if in.From < first || in == t.Dependency {
 			continue
 		}
 		if needs != "" {
 			needs += "\n"
 		}
-		needs += fmt.Sprintf("Uses %s from row %d", DependencyName(ui.Code, in, native), in.From-first+1)
+		needs += fmt.Sprintf("Uses %s from row %d", DependencyName(ui.Code, in, native), path.Timeline[in.From-first].Number)
 	}
-	return strconv.Itoa(i+1) + "  " + text(first+i), span, needs
+	return strconv.Itoa(t.Number) + "  " + text(first+i), span, needs
 }
 
 func (ui Style) resizeTimeline(gtx layout.Context, initial, assembly int) int {
@@ -133,8 +134,14 @@ func (ui Style) layoutTimeline(gtx layout.Context, c codeColumns, hover codeHove
 	if axis < 0 {
 		axis = y(end + 1)
 	}
-	if path.Truncated {
-		notice("Only the first basic block is shown.", max(y(end+1), axis+lh))
+	noteTop := max(y(end+1), axis+lh)
+	switch {
+	case path.Loop && path.Truncated:
+		notice("Only one loop iteration is shown.", noteTop)
+	case path.Loop:
+		notice("Assumes the loop continues.", noteTop)
+	case path.Truncated:
+		notice("Only the first basic block is shown.", noteTop)
 	}
 	total, unit := timingScale(path)
 	x0, x1 := left+min(2*lh, (right-left)/4), right-gap
@@ -167,6 +174,9 @@ func (ui Style) layoutTimeline(gtx layout.Context, c codeColumns, hover codeHove
 	fill(x1, y(start), x1+1, y(end+1), colors.Divider)
 	for row := max(first, start); row < min(last, end+1); row++ {
 		t := path.Timeline[row-start]
+		if t.Number == 0 {
+			continue
+		}
 		top := y(row)
 		if row == hover.asmIndex || row == ui.SelectedAsm {
 			fill(left+1, top, right, top+lh, colors.Selection)
@@ -174,7 +184,7 @@ func (ui Style) layoutTimeline(gtx layout.Context, c codeColumns, hover codeHove
 		area := clip.Rect(image.Rect(left, top, right, top+lh)).Push(gtx.Ops)
 		semantic.DescriptionOp(ui.timingDescription(row - start)).Add(gtx.Ops)
 		area.Pop()
-		label(strconv.Itoa(row-start+1), x0-gap, top, true)
+		label(strconv.Itoa(t.Number), x0-gap, top, true)
 		color := colors.Dependencies[1]
 		if t.Critical {
 			color = colors.Accent
@@ -213,7 +223,7 @@ func (ui Style) layoutTimingTip(gtx layout.Context, c codeColumns, hover codeHov
 		return
 	}
 	i := hover.asmIndex - p.First
-	if i < 0 || i >= len(p.Timeline) {
+	if i < 0 || i >= len(p.Timeline) || p.Timeline[i].Number == 0 {
 		return
 	}
 	text := ui.timingDescription(i)

@@ -27,7 +27,9 @@ func chain(p analysis.CriticalPath) (title, value string) {
 		title = "Longest chain"
 		value = fmt.Sprintf("%d of %s · %d/%d latencies", len(p.Rows), gui.Plural(p.Count, "instruction"), p.Timed, p.Count)
 	}
-	if p.Truncated {
+	if p.Loop {
+		title += " · one loop pass"
+	} else if p.Truncated {
 		title += " · first block only"
 	}
 	return title, value

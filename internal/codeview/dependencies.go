@@ -83,7 +83,11 @@ func (ui Style) dependencies(c codeColumns, hover codeHover, first, last int) de
 	}
 	// Collect possible ancestors and descendants before shaping the operands.
 	for i := first; i < last; i++ {
-		for _, in := range inputs[i] {
+		rowInputs := inputs[i]
+		if p := ui.stats.path; p != nil && p.Loop && i >= p.First && i-p.First < len(p.Inputs) {
+			rowInputs = p.Inputs[i-p.First]
+		}
+		for _, in := range rowInputs {
 			if in.From < first || in.From < row && i > row {
 				continue
 			}

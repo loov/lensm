@@ -448,7 +448,8 @@ moves to other registers. Hover over the mnemonic for direct links only.
 These are instruction dependencies. An instruction with several outputs
 may not use every input for every output.
 
-The trace stays within one basic block on amd64, 386 and arm64.
+The trace normally stays within one basic block on amd64, 386 and arm64.
+For a selected loop, the arrows follow the same path as the timeline.
 A read can have several sources. For example, writing AL replaces
 only the low byte of RAX. A later read of AH still uses the earlier
 writer, while a read of AX can use both. The trace also tracks
@@ -465,12 +466,17 @@ include possible inputs from lanes that might be preserved.
 ## Critical path experiment
 
 Select two or more instructions to see the estimate. Blank lines at
-either end of the selection are ignored. If the selection crosses a
-basic block boundary, the timeline, critical path and port demand cover
-only the first block. Instruction, byte and micro-op counts still cover
-the whole selection.
+either end of the selection are ignored. Instruction, byte and micro-op
+counts cover the whole selection.
+
+The timeline, critical path and port demand normally stop at the first
+basic block boundary. If the selection starts inside a loop with a
+single path back to the top, Lensm assumes the loop continues. It follows
+that path through the selected instructions up to the backward branch,
+skipping exits. The timeline shows at most one iteration.
+
 Turn on **Dependencies** to highlight a longest chain of register and
-flag dependencies in blue. If an instruction in the first block has
+flag dependencies in blue. If an instruction on the path has
 missing or partial effects, Inspect identifies it and omits the path
 estimate.
 When every row has a measured latency, Lensm weights the chain by
@@ -498,7 +504,9 @@ row 1` means row 1 supplies X0 and determines when this bar starts.
 
 Try `make run/amd64` and select the three rows from
 MULSD through INCQ in `main.dot`. ADDSD needs the product in X0 while
-the counter increment can run independently.
+the counter increment can run independently. Extend the selection
+through CMPQ and JLE to see how the comparison uses the incremented
+counter and the branch uses the resulting flags.
 
 For a longer example, run `make run/amd64 ARGS="-filter OnesCount64"`
 and select the first instruction through the last ANDL before RET in
