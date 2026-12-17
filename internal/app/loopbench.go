@@ -60,7 +60,7 @@ func benchmarkLoops(ctx context.Context, cpu, duration string) (loopComparison, 
 	path := filepath.Join(dir, "sums.test.exe")
 	build := exec.CommandContext(ctx, "go", "test", "-c", "-o", path, "main.go", "main_test.go")
 	build.Dir = dir
-	build.Env = append(os.Environ(), "GOOS="+runtime.GOOS, "GOARCH="+runtime.GOARCH, "CGO_ENABLED=0", "GOWORK=off", "GOFLAGS=", "GOTOOLCHAIN=local")
+	build.Env = exampleBuildEnv(runtime.GOOS, runtime.GOARCH)
 	if out, err := build.CombinedOutput(); err != nil {
 		return c, fmt.Errorf("building benchmarks: %w\n%s", err, out)
 	}

@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"image"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -25,6 +27,11 @@ func TestBuildExamples(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds examples")
 	}
+	config := filepath.Join(t.TempDir(), "goenv")
+	if err := os.WriteFile(config, []byte("GOFLAGS=-race\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GOENV", config)
 	for _, arch := range exampleTargets {
 		t.Run(arch, func(t *testing.T) {
 			codes, err := buildExamples(t.Context(), arch)

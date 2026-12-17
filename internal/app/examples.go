@@ -39,6 +39,12 @@ var examples = []struct{ name, title, guide string }{
 	{"newBox", "Escaping to the heap", "The global pointer must stay valid after the function returns. Look for the allocation and the conditional write barrier that helps the garbage collector track the new pointer."},
 }
 
+// Both the listings and the host benchmark build bundled sources.
+// Empty GOFLAGS alone still picks up flags saved by go env -w.
+func exampleBuildEnv(osName, arch string) []string {
+	return append(os.Environ(), "GOOS="+osName, "GOARCH="+arch, "CGO_ENABLED=0", "GOWORK=off", "GOENV=off", "GOFLAGS=", "GOTOOLCHAIN=local")
+}
+
 // buildExamples retains only the listings. The examples never run.
 func buildExamples(ctx context.Context, arch string) ([]*disasm.Code, error) {
 	dir, err := os.MkdirTemp("", "lensm-examples-")
@@ -51,7 +57,7 @@ func buildExamples(ctx context.Context, arch string) ([]*disasm.Code, error) {
 	}
 	cmd := exec.CommandContext(ctx, "go", "build", "-o", "examples", "main.go")
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GOOS=linux", "GOARCH="+arch, "CGO_ENABLED=0", "GOWORK=off", "GOFLAGS=", "GOTOOLCHAIN=local")
+	cmd.Env = exampleBuildEnv("linux", arch)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return nil, fmt.Errorf("building examples requires Go on PATH (%w)\n%s", err, out)
 	}

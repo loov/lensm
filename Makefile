@@ -39,7 +39,7 @@ test:
 
 .PHONY: validate/loops
 validate/loops:
-	LENSM_LOOP_TIME="$(BENCHTIME)" LENSM_LOOP_CPU="$(CPU)" go test -count=1 -v -run '^TestValidateLoops$$' ./internal/app
+	LENSM_LOOP_TIME="$(BENCHTIME)" LENSM_LOOP_CPU="$(CPU)" go test -short=false -count=1 -v -run '^TestValidateLoops$$' ./internal/app
 
 .PHONY: bench
 bench: | tmp
