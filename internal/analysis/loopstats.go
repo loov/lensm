@@ -144,7 +144,7 @@ func loopLinks(body []disasm.Inst, costs []Measurement) ([]LoopValue, LoopThroug
 		if float64(v.Cycles) == timing.Recurrence && v.Approximate {
 			timing.Approximate = true
 		}
-		if v.Limiting(timing) && v.Writer != timing.Writer {
+		if v.Limiting(timing) && (v.Writer != timing.Writer || v.Register != timing.Register) {
 			extra = true
 			timing.LimitingRows = append(timing.LimitingRows, v.Path...)
 		}

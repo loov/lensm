@@ -169,3 +169,16 @@ func TestLoopTimingConfidence(t *testing.T) {
 		}
 	}
 }
+
+func TestTiedLoopPathsSharingWriter(t *testing.T) {
+	// MUL writes AX and DX, each fed by a different path.
+	rows := decodedRows(t, "amd64", "4889c1", "4889d0", "48f7e1")
+	costs := make([]Measurement, len(rows))
+	for i := range rows {
+		costs[i] = Measurement{Known: true, Perf: cpucost.Perf{Latency: 1, HasLatency: true, NoTP: true}}
+	}
+	s := inspectLoop(rows, costs)
+	if len(s.Carried) != 2 || s.Throughput.Recurrence != 2 || !slices.Equal(s.Throughput.LimitingRows, []int{0, 1, 2}) {
+		t.Fatal(s)
+	}
+}
