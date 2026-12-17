@@ -102,9 +102,12 @@ var table = sync.OnceValue(func() map[string]Entry {
 	return m
 })
 
-// Lookup returns the reference entry for a mnemonic (case-insensitive).
-func Lookup(mnemonic string) (Entry, bool) {
-	e, ok := table()[strings.ToUpper(strings.TrimSpace(mnemonic))]
+// Lookup returns the reference for a mnemonic on the given architecture.
+func Lookup(arch, mnemonic string) (Entry, bool) {
+	if IsX86(arch) {
+		arch = "x86"
+	}
+	e, ok := table()[arch+"/"+strings.ToUpper(strings.TrimSpace(mnemonic))]
 	return e, ok
 }
 

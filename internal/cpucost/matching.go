@@ -68,7 +68,7 @@ func matchPerf(cpu, arch, canonical, mnemonic string, operands []operandClass, w
 	// x86 variants can shadow the spelling we need (SETE), so every
 	// candidate mnemonic is scanned rather than the first table hit.
 	for _, candidate := range asmref.Candidates(arch, canonical, mnemonic) {
-		ref, ok := asmref.Lookup(candidate)
+		ref, ok := asmref.Lookup(arch, candidate)
 		if !ok {
 			continue
 		}

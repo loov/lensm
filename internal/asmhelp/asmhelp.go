@@ -213,7 +213,7 @@ const noReferenceNote = "No reference information available for this instruction
 // suffixes) or VLD1.P, VMOV (arm64 SIMD V-prefix and .P post-index marker).
 func referenceEntry(arch, canonical, textMnemonic string) (asmref.Entry, bool) {
 	for _, candidate := range asmref.Candidates(arch, canonical, textMnemonic) {
-		if e, ok := asmref.Lookup(candidate); ok {
+		if e, ok := asmref.Lookup(arch, candidate); ok {
 			return e, true
 		}
 	}

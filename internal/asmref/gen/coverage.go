@@ -15,9 +15,9 @@ import (
 // "Op(N)" fallback, which marks the end of the name table.
 func knownMnemonics() map[string]bool {
 	out := map[string]bool{}
-	for _, name := range []func(int) string{
-		func(i int) string { return x86asm.Op(i).String() },
-		func(i int) string { return arm64asm.Op(i).String() },
+	for isa, name := range map[string]func(int) string{
+		"x86":   func(i int) string { return x86asm.Op(i).String() },
+		"arm64": func(i int) string { return arm64asm.Op(i).String() },
 	} {
 		miss := 0
 		for i := 1; i < 65000 && miss < 1000; i++ {
@@ -27,7 +27,7 @@ func knownMnemonics() map[string]bool {
 				continue
 			}
 			miss = 0
-			out[strings.ToUpper(s)] = true
+			out[isa+"/"+strings.ToUpper(s)] = true
 		}
 	}
 	return out

@@ -126,3 +126,18 @@ func TestUnarySource(t *testing.T) {
 		}
 	}
 }
+
+func TestDecodedX86SharedMnemonic(t *testing.T) {
+	for _, tc := range []struct{ op, goText, native, desc string }{
+		{"PEXT", "PEXTQ DX, CX, AX", "pext %rdx,%rcx,%rax", "Parallel Bits Extract"},
+		{"PTEST", "PTEST X0, X1", "ptest %xmm0,%xmm1", "Logical Compare"},
+		{"SUBPS", "SUBPS X0, X1", "subps %xmm0,%xmm1", "Subtract Packed Single Precision"},
+	} {
+		ix := disasm.Inst{Mnemonic: tc.op, Text: tc.goText, NativeText: tc.native}
+		for _, native := range []bool{false, true} {
+			if h, ok := ForDecoded("", "amd64", ix, native); !ok || !strings.Contains(h.Description, tc.desc) {
+				t.Errorf("%s native=%v: %q", tc.op, native, h.Description)
+			}
+		}
+	}
+}

@@ -172,7 +172,7 @@ func addX86(b *Builder, inst *x86Inst) {
 		}
 	}
 	// summary is the only human text; it serves as the brief.
-	b.Add(mnemonic, inst.summary, "", syntax, variants, nil)
+	b.Add("x86", mnemonic, inst.summary, "", syntax, variants, nil)
 }
 
 func timing(t xml.StartElement, key string) *asmref.Timing {

@@ -13,11 +13,11 @@ func TestParseARMDir(t *testing.T) {
 	table := b.Table()
 
 	// sysreg_ and AArch64- files must be skipped entirely.
-	if _, ok := table["SHOULDNOTAPPEAR"]; ok {
+	if _, ok := table["arm64/SHOULDNOTAPPEAR"]; ok {
 		t.Fatal("skipped file leaked into the table")
 	}
 
-	add, ok := table["ADD"]
+	add, ok := table["arm64/ADD"]
 	if !ok {
 		t.Fatal("ADD missing")
 	}
@@ -43,14 +43,14 @@ func TestParseARMDir(t *testing.T) {
 	}
 
 	// Two LDR encodings in one file must merge into distinct syntaxes.
-	ldr := table["LDR"]
+	ldr := table["arm64/LDR"]
 	if len(ldr.Syntax) != 2 {
 		t.Errorf("LDR should have 2 syntaxes, got %#v", ldr.Syntax)
 	}
 
 	// Alias files must be keyed by the alias mnemonic (UBFIZ), not the base
 	// (UBFM) from the mnemonic docvar.
-	ubfiz, ok := table["UBFIZ"]
+	ubfiz, ok := table["arm64/UBFIZ"]
 	if !ok {
 		t.Fatal("UBFIZ alias missing")
 	}
@@ -60,7 +60,7 @@ func TestParseARMDir(t *testing.T) {
 	if len(ubfiz.Syntax) != 1 || !strings.HasPrefix(ubfiz.Syntax[0], "UBFIZ ") {
 		t.Errorf("UBFIZ syntax = %#v", ubfiz.Syntax)
 	}
-	if _, leaked := table["UBFM"]; leaked {
+	if _, leaked := table["arm64/UBFM"]; leaked {
 		t.Error("alias content leaked into base UBFM key")
 	}
 }

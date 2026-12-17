@@ -1,7 +1,7 @@
 # asmref
 
 A generated, flattened instruction reference for hover tooltips. `table.json.gz`
-(gzip-compressed JSON) is embedded at build time and looked up by mnemonic via
+(gzip-compressed JSON) is embedded at build time and looked up by ISA and mnemonic via
 `asmref.Lookup`.
 
 The table holds the factual "API" — brief title, description, syntax forms and

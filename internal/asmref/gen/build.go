@@ -8,9 +8,7 @@ import (
 	"loov.dev/lensm/internal/asmref"
 )
 
-// Builder accumulates parsed fragments and merges everything that shares a
-// mnemonic into a single Entry. Both the ARM and x86 parsers feed the same
-// builder so, e.g., an ADD documented in several files collapses to one key.
+// Builder merges fragments with the same ISA and mnemonic.
 type Builder struct {
 	entries map[string]*asmref.Entry
 	simd    map[string]destRole
@@ -24,11 +22,12 @@ func NewBuilder() *Builder {
 // fields, dedup-append for syntax (document order preserved), and union for
 // operands (first meaning for a name wins). This keeps regeneration
 // deterministic given the same input.
-func (b *Builder) Add(mnemonic, brief, description string, syntax []string, variants []asmref.Variant, operands map[string]string) {
+func (b *Builder) Add(isa, mnemonic, brief, description string, syntax []string, variants []asmref.Variant, operands map[string]string) {
 	key := strings.ToUpper(strings.TrimSpace(mnemonic))
 	if key == "" {
 		return
 	}
+	key = isa + "/" + key
 	e := b.entries[key]
 	if e == nil {
 		e = &asmref.Entry{Operands: map[string]string{}}
