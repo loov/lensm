@@ -116,7 +116,8 @@ func disassemble(bin *objfile.Binary, sym *Func, opts disasm.Options) (*disasm.C
 // callName names the function in refers to when it calls it, tail
 // calls it or takes its address, so that the row links to it.
 func callName(bin *objfile.Binary, sym *Func, in objfile.Inst) string {
-	if in.Ref == 0 {
+	// Wasm function zero is a valid target. The native index only sets Ref.
+	if in.Ref == 0 && !in.HasRef {
 		return ""
 	}
 	if name, base := bin.Lookup(in.Ref); name != "" && base == in.Ref && (in.Call || !inFunc(sym, in.Ref)) {

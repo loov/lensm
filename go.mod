@@ -7,7 +7,7 @@ require (
 	gioui.org/x v0.10.2
 	github.com/eliben/watgo v0.8.1-0.20260901165006-3a8e42bd7f8a
 	github.com/google/pprof v0.0.0-20261105003125-4bf881d7fb0b
-	github.com/loov/disasm v0.1.5
+	github.com/loov/disasm v0.1.9
 	github.com/loov/layout v0.4.1
 	golang.org/x/arch v0.32.0
 	golang.org/x/exp/shiny v0.0.0-20260820142414-ca536658362e

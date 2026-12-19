@@ -67,11 +67,8 @@ func (file *File) scan(fn *Func, decoder *disasm.IndexDecoder) (calls []disasm.F
 		raw = fn.fn.Code()
 	}
 	for i, in := range decoded {
-		var call string
-		if file.bin.Arch == "wasm" {
-			call = fn.wasmCall(in)
-		} else {
-			call = callName(file.bin, fn, in)
+		call := callName(file.bin, fn, in)
+		if file.bin.Arch != "wasm" {
 			var effects *disasm.Effects
 			if stack.NeedsEffects(i, in.Op) {
 				effects = decodeEffects(fn, raw, in)

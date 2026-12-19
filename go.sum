@@ -23,8 +23,8 @@ github.com/google/pprof v0.0.0-20261105003125-4bf881d7fb0b h1:5NKFt6kcAJNVt3XBOf
 github.com/google/pprof v0.0.0-20261105003125-4bf881d7fb0b/go.mod h1:yUo1AMMpsPIDFGuwDK8nLcf8+vvAd5l2O6JDZ6hpwrM=
 github.com/ianlancetaylor/demangle v0.0.0-20260724033716-83e58baca724 h1:QixF8Mcbe87ET7pK/fPbBJ9GXFddmEY8yYMepzMzo30=
 github.com/ianlancetaylor/demangle v0.0.0-20260724033716-83e58baca724/go.mod h1:gx7rwoVhcfuVKG5uya9Hs3Sxj7EIvldVofAWIUtGouw=
-github.com/loov/disasm v0.1.5 h1:kcpM4ZfPiszUfDff4JwFR+jpLdBMKlGqQY5O1RoV6jU=
-github.com/loov/disasm v0.1.5/go.mod h1:VpXEA3SFH4n3x0exzY84UAhnOzWjCjWnJNfplw4EpoU=
+github.com/loov/disasm v0.1.9 h1:aNh4ep518zHqsCJFn2fPGTRXiovSK100JYsjipwPYQs=
+github.com/loov/disasm v0.1.9/go.mod h1:VpXEA3SFH4n3x0exzY84UAhnOzWjCjWnJNfplw4EpoU=
 github.com/loov/layout v0.4.1 h1:EUp1cpWhowQJ0t6/C0yzf+k+HLqBEnvNmz0qKYjWM1M=
 github.com/loov/layout v0.4.1/go.mod h1:JcX44KnA1xfslYo/FSslmXL+VDjabZCGejIW4vrAXfk=
 golang.org/x/arch v0.32.0 h1:NjGf8/xGf5JgAJ4dw4NtME5R1L7xatagqAg95T3LgII=
