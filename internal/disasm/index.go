@@ -33,7 +33,7 @@ func (s *Shared) Index(ctx context.Context) (*Index, error) {
 	if ix, ok := s.file.(Indexer); ok {
 		return ix.Index(ctx)
 	}
-	return nil, errors.New("Function index unavailable for this file.")
+	return nil, errors.New("function index unavailable for this file")
 }
 
 // AddCaller excludes self recursion but keeps calls between namesakes.

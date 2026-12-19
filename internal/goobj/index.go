@@ -28,7 +28,7 @@ func (file *File) Index(ctx context.Context) (*disasm.Index, error) {
 		fn := f.(*Func)
 		calls, stats, ok := file.scan(fn, &decoder)
 		if !ok {
-			return nil, errors.New("Indexing failed. The binary changed during the scan.")
+			return nil, errors.New("binary changed during indexing")
 		}
 		index.Stats[i] = stats
 		index.AddCaller(disasm.Ref(fn), calls)
