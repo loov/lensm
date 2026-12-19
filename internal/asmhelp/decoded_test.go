@@ -86,12 +86,29 @@ func TestAddressAndBranchHelp(t *testing.T) {
 	}
 }
 
+func TestARMSignedMoves(t *testing.T) {
+	for _, tc := range []struct{ text, width string }{
+		{"MOVBS (R1), R11", "byte"},
+		{"MOVHS 0x1a(R13), R0", "halfword"},
+	} {
+		h, ok := ForInstruction("arm", "", tc.text)
+		if !ok || h.Note != "" || !strings.Contains(h.Description, "Sign-extend a "+tc.width) {
+			t.Errorf("%s: %+v", tc.text, h)
+		}
+	}
+}
+
 func TestRISCVExtensions(t *testing.T) {
 	for _, tc := range []struct{ op, goText, native, want string }{
 		{"LR.D.AQ", "LRD (X10), X31", "lr.d.aq x31,(x10)", "reserve"},
 		{"SC.W.RL", "SCW X13, (X10), X16", "sc.w.rl x16,x13,(x10)", "success"},
 		{"ADDIW", "ADDIW $-1, X31, X31", "addiw x31,x31,-1", "sign-extend"},
 		{"VSRL.VI", "VSRLVI $16, V12, V12", "vsrl.vi v12,v12,16", "zero fill"},
+		{"VXOR.VV", "VXORVV V31, V4, V4", "vxor.vv v4,v4,v31", "exclusive OR"},
+		{"VADD.VV", "VADDVV V27, V11, V11", "vadd.vv v11,v11,v27", "Add"},
+		{"VSE8.V", "VSE8V V24, (X9)", "vse8.v v24,(x9)", "Store"},
+		{"FCVT.D.L", "FCVTDL X10, F9", "fcvt.d.l f9,x10", "to double precision"},
+		{"FCVT.L.D", "FCVTLD F9, X12", "fcvt.l.d x12,f9", "to a signed 64-bit integer"},
 	} {
 		ix := disasm.Inst{Text: tc.goText, NativeText: tc.native, Mnemonic: tc.op}
 		for _, native := range []bool{false, true} {

@@ -107,6 +107,12 @@ func riscvDescription(op, canonical string) string {
 	case "FNEG.D", "FNEG.S", "FNESD", "FNESS":
 		return "Negate the floating-point value by flipping its sign bit."
 	}
+	switch canonical {
+	case "FCVT.D.L":
+		return "Convert a signed 64-bit integer to double precision."
+	case "FCVT.L.D":
+		return "Round a double-precision value to a signed 64-bit integer."
+	}
 	base, _, _ := strings.Cut(canonical, ".")
 	switch base {
 	case "ADDIW", "ADDW":
@@ -155,10 +161,16 @@ func riscvDescription(op, canonical string) string {
 		return "Combine the first magnitude with the inverted sign of the second value."
 	case "FMV":
 		return "Copy the bit pattern between integer and floating-point registers without converting the value."
+	case "VXOR":
+		return "Compute the bitwise exclusive OR for each active vector element."
+	case "VADD":
+		return "Add integers in each active vector element, wrapping at the element width."
 	case "VSRL":
 		return "Shift each active element right with zero fill."
 	case "VSLL":
 		return "Shift each active element left with zero fill."
+	case "VSE8":
+		return "Store active bytes at consecutive addresses."
 	case "VSE32":
 		return "Store active 32-bit elements at consecutive addresses."
 	case "VLE8":

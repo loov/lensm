@@ -143,6 +143,14 @@ func ForInstruction(arch, canonical, text string) (Help, bool) {
 	if i := strings.IndexByte(mnemonic, '.'); i > 0 {
 		mnemonic = mnemonic[:i]
 	}
+	if arch == "arm" {
+		switch mnemonic {
+		case "MOVBS":
+			return Help{Mnemonic: display, Description: "Sign-extend a byte to 32 bits."}, true
+		case "MOVHS":
+			return Help{Mnemonic: display, Description: "Sign-extend a halfword to 32 bits."}, true
+		}
+	}
 	help, ok := knownAssemblyInstructionHelp(arch, mnemonic, operands)
 	if !ok {
 		if ref, found := referenceEntry(arch, canonical, mnemonic); found {
