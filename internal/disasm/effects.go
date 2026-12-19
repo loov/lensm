@@ -238,9 +238,9 @@ func x86Effects(in x86.Inst) *Effects {
 	// The first operand is the destination in Intel order.
 	read, write := true, false
 	flags := false
-	stack, acc, high := RSP, RAX, RDX
+	stack, frame, acc, high := RSP, RBP, RAX, RDX
 	if in.Mode == 32 {
-		stack, acc, high = ESP, EAX, EDX
+		stack, frame, acc, high = ESP, EBP, EAX, EDX
 	}
 	switch op {
 	case "NOP", "PAUSE":
@@ -391,6 +391,16 @@ func x86Effects(in x86.Inst) *Effects {
 	case "CDQ", "CQO":
 		e.touch(acc, lowBytes(in.DataSize), 0)
 		e.access(high, false, true)
+	case "LEAVE":
+		// LEAVE copies the frame pointer to SP before popping the saved BP.
+		e.implicit, e.implicitSecond = stack, frame
+		e.access(stack, false, true)
+		dest := AllBytes
+		if in.DataSize == 16 {
+			dest = lowBytes(16)
+		}
+		e.touch(frame, AllBytes, dest)
+		e.Load = true
 	case "CALL", "RET", "PUSH", "POP":
 		e.implicit = stack
 		e.access(stack, true, true)

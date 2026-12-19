@@ -32,6 +32,8 @@ func TestEffects(t *testing.T) {
 		{"amd64", "7f03", "ZF SF OF", "", false, false, "branch"},
 		{"amd64", "51", "RSP RCX", "RSP", false, true, ""},
 		{"386", "58", "ESP", "ESP EAX", true, false, ""},
+		{"amd64", "c9", "RBP", "RSP RBP", true, false, ""},
+		{"386", "c9", "EBP", "ESP EBP", true, false, ""},
 		{"amd64", "f7f1", "RAX RDX RCX", "RAX RDX", false, false, ""},
 		{"amd64", "0fb10b", "RAX RBX RCX", "RAX ZF SF PF OF AF CF", true, true, ""},
 		{"amd64", "ff10", "RSP RAX", "RSP", true, true, "call"},
@@ -84,6 +86,13 @@ func TestShiftCount(t *testing.T) {
 		if e == nil || e.Writes.Has(CF) != tc.carry {
 			t.Errorf("%s: %+v", tc.code, e)
 		}
+	}
+}
+
+func TestLeave16(t *testing.T) {
+	e := DecodeEffects("amd64", []byte{0x66, 0xc9})
+	if e == nil || e.ReadMask(RBP) != AllBytes || e.WriteMask(RBP) != lowBytes(16) || e.WriteMask(RSP) != AllBytes {
+		t.Fatalf("LEAVE with 16-bit operand size: %+v", e)
 	}
 }
 
