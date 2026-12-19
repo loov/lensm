@@ -80,6 +80,10 @@ func (d *IndexDecoder) Decode(bin *objfile.Binary, fn *objfile.Func) ([]objfile.
 				off++
 				continue
 			}
+			// objfile corrects x86asm's extra ModRM byte for these instructions.
+			if in.Op == x86.VZEROUPPER || in.Op == x86.VZEROALL {
+				return DecodeFunction(bin, fn)
+			}
 			off += in.Len
 			if !aliases && !x86IndexRow(in, &aliases) {
 				continue

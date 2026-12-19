@@ -208,7 +208,8 @@ func checkIndex(t *testing.T, file *File) {
 		t.Errorf("callers of main.dot = %v, want main.main", got)
 	}
 	for i, fn := range file.Funcs() {
-		if !strings.HasPrefix(fn.Name(), "main.") {
+		// Go 1.28 restores a stack slot immediately after VZEROUPPER.
+		if !strings.HasPrefix(fn.Name(), "main.") && fn.Name() != "runtime.asyncPreempt" {
 			continue
 		}
 		code, err := fn.Load(disasm.Options{})
